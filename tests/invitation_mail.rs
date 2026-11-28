@@ -290,4 +290,34 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     assert_eq!(rejected["delivery"], "rejected");
     assert_eq!(rejected["token"].as_str().unwrap().len(), 43);
     assert!(rejected.get("provider_message_id").is_none());
+
+    // Simulate the persisted boundary immediately after issue/commit, before
+    // dispatch. Keep an ambiguous attempt beside it: only pending may resume.
+    sqlx::query("UPDATE invitation_delivery SET state = 'pending' WHERE invite_id = ?")
+        .bind(plain["id"].as_str().unwrap())
+        .execute(database.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE invitation_delivery SET state = 'unknown' WHERE invite_id = ?")
+        .bind(rejected["id"].as_str().unwrap())
+        .execute(database.pool())
+        .await
+        .unwrap();
+    let before = captured.lock().unwrap().len();
+    database.close().await;
+    drop(database);
+    let reopened = Database::open(directory.path()).await.unwrap();
+    let mail = puxiri::mail::MailSenderStore::new(
+        reopened.pool().clone(),
+        MasterKeyStore::load_or_create(&directory.path().join("master.key")).unwrap(),
+    );
+    let (first, second) = tokio::join!(mail.resume_invitations(), mail.resume_invitations());
+    first.unwrap();
+    second.unwrap();
+    let calls = captured.lock().unwrap();
+    assert_eq!(calls.len(), before + 1);
+    assert_eq!(
+        calls.last().unwrap().idempotency_key,
+        plain["id"].as_str().unwrap()
+    );
 }

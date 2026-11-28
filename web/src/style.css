@@ -92,7 +92,7 @@ button:disabled {
   opacity: 0.6;
   cursor: wait;
 }
-button:focus-visible {
+:where(a, button, summary, select, input, textarea):focus-visible {
   outline: 3px solid var(--primary);
   outline-offset: 4px;
 }

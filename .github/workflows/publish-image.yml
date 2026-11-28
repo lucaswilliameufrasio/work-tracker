@@ -4,6 +4,7 @@
 name: publish-image
 
 on:
+  pull_request:
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -15,14 +16,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: work-tracker
+          persist-credentials: false
+      - id: dependency
+        working-directory: work-tracker
+        run: |
+          grep -Ex '[0-9a-f]{40}' sqlite-replication.rev
+          echo "revision=$(cat sqlite-replication.rev)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lucaswilliameufrasio/sqlite-replication
+          ref: ${{ steps.dependency.outputs.revision }}
+          path: sqlite-replication
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          working_directory: work-tracker
+      - working-directory: work-tracker
+        run: |
+          mise exec -- make install
+          mise exec -- pnpm --dir web exec playwright install --with-deps chromium
+          mise exec -- make check
+          mise exec -- make test-replication-s3
+    outputs:
+      dependency_revision: ${{ steps.dependency.outputs.revision }}
   publish:
+    needs: check
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
-    env:
-      # Keep in step with the sqlite-replication checkout used for local builds.
-      SQLITE_REPLICATION_REV: d708fd265e4ea58c698424e08c9e0597ee77cd7a
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,7 +65,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lucaswilliameufrasio/sqlite-replication
-          ref: ${{ env.SQLITE_REPLICATION_REV }}
+          ref: ${{ needs.check.outputs.dependency_revision }}
           path: sqlite-replication
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

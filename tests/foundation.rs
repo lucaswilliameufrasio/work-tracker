@@ -66,7 +66,7 @@ async fn all_four_connections_have_durable_sqlite_settings_and_real_migrations()
         .fetch_one(database.pool())
         .await
         .unwrap();
-    assert_eq!(rows, 48);
+    assert_eq!(rows, 49);
     let pending: Option<String> =
         sqlx::query_scalar("SELECT setup_completed_at FROM installation_state WHERE singleton = 1")
             .fetch_one(database.pool())
@@ -666,4 +666,59 @@ async fn serve_creates_a_private_default_master_key_before_binding() {
     assert!(!output.status.success());
     assert!(custom_key.is_file());
     assert!(!custom_data.join("master.key").exists());
+}
+#[tokio::test]
+async fn upgrade_from_v48_preserves_history_and_keeps_the_original_recoverable() {
+    let original = tempfile::TempDir::new().unwrap();
+    let file = original.path().join("puxiri.sqlite3");
+    let before = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect_with(
+            sqlx::sqlite::SqliteConnectOptions::new()
+                .filename(&file)
+                .create_if_missing(true),
+        )
+        .await
+        .unwrap();
+    let migrations = sqlx::migrate!("./migrations");
+    migrations.run_to(48, &before).await.unwrap();
+    sqlx::query(
+        "INSERT INTO organizations (id, name, locale, timezone, created_at, updated_at)
+        VALUES (1, 'Existing installation', 'en', 'UTC', 'now', 'now')",
+    )
+    .execute(&before)
+    .await
+    .unwrap();
+    let history_sql =
+        "SELECT version, checksum FROM _sqlx_migrations WHERE version <= 48 ORDER BY version";
+    let history: Vec<(i64, Vec<u8>)> = sqlx::query_as(history_sql)
+        .fetch_all(&before)
+        .await
+        .unwrap();
+    before.close().await;
+    let snapshot = std::fs::read(&file).unwrap();
+    let replacement = tempfile::TempDir::new().unwrap();
+    std::fs::copy(&file, replacement.path().join("puxiri.sqlite3")).unwrap();
+    let upgraded = puxiri::db::Database::open(replacement.path())
+        .await
+        .unwrap();
+    let after: Vec<(i64, Vec<u8>)> = sqlx::query_as(history_sql)
+        .fetch_all(upgraded.pool())
+        .await
+        .unwrap();
+    assert_eq!(history, after);
+    assert_eq!(
+        sqlx::query_scalar::<_, String>("SELECT name FROM organizations WHERE id = 1")
+            .fetch_one(upgraded.pool())
+            .await
+            .unwrap(),
+        "Existing installation"
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM invitation_delivery")
+            .fetch_one(upgraded.pool())
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(std::fs::read(file).unwrap(), snapshot);
 }

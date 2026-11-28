@@ -35,7 +35,7 @@ Puxiri é um gestor de trabalho self hosted, inspirado no Kanban do Jira e na ag
 
 Nome escolhido pelo usuário. Registro de marca, domínio e disponibilidade de namespaces não estão confirmados. Isso não impede trabalhar no repositório genérico.
 
-Repositório fechado, direitos reservados e sem licença pública até decisão anterior à primeira distribuição pública. Não apresentar como open source. Essa decisão não bloqueia commits nem desenvolvimento privado.
+O repositório e a imagem `ghcr.io/lucaswilliameufrasio/puxiri` estão públicos para leitura e download. O código não possui licença pública e todos os direitos são reservados. A publicação não concede uma licença open source. Para saber o que já pode ser usado, consulte o README e as decisões 0006–0009; os relatos de experimentos da Fase 0 abaixo registram evidências históricas.
 
 ### 1.1 Escopo da primeira versão completa
 

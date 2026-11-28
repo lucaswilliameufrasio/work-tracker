@@ -63,6 +63,9 @@ impl Database {
             .filename(data_dir.join("puxiri.sqlite3"))
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal)
+            // On WAL reset discard the previous cycle's physical tail. The
+            // replication reader validates the salt of every frame it reads.
+            .pragma("journal_size_limit", "0")
             .foreign_keys(true)
             .synchronous(SqliteSynchronous::Full)
             .busy_timeout(Duration::from_secs(5))

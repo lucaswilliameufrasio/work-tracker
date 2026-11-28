@@ -581,8 +581,8 @@ pub fn browser_document() -> Value {
         schemas.insert(
             "InstallationOverview".into(),
             object(
-                json!({"login_source": {"type": "string", "enum": ["puxiri", "muira"]}, "mail_configured": {"type": "boolean"}, "replication": {"$ref": "#/components/schemas/ReplicationStatus"}}),
-                &["mail_configured", "replication"],
+                json!({"login_source": {"type": "string", "enum": ["puxiri", "muira"]}, "mail_configured": {"type": "boolean"}, "invitation_delivery": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}, "overdue_jobs": {"type": "integer", "minimum": 0}, "replication": {"$ref": "#/components/schemas/ReplicationStatus"}}),
+                &["mail_configured", "invitation_delivery", "overdue_jobs", "replication"],
             ),
         );
         schemas.insert(
@@ -595,8 +595,8 @@ pub fn browser_document() -> Value {
         schemas.insert(
             "ReplicationRemoteStatus".into(),
             object(
-                json!({"location": {"type": "string", "minLength": 1, "description": "s3://bucket/prefix. Never includes credentials."}, "acknowledged_txid": {"type": "string", "minLength": 1, "description": "Newest point this destination acknowledged after confirmed uploads. Omitted until the first successful upload."}}),
-                &["location"],
+                json!({"location": {"type": "string", "minLength": 1}, "acknowledged_txid": {"type": "string", "minLength": 1}, "acknowledged_age_seconds": {"type": "integer", "minimum": 0}, "upload_failed": {"type": "boolean"}}),
+                &["location", "upload_failed"],
             ),
         );
         schemas.insert(
@@ -826,7 +826,7 @@ pub fn browser_document() -> Value {
         &["configured"],
     );
     document["components"]["schemas"]["IssuedInvitation"] = object(
-        json!({"id": uuid.clone(), "expires_at": timestamp.clone(), "delivery": {"type": "string", "enum": ["queued", "unconfigured", "rejected", "unknown"]}, "invite_url": {"type": "string"}, "token": {"type": "string", "minLength": 43, "maxLength": 43}, "provider_message_id": {"type": "string"}}),
+        json!({"id": uuid.clone(), "expires_at": timestamp.clone(), "delivery": {"type": "string", "enum": ["queued", "unconfigured", "rejected", "unknown", "canceled"]}, "invite_url": {"type": "string"}, "token": {"type": "string", "minLength": 43, "maxLength": 43}, "provider_message_id": {"type": "string"}}),
         &["id", "expires_at", "delivery", "invite_url", "token"],
     );
     document["components"]["schemas"]["MailSender"] = object(

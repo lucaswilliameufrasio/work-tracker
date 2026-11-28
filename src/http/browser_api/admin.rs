@@ -43,6 +43,8 @@ struct OverviewBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     login_source: Option<&'static str>,
     mail_configured: bool,
+    invitation_delivery: std::collections::BTreeMap<String, i64>,
+    overdue_jobs: i64,
     replication: ReplicationBody,
 }
 
@@ -67,6 +69,9 @@ struct RemoteStatusBody {
     location: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     acknowledged_txid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    acknowledged_age_seconds: Option<u64>,
+    upload_failed: bool,
 }
 
 #[derive(Serialize)]
@@ -180,9 +185,24 @@ async fn overview(
         })?
         .is_some();
     let replication = crate::replication::status(&state.database).await;
+    let deliveries: Vec<(String, i64)> =
+        sqlx::query_as("SELECT state, count(*) FROM invitation_delivery GROUP BY state")
+            .fetch_all(state.database.pool())
+            .await
+            .map_err(|_| storage_unavailable())?;
     Ok(no_store(OverviewBody {
+        overdue_jobs: sqlx::query_scalar(
+            "SELECT count(*) FROM jobs WHERE state = 'pending' AND available_at < ?",
+        )
+        .bind(crate::auth::time::format_timestamp(
+            Utc::now() - chrono::TimeDelta::minutes(5),
+        ))
+        .fetch_one(state.database.pool())
+        .await
+        .map_err(|_| storage_unavailable())?,
         login_source,
         mail_configured,
+        invitation_delivery: deliveries.into_iter().collect(),
         replication: ReplicationBody {
             snapshot: replication.snapshot,
             txid: replication.txid,
@@ -201,6 +221,8 @@ async fn overview(
             remote: replication.remote.map(|remote| RemoteStatusBody {
                 location: remote.location,
                 acknowledged_txid: remote.acknowledged_txid,
+                acknowledged_age_seconds: remote.acknowledged_age_seconds,
+                upload_failed: remote.upload_failed,
             }),
         },
     }))

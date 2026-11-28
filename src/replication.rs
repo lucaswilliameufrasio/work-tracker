@@ -32,11 +32,15 @@ use uuid::Uuid;
 
 use crate::db::{Database, ExclusivePermit, WriteAdmission};
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum ReplicationError {
+    #[error("another replication operation is in progress")]
     Busy,
+    #[error("remote replication is not configured")]
     RemoteNotConfigured,
+    #[error("remote replication failed: {0}")]
     Remote(io::Error),
+    #[error("replication storage unavailable: {0}")]
     Unavailable(io::Error),
 }
 
@@ -106,6 +110,8 @@ pub struct RemoteStatus {
     pub location: String,
     /// The newest point this destination acknowledged after confirmed uploads.
     pub acknowledged_txid: Option<String>,
+    pub acknowledged_age_seconds: Option<u64>,
+    pub upload_failed: bool,
 }
 
 /// Operator-provided settings for an S3-compatible destination.
@@ -140,6 +146,7 @@ pub struct RemoteReplica {
     remote_id: String,
     /// Cleared when a generation starts or a prune fails, so the next acknowledged upload prunes.
     pruned: AtomicBool,
+    upload_failed: AtomicBool,
 }
 
 impl fmt::Debug for RemoteReplica {
@@ -203,6 +210,7 @@ impl RemoteReplica {
             prefix,
             remote_id,
             pruned: AtomicBool::new(false),
+            upload_failed: AtomicBool::new(false),
         })
     }
 
@@ -326,11 +334,13 @@ async fn sync_and_prune(
             },
             Err(error) => {
                 tracing::warn!(%error, location = %remote.location(), "replication upload failed");
+                remote.upload_failed.store(true, Ordering::Relaxed);
                 return RemoteSync::Failed;
             }
         }
     };
     if !remote.pruned.load(Ordering::SeqCst) {
+        // Retention is reported independently from confirmation of the upload.
         match prune_remote(remote, generation, policy.retained_generations).await {
             Ok(removed) => {
                 remote.pruned.store(true, Ordering::SeqCst);
@@ -343,6 +353,7 @@ async fn sync_and_prune(
             }
         }
     }
+    remote.upload_failed.store(false, Ordering::Relaxed);
     synced
 }
 
@@ -502,10 +513,9 @@ fn read_status(
     let txid = sqlite_replication_spool::read_watermark(&repository)
         .ok()
         .map(|watermark| watermark.txid.to_string());
-    let remote = remote.map(|remote| RemoteStatus {
-        location: remote.location(),
+    let remote = remote.map(|remote| {
         // An acknowledgement written for another destination or generation says nothing about this one.
-        acknowledged_txid: generation
+        let acknowledged = generation
             .and_then(|generation| {
                 acknowledged_txid(
                     &repository,
@@ -513,7 +523,22 @@ fn read_status(
                     &remote.generation_prefix(generation),
                 )
             })
-            .map(|txid| txid.to_string()),
+            .map(|txid| txid.to_string());
+        let acknowledged_age_seconds = acknowledged.as_ref().and_then(|_| {
+            std::fs::metadata(repository.join("_meta/remote-ack.json"))
+                .ok()?
+                .modified()
+                .ok()?
+                .elapsed()
+                .ok()
+                .map(|elapsed| elapsed.as_secs())
+        });
+        RemoteStatus {
+            location: remote.location(),
+            acknowledged_txid: acknowledged,
+            acknowledged_age_seconds,
+            upload_failed: remote.upload_failed.load(Ordering::Relaxed),
+        }
     });
     ReplicationStatus {
         snapshot,

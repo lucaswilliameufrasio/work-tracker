@@ -281,6 +281,19 @@ impl OrganizationInvitationStore {
         projects: &[InvitationProjectAssignment],
         now: DateTime<Utc>,
     ) -> Result<IssuedOrganizationInvitation, OrganizationInvitationError> {
+        self.issue_with_delivery(actor_user_id, email_address, role, projects, now, None)
+            .await
+    }
+
+    pub(crate) async fn issue_with_delivery(
+        &self,
+        actor_user_id: &str,
+        email_address: &str,
+        role: OrganizationInviteRole,
+        projects: &[InvitationProjectAssignment],
+        now: DateTime<Utc>,
+        invite_url: Option<&str>,
+    ) -> Result<IssuedOrganizationInvitation, OrganizationInvitationError> {
         if !self.policy.enabled {
             return Err(OrganizationInvitationError::Disabled);
         }
@@ -436,6 +449,11 @@ impl OrganizationInvitationStore {
             AuditEventKind::OrganizationInviteReissued
         };
         append_invite_event(&mut transaction, actor_user_id, event_kind, &invite_id, now).await?;
+        if let Some(url) = invite_url {
+            sqlx::query("INSERT INTO invitation_delivery (invite_id, invite_url, state)
+                VALUES (?, ?, CASE WHEN EXISTS (SELECT 1 FROM mail_sender) THEN 'pending' ELSE 'unconfigured' END)")
+                .bind(&invite_id).bind(url).execute(&mut **transaction).await?;
+        }
         transaction.commit().await?;
 
         Ok(IssuedOrganizationInvitation {

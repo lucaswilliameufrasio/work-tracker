@@ -16,6 +16,8 @@
   type Remote = {
     location: string;
     acknowledgedTxid: string | undefined;
+    acknowledgedAgeSeconds: number | undefined;
+    uploadFailed: boolean;
   };
 
   type Action =
@@ -53,6 +55,8 @@
   type Panel = {
     loginSource: string | undefined;
     mailConfigured: boolean;
+    overdueJobs: number;
+    invitationDelivery: Record<string, number>;
     replication: Replication;
     people: Person[];
     projects: Project[];
@@ -242,6 +246,17 @@
     return {
       loginSource,
       mailConfigured: overview.mail_configured,
+      overdueJobs:
+        typeof overview.overdue_jobs === 'number' ? overview.overdue_jobs : 0,
+      invitationDelivery: Object.fromEntries(
+        Object.entries(
+          record(overview.invitation_delivery)
+            ? overview.invitation_delivery
+            : {},
+        ).filter(
+          (entry): entry is [string, number] => typeof entry[1] === 'number',
+        ),
+      ),
       replication: {
         snapshot: overview.replication.snapshot,
         txid: text(overview.replication.txid),
@@ -256,6 +271,12 @@
         remote: record(overview.replication.remote)
           ? {
               location: String(overview.replication.remote.location),
+              uploadFailed: overview.replication.remote.upload_failed === true,
+              acknowledgedAgeSeconds:
+                typeof overview.replication.remote.acknowledged_age_seconds ===
+                'number'
+                  ? overview.replication.remote.acknowledged_age_seconds
+                  : undefined,
               acknowledgedTxid: text(
                 overview.replication.remote.acknowledged_txid,
               ),
@@ -673,6 +694,14 @@
           {panel.replication.remote.acknowledgedTxid === undefined
             ? '· nenhum envio confirmado'
             : `· confirmado até o ponto ${panel.replication.remote.acknowledgedTxid}`}
+          {#if panel.replication.remote.acknowledgedAgeSeconds !== undefined}
+            · última confirmação há {Math.floor(
+              panel.replication.remote.acknowledgedAgeSeconds / 60,
+            )} min
+          {/if}
+          {#if panel.replication.remote.uploadFailed}
+            · o último envio falhou
+          {/if}
         </p>
       {/if}
       <p class="hint">
@@ -813,6 +842,17 @@
         entrega.
       </p>
       <p><a href="/convites">Abrir convites</a></p>
+      <p>
+        Jobs aguardando execução há mais de cinco minutos: {panel.overdueJobs}
+      </p>
+      <p>
+        Envios de convites: {panel.invitationDelivery.pending ?? 0} pendentes,
+        {panel.invitationDelivery.queued ?? 0} aceitos pelo provedor,
+        {panel.invitationDelivery.rejected ?? 0} rejeitados,
+        {panel.invitationDelivery.unknown ?? 0} sem confirmação,
+        {panel.invitationDelivery.unconfigured ?? 0} sem remetente e
+        {panel.invitationDelivery.canceled ?? 0} cancelados.
+      </p>
       <form onsubmit={(event) => void saveMail(event)}>
         <label>
           Provedor

@@ -4,6 +4,9 @@ use puxiri::{db::Database, replication};
 use rusqlite::OpenFlags;
 use tempfile::TempDir;
 
+#[path = "support/recovery_drill.rs"]
+mod recovery_drill;
+
 #[tokio::test]
 async fn capture_waits_for_an_open_write_and_restore_leaves_the_live_database() {
     let directory = TempDir::new().unwrap();
@@ -67,6 +70,43 @@ async fn capture_waits_for_an_open_write_and_restore_leaves_the_live_database() 
         vec!["before".to_owned(), "during".to_owned(), "after".to_owned()]
     );
     assert_eq!(recovered, vec!["before".to_owned(), "during".to_owned()]);
+}
+
+#[tokio::test]
+async fn a_large_checkpoint_followed_by_a_small_write_remains_restorable() {
+    let directory = TempDir::new().unwrap();
+    let database = Database::open(directory.path()).await.unwrap();
+    let mut conn = database.pool().acquire().await.unwrap();
+    sqlx::query("CREATE TABLE bulk (payload BLOB)")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO bulk VALUES (zeroblob(8388608))")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query("PRAGMA wal_checkpoint(FULL)")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO bulk VALUES (x'42')")
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    drop(conn);
+    replication::capture(&database).await.unwrap();
+    let restored = replication::restore_latest(&database).await.unwrap();
+    let conn = rusqlite::Connection::open_with_flags(
+        directory.path().join("restores").join(restored.file_name),
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    let bytes: i64 = conn
+        .query_row("SELECT sum(length(payload)) FROM bulk", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(bytes, 8388609);
 }
 
 #[tokio::test]
@@ -261,6 +301,9 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     };
     assert_eq!(txid, first.txid);
 
+    let custody = TempDir::new().unwrap();
+    let key_path = custody.path().join("master.key");
+    let item = recovery_drill::seed(&database, &key_path).await;
     insert_probe(&database, 2, "second").await;
     let second = replication::capture(&database).await.unwrap();
     let Some(replication::RemoteSync::Synced { txid, .. }) = second.remote else {
@@ -273,6 +316,10 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
         Some(second.txid.as_str())
     );
     insert_probe(&database, 3, "not captured").await;
+    database.close().await;
+    drop(database);
+    directory.close().unwrap();
+    let recovery_started = std::time::Instant::now();
 
     // A different data directory stands in for a replacement server.
     let replacement = TempDir::new().unwrap();
@@ -291,6 +338,38 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
         .join(&restored.file_name);
     assert_ne!(path, fresh.database_path());
     assert_eq!(labels(&path), vec!["first".to_owned(), "second".to_owned()]);
+    let install = TempDir::new().unwrap();
+    let output = install.path().join("puxiri.sqlite3");
+    let settings = remote_settings(&endpoint, &bucket);
+    let mut cli = std::process::Command::new(env!("CARGO_BIN_EXE_puxiri"));
+    cli.args(["restore-remote", "--output"])
+        .arg(&output)
+        .env("PUXIRI_REPLICATION_S3_BUCKET", bucket)
+        .env("PUXIRI_REPLICATION_S3_PREFIX", settings.prefix)
+        .env("PUXIRI_REPLICATION_S3_REGION", settings.region)
+        .env("PUXIRI_REPLICATION_S3_ENDPOINT", endpoint)
+        .env("PUXIRI_REPLICATION_S3_PATH_STYLE", "true")
+        .env(
+            "PUXIRI_REPLICATION_S3_ACCESS_KEY_ID",
+            settings.access_key_id,
+        )
+        .env(
+            "PUXIRI_REPLICATION_S3_SECRET_ACCESS_KEY",
+            settings.secret_access_key,
+        );
+    assert!(cli.status().unwrap().success());
+    assert!(
+        !cli.status().unwrap().success(),
+        "must not overwrite an existing file"
+    );
+    assert_eq!(labels(&output), labels(&path));
+    let recovered = Arc::new(Database::open(install.path()).await.unwrap());
+    recovery_drill::verify(recovered, &key_path, item).await;
+    eprintln!(
+        "Recovered through txid {} in {:?}",
+        second.txid,
+        recovery_started.elapsed()
+    );
 }
 
 fn rotating_policy(retained: usize) -> replication::ReplicationPolicy {

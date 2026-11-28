@@ -48,9 +48,25 @@ Tudo vem do ambiente, segredos inclusive. Ciphera, Infisical e Vault entram pelo
 
 Saúde: `GET /health/live` e `GET /health/ready`.
 
+### Recuperar depois de perder o servidor
+
+Em um host isolado, use a mesma versão do Puxiri, as variáveis `PUXIRI_REPLICATION_S3_*` do destino e um diretório novo e privado. Não inicie `serve` no volume vazio: uma captura automática poderia publicar outra geração no mesmo prefixo.
+
+```sh
+mkdir -m 700 recuperacao
+puxiri restore-remote --output recuperacao/puxiri.sqlite3
+```
+
+O comando apenas lê do S3 e recusa sobrescrever arquivos. Antes de iniciar a instalação recuperada, forneça a **master key original** por `PUXIRI_MASTER_KEY_BASE64`. No ensaio, mantenha a saída de rede bloqueada, desligue a captura automática (`PUXIRI_REPLICATION_INTERVAL_SECONDS=0`) e não aponte a instância de teste para o prefixo de produção. Confira o login e uma issue com comentário conhecida no ponto recuperado. Convites pendentes no snapshot precisam ser revisados antes de reabilitar envios.
+
 ## Desenvolvimento
 
-Versões fixadas em `.mise.toml`: Rust 1.99.1, Node 24.21.0, pnpm 11.21.0. Clone o `sqlite-replication` ao lado deste repositório.
+Versões fixadas em `.mise.toml`: Rust 1.99.1, Node 24.21.0, pnpm 11.21.0. Em uma instalação de desenvolvimento nova, prepare a mesma revisão da biblioteca usada na publicação:
+
+```sh
+git clone https://github.com/lucaswilliameufrasio/sqlite-replication ../sqlite-replication
+git -C ../sqlite-replication switch --detach "$(cat sqlite-replication.rev)"
+```
 
 ```sh
 mise install
@@ -59,6 +75,30 @@ mise exec -- make serve      # http://127.0.0.1:3000, dados em ./data
 mise exec -- make check      # formatação, lint, testes Rust e web, E2E e contratos S3 (precisa de Docker)
 make test-replication-s3     # replicação contra um RustFS descartável
 ```
+
+### O que os testes de integração comprovam
+
+| Integração | Evidência disponível neste repositório | Validação externa pendente |
+| --- | --- | --- |
+| Login Muira | Callback HTTP do Puxiri, sessão, vínculo por identidade e descriptografia do segredo; troca de código simulada no ensaio de recuperação | Login HTTPS de ponta a ponta em uma instalação Muira de homologação |
+| Email Sabiá | Envio para servidor HTTP local, chave de idempotência, aceite, rejeição e retomada de pendências | Recebimento da mensagem pelo destinatário de teste |
+| Email MillionSend e Resend | Construção da mensagem e contratos dos clientes | Envio em conta autorizada e confirmação de recebimento por provedor |
+| Réplica S3 | Captura, retenção e restauração em RustFS descartável, com nova sessão e leitura de comentário | Repetir no serviço de armazenamento que a instalação vai usar |
+
+O ensaio de upgrade parte do schema 48 em SQLite e abre uma cópia com o migrador usado no startup, conferindo os checksums históricos e os dados. O [`database-migrator` v1.1.0](https://github.com/lucaswilliameufrasio/database-migrator/releases/tag/v1.1.0) já oferece API estável em Linux x86-64. Adotá-lo ainda exige validar a importação do histórico `_sqlx_migrations`; reaplicar o SQL em uma instalação existente não é um procedimento de migração.
+
+### Carga do quadro durante captura
+
+O exemplo `board_load` usa um banco temporário com o schema do produto, 100 mil issues em um projeto, 50 buscas textuais paginadas e 50 movimentos entre duas colunas. A primeira captura local começa junto com a carga. Para reproduzir em Linux x86-64:
+
+```sh
+mise exec -- cargo build --release --locked --example board_load
+docker run --rm --network none --cpus 1 --memory 1g --memory-swap 1g \
+  --mount "type=bind,src=$PWD/target/release/examples/board_load,dst=/probe,readonly" \
+  --entrypoint /probe rust@sha256:f49565f188ee00bc2a18dd418183f2c5f23ef7d6e691890517ed341a598f67c3
+```
+
+Na execução local de 26/11/2026, a busca teve p95 de 135 ms, o movimento 14 ms e a captura levou 18,36 s. São tempos dos serviços Rust com uma sequência de operações, sem HTTP, upload nem 20 usuários concorrentes. Não constituem uma garantia de capacidade.
 
 ## Documentação
 

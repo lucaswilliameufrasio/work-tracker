@@ -3,10 +3,7 @@ use std::{net::SocketAddr, path::PathBuf};
 use clap::{Parser, Subcommand};
 
 #[derive(Debug, Parser)]
-#[command(
-    version,
-    about = "Puxiri — self-hosted work tracking (development spike)"
-)]
+#[command(version, about = "Puxiri — self-hosted work tracking")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -14,7 +11,7 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// Start the local development server. Product authentication is not implemented yet.
+    /// Start the Puxiri server.
     Serve {
         #[arg(long, env = "PUXIRI_BIND", default_value = "127.0.0.1:3000")]
         bind: SocketAddr,
@@ -37,6 +34,13 @@ pub enum Command {
     SetupToken {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
+    },
+    /// Recover the latest remote database to a new file without running a server or uploading data.
+    RestoreRemote {
+        #[arg(long)]
+        output: PathBuf,
+        #[command(flatten)]
+        replication_s3: Box<ReplicationS3Args>,
     },
 }
 

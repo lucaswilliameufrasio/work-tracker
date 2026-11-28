@@ -51,6 +51,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 None => MasterKeyStore::load_or_create(&master_key_path)?,
             };
             let browser_entry = browser_origin.is_some();
+            let mail =
+                puxiri::mail::MailSenderStore::new(database.pool().clone(), master_key.clone());
             let router = match browser_origin {
                 Some(origin) => http::router_with_entry(
                     database.clone(),
@@ -67,6 +69,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 "development server listening"
             );
             let (stop_replication, replication_shutdown) = tokio::sync::watch::channel(false);
+            let mut mail_shutdown = replication_shutdown.clone();
+            let mail_worker = tokio::spawn(async move {
+                if browser_entry {
+                    loop {
+                        if let Err(error) = mail.resume_invitations().await {
+                            tracing::warn!(%error, "invitation delivery recovery failed");
+                        }
+                        tokio::select! {
+                            _ = mail_shutdown.changed() => break,
+                            _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {}
+                        }
+                    }
+                }
+            });
             let scheduler =
                 puxiri::replication::spawn_scheduler(database.clone(), replication_shutdown);
             let served = axum::serve(listener, router)
@@ -74,6 +90,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 .await;
             // A capture in progress finishes; no new one starts.
             let _ = stop_replication.send(true);
+            mail_worker.await?;
             if let Some(scheduler) = scheduler
                 && let Err(error) = scheduler.await
             {
@@ -81,6 +98,38 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
             database.close().await;
             served?;
+            Ok(())
+        }
+        Command::RestoreRemote {
+            output,
+            replication_s3,
+        } => {
+            let remote = remote_replica(*replication_s3)?.ok_or("S3 destination is required")?;
+            let parent = output
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(std::path::Path::new("."));
+            let stage = tempfile::tempdir_in(parent)?;
+            let scratch = Database::open(stage.path())
+                .await?
+                .with_remote_replica(remote);
+            let restored = puxiri::replication::restore_latest_from_remote(&scratch).await?;
+            scratch.close().await;
+            let file = stage.path().join("restores").join(restored.file_name);
+            for suffix in ["-wal", "-shm", "-journal"] {
+                let mut sidecar = output.as_os_str().to_os_string();
+                sidecar.push(suffix);
+                match std::fs::symlink_metadata(sidecar) {
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error.into()),
+                    Ok(_) => return Err("destination has an existing SQLite sidecar".into()),
+                }
+            }
+            // Publish a complete restore without replacing an existing database.
+            std::fs::File::open(&file)?.sync_all()?;
+            std::fs::hard_link(file, &output)?;
+            std::fs::File::open(parent)?.sync_all()?;
+            println!("Recovered database: {}", output.display());
             Ok(())
         }
         Command::SetupToken { data_dir } => {

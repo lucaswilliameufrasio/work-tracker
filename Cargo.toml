@@ -46,6 +46,8 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 uuid = { version = "1.0", features = ["v7"] }
 zeroize = "1.9.0"
 
+tempfile = "3.27.0"
+
 [dev-dependencies]
 aws-sdk-sesv2 = { version = "=1.123.0", default-features = false, features = ["rt-tokio", "default-https-client"] }
 oauth2 = { version = "=5.0.0", default-features = false }
@@ -53,7 +55,6 @@ base64 = "=0.22.1"
 openssl = "=0.10.81"
 time = { version = "=0.3.55", features = ["parsing"] }
 p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
-tempfile = "3.27.0"
 standardwebhooks = "=1.0.1"
 tokio = { version = "1.53.2", features = ["io-util"] }
 tower = { version = "0.5", features = ["util"] }

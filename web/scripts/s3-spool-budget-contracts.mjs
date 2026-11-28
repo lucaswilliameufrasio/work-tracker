@@ -63,6 +63,15 @@ export function registerSpoolBudgetTests({ test, lifecycleFixture }) {
   test('real low-space filesystem rejects bundle preflight without deleting valid artifacts', async () => {
     const name = `puxiri-space-${randomUUID()}`;
     const root = fileURLToPath(new URL('../../', import.meta.url));
+    const image =
+      'node@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6';
+    // Keep a cold image download outside the worker's execution deadline.
+    try {
+      await run('docker', ['image', 'inspect', '--format', '{{.Id}}', image]);
+    } catch (error) {
+      if (!error.stderr?.includes('No such image')) throw error;
+      await run('docker', ['pull', image], { timeout: 80000 });
+    }
     try {
       const { stdout } = await run(
         'docker',
@@ -96,7 +105,7 @@ export function registerSpoolBudgetTests({ test, lifecycleFixture }) {
           `type=bind,src=${root},dst=/app,readonly`,
           '--entrypoint',
           'node',
-          'node@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6',
+          image,
           '/app/web/scripts/s3-spool-space-worker.mjs',
         ],
         { timeout: 30000, maxBuffer: 1024 * 1024 },

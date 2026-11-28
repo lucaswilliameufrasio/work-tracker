@@ -16,7 +16,7 @@ use crate::{
     invitations::{
         InvitationProjectAssignment, OrganizationInvitationError, OrganizationInviteRole,
     },
-    mail::{InvitationMail, MailError, MailProvider, MailSenderConfiguration, MailSenderStatus},
+    mail::{MailError, MailProvider, MailSenderConfiguration, MailSenderStatus},
 };
 
 use super::{
@@ -54,7 +54,7 @@ struct MailInput {
 struct IssuedBody {
     id: String,
     expires_at: String,
-    delivery: &'static str,
+    delivery: String,
     invite_url: String,
     token: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -130,29 +130,27 @@ pub(super) async fn issue(
         .commit()
         .await
         .map_err(|_| storage_unavailable())?;
-    let issued = state
-        .invitations
-        .issue(actor.user_id(), &input.email, role, &projects, Utc::now())
-        .await
-        .map_err(invitation_error)?;
     let invite_url = format!(
         "{}/",
         state.security.canonical_origin().trim_end_matches('/')
     );
-    let delivery = state
+    let issued = state
+        .invitations
+        .issue_with_delivery(
+            actor.user_id(),
+            &input.email,
+            role,
+            &projects,
+            Utc::now(),
+            Some(&invite_url),
+        )
+        .await
+        .map_err(invitation_error)?;
+    let (delivery_name, provider_message_id) = state
         .mail
-        .send_invitation(&InvitationMail {
-            to: input.email,
-            invite_url: invite_url.clone(),
-            idempotency_key: issued.id.clone(),
-        })
-        .await;
-    let (delivery_name, provider_message_id) = match delivery {
-        Ok(receipt) => ("queued", Some(receipt.provider_message_id)),
-        Err(MailError::NotConfigured) => ("unconfigured", None),
-        Err(MailError::Rejected) => ("rejected", None),
-        Err(_) => ("unknown", None),
-    };
+        .dispatch_invitation(&issued.id)
+        .await
+        .unwrap_or_else(|_| ("unknown".into(), None));
     Ok((
         StatusCode::CREATED,
         [(header::CACHE_CONTROL, "no-store")],

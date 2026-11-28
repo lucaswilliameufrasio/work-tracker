@@ -127,9 +127,26 @@ export async function readWork(context, origin, fixture, artifacts) {
       replayHeaders.push(moveResponse.headers()['idempotency-replayed']);
     }
   });
-  await movingCard.getByText('Movimentar', { exact: true }).click();
-  await movingCard.getByLabel('Coluna de destino').selectOption(targetStatusId);
-  await movingCard.getByRole('button', { name: 'Mover para o topo' }).click();
+  await movingCard.getByText('Movimentar', { exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  const destination = movingCard.getByLabel('Coluna de destino');
+  await expect(destination).toBeFocused();
+  await page.keyboard.press('Home');
+  const options = await destination
+    .locator('option')
+    .evaluateAll((nodes) => nodes.map((node) => node.value));
+  const targetIndex = options.indexOf(targetStatusId);
+  assert.ok(targetIndex >= 0);
+  for (let index = 0; index < targetIndex; index++) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(destination).toHaveValue(targetStatusId);
+  await page.keyboard.press('Tab');
+  await expect(
+    movingCard.getByRole('button', { name: 'Mover para o topo' }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText(
     'Não foi possível confirmar o movimento',
   );

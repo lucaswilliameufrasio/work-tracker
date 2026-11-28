@@ -91,6 +91,80 @@ pub struct MailSenderStore {
 }
 
 impl MailSenderStore {
+    /// Mark acceptance unknown before crossing the provider boundary. A crash
+    /// after dispatch must never cause a silent second send.
+    pub async fn dispatch_invitation(
+        &self,
+        id: &str,
+    ) -> Result<(String, Option<String>), MailError> {
+        let mut write = crate::db::admitted_write(&self.pool).await?;
+        let claimed: Option<(String, String)> = sqlx::query_as(
+            "UPDATE invitation_delivery SET state = CASE WHEN EXISTS (
+                SELECT 1 FROM organization_invites WHERE id = ? AND accepted_at IS NULL
+                AND canceled_at IS NULL AND expires_at > ?
+             ) THEN 'unknown' ELSE 'canceled' END WHERE invite_id = ? AND state = 'pending'
+             RETURNING state, invite_url",
+        )
+        .bind(id)
+        .bind(format_timestamp(chrono::Utc::now()))
+        .bind(id)
+        .fetch_optional(&mut **write)
+        .await?;
+        let Some((state, url)) = claimed else {
+            let result = sqlx::query_as(
+                "SELECT state, provider_message_id FROM invitation_delivery WHERE invite_id = ?",
+            )
+            .bind(id)
+            .fetch_one(&mut **write)
+            .await?;
+            write.commit().await?;
+            return Ok(result);
+        };
+        if state == "canceled" {
+            write.commit().await?;
+            return Ok((state, None));
+        }
+        let to = sqlx::query_scalar("SELECT email FROM organization_invites WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut **write)
+            .await?;
+        write.commit().await?;
+        let result = match self
+            .send_invitation(&InvitationMail {
+                to,
+                invite_url: url,
+                idempotency_key: id.to_owned(),
+            })
+            .await
+        {
+            Ok(receipt) => ("queued", Some(receipt.provider_message_id)),
+            Err(MailError::NotConfigured) => ("unconfigured", None),
+            Err(MailError::Rejected) => ("rejected", None),
+            Err(_) => ("unknown", None),
+        };
+        let mut write = crate::db::admitted_write(&self.pool).await?;
+        sqlx::query(
+            "UPDATE invitation_delivery SET state = ?, provider_message_id = ? WHERE invite_id = ?",
+        )
+        .bind(result.0)
+        .bind(&result.1)
+        .bind(id)
+        .execute(&mut **write)
+        .await?;
+        write.commit().await?;
+        Ok((result.0.to_owned(), result.1))
+    }
+
+    pub async fn resume_invitations(&self) -> Result<(), MailError> {
+        let pending: Vec<String> = sqlx::query_scalar(
+            "SELECT invite_id FROM invitation_delivery WHERE state = 'pending' ORDER BY invite_id LIMIT 32"
+        ).fetch_all(&self.pool).await?;
+        for id in pending {
+            self.dispatch_invitation(&id).await?;
+        }
+        Ok(())
+    }
+
     pub fn new(pool: SqlitePool, master_key: MasterKey) -> Self {
         Self { pool, master_key }
     }
