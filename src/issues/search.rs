@@ -193,8 +193,8 @@ impl IssueStore {
         if fts_expression.is_some() {
             statement.push(
                 "issues_fts \
-                 JOIN issue_search_documents ON issue_search_documents.id = issues_fts.rowid \
-                 JOIN issues ON issues.id = issue_search_documents.issue_id ",
+                 CROSS JOIN issue_search_documents ON issue_search_documents.id = issues_fts.rowid \
+                 CROSS JOIN issues ON issues.id = issue_search_documents.issue_id ",
             );
         } else {
             statement.push("issues ");

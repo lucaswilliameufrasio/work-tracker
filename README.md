@@ -100,6 +100,17 @@ docker run --rm --network none --cpus 1 --memory 1g --memory-swap 1g \
 
 Na execução local de 26/11/2026, a busca teve p95 de 135 ms, o movimento 14 ms e a captura levou 18,36 s. São tempos dos serviços Rust com uma sequência de operações, sem HTTP, upload nem 20 usuários concorrentes. Não constituem uma garantia de capacidade.
 
+Para exercitar a API por HTTP em loopback, acrescente `10` ou `20` depois do nome da imagem. Cada cliente tem usuário e sessão próprios; em dez rodadas busca, edita sua issue e consulta o topo da coluna antes de tentar movê-la. Não há retry de erros. A captura começa junto com o tráfego. Sem pausa esse cenário mede uma rajada; para simular uma ação por segundo por pessoa, acrescente `--env PUXIRI_BENCH_PACED=1` às opções do Docker.
+
+Com a busca textual partindo das correspondências do índice FTS, uma execução local no modo espaçado produziu:
+
+| Sessões | Busca p95 | Edição p95 | Movimento p95 (inclui leitura do destino) | Resultado |
+|---|---:|---:|---:|---|
+| 10 | 4,2 ms | 11,8 ms | 15,3 ms | 299/300 operações concluídas; 1 conflito de ordenação |
+| 20 | 6,4 ms | 14,0 ms | 19,3 ms | 599/600 operações concluídas; 1 conflito de ordenação |
+
+Os percentis incluem somente operações bem-sucedidas. Sem pausa, o limite de oito requisições em andamento rejeitou trabalho com HTTP 503: com 20 sessões houve 462 operações rejeitadas em 600. HTTP 409 significa que outro movimento mudou a posição pretendida. Esses resultados medem um único quadro e uma busca seletiva, sem HTTPS, proxy ou SaaS, com gerador e servidor compartilhando a mesma cota; não indicam um limite fixo de membros por equipe.
+
 ## Documentação
 
 - [Plano de desenvolvimento](docs/development-plan.md): fases, decisões e o que falta.
