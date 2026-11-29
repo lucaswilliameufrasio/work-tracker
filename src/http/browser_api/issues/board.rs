@@ -10,8 +10,8 @@ use chrono::Utc;
 use serde::Serialize;
 
 use super::{
-    BrowserState, ListQuery, ListedIssue, authenticated_token, canonical_uuid, malformed_query,
-    no_store, read_error,
+    BrowserState, ListedIssue, authenticated_token, canonical_uuid, malformed_query, no_store,
+    read_error,
 };
 use crate::{
     http::error::ApiError,
@@ -27,6 +27,10 @@ struct Card {
     #[serde(flatten)]
     summary: ListedIssue,
     rank: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    labels: Vec<(String, String)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    additional_labels: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -36,6 +40,14 @@ struct ColumnPage {
     has_more: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     next_cursor: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BoardQuery {
+    page_size: Option<u16>,
+    cursor: Option<String>,
+    label_id: Option<uuid::Uuid>,
 }
 
 async fn read(
@@ -52,7 +64,7 @@ async fn read(
             return Err(ApiError::invalid_field(field, "Use a canonical UUID"));
         }
     }
-    let query = Query::<ListQuery>::try_from_uri(&request.uri)
+    let query = Query::<BoardQuery>::try_from_uri(&request.uri)
         .map_err(|_| malformed_query())?
         .0;
     let cursor = query
@@ -61,13 +73,14 @@ async fn read(
         .map(BoardCursor::decode)
         .transpose()
         .map_err(|error| read_error(error.into()))?;
-    let page = state
+    let mut page = state
         .issues
         .read_board_column(
             &token,
             &project_id,
             &status_id,
             BoardOptions {
+                label_id: query.label_id.map(|id| id.to_string()).as_deref(),
                 after: cursor.as_ref(),
                 page_size: query.page_size.unwrap_or(20),
             },
@@ -78,9 +91,14 @@ async fn read(
     let mut data = Vec::with_capacity(page.items.len());
     for issue in page.items {
         let rank = issue.rank.to_string();
+        let mut labels = page.labels.remove(&issue.id).unwrap_or_default();
+        let additional_labels = labels.len().checked_sub(3).filter(|n| *n > 0);
+        labels.truncate(3);
         data.push(Card {
             summary: ListedIssue::try_from(issue).map_err(|error| read_error(error.into()))?,
             rank,
+            labels,
+            additional_labels,
         });
     }
     Ok(no_store(ColumnPage {

@@ -56,6 +56,7 @@ mod catalogs;
 mod entry;
 mod invitations;
 mod issues;
+mod labels;
 mod mcp_grant;
 mod project_members;
 
@@ -151,6 +152,7 @@ pub(super) fn routes(
                 .delete(mcp_grant::revoke),
         )
         .merge(project_members::routes())
+        .merge(labels::routes())
         .merge(issues::routes())
         .merge(catalogs::routes())
         .merge(admin::routes())

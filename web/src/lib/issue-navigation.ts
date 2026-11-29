@@ -44,8 +44,19 @@ import {
 } from './board.ts';
 
 export type WorkRoute =
-  | { type: 'board'; projectId: string; statusCursor?: string }
-  | { type: 'column'; projectId: string; statusId: string; cursor?: string }
+  | {
+      type: 'board';
+      projectId: string;
+      statusCursor?: string;
+      labelId?: string;
+    }
+  | {
+      type: 'column';
+      projectId: string;
+      statusId: string;
+      cursor?: string;
+      labelId?: string;
+    }
   | { type: 'projects'; cursor?: string; includeArchived: boolean }
   | { type: 'issues'; projectId: string; cursor?: string }
   | {
@@ -120,9 +131,13 @@ export function workRoute(path: string, search: string): WorkRoute {
     }
     const projectId = uuid(parts[2]);
     if (parts[3] === 'board') {
+      const label = values.get('label_id');
+      const filter = label === undefined ? {} : { labelId: uuid(label) };
       if (
         parts.length === 4 &&
-        [...values.keys()].every((key) => key === 'status_cursor')
+        [...values.keys()].every(
+          (key) => key === 'status_cursor' || key === 'label_id',
+        )
       ) {
         const cursor = values.get('status_cursor');
         if (cursor !== undefined) {
@@ -130,13 +145,16 @@ export function workRoute(path: string, search: string): WorkRoute {
         }
         return {
           type: 'board',
+          ...filter,
           projectId,
           ...(cursor === undefined ? {} : { statusCursor: cursor }),
         };
       }
       if (
         parts.length === 5 &&
-        [...values.keys()].every((key) => key === 'cursor')
+        [...values.keys()].every(
+          (key) => key === 'cursor' || key === 'label_id',
+        )
       ) {
         const cursor = values.get('cursor');
         if (cursor !== undefined) {
@@ -144,6 +162,7 @@ export function workRoute(path: string, search: string): WorkRoute {
         }
         return {
           type: 'column',
+          ...filter,
           projectId,
           statusId: uuid(parts[4]),
           ...(cursor === undefined ? {} : { cursor }),
@@ -366,8 +385,9 @@ export type WorkData =
       actorId: string;
       canMoveIssues: boolean;
       nextStatusCursor?: string;
+      labelId?: string;
     }
-  | { type: 'column'; status: ProjectStatus; page: BoardPage }
+  | { type: 'column'; status: ProjectStatus; page: BoardPage; labelId?: string }
   | { type: 'projects'; page: IssuePage<AccessibleProject> }
   | {
       type: 'issues';
@@ -551,7 +571,7 @@ export async function loadWork(
         page: await getBoardPage(
           route.projectId,
           status.id,
-          { page_size: 20 },
+          { page_size: 20, labelId: route.labelId },
           signal,
         ),
       })),
@@ -561,7 +581,8 @@ export async function loadWork(
       projectId: route.projectId,
       columns,
       actorId: session.user_id,
-      canMoveIssues: capability.can_move_issues,
+      canMoveIssues: capability.can_move_issues && route.labelId === undefined,
+      labelId: route.labelId,
       ...(statuses.next_cursor === undefined
         ? {}
         : { nextStatusCursor: statuses.next_cursor }),
@@ -573,11 +594,11 @@ export async function loadWork(
       getBoardPage(
         route.projectId,
         route.statusId,
-        { cursor: route.cursor, page_size: 20 },
+        { cursor: route.cursor, page_size: 20, labelId: route.labelId },
         signal,
       ),
     ]);
-    return { type: 'column', status, page };
+    return { type: 'column', status, page, labelId: route.labelId };
   }
   if (route.type === 'projects') {
     return {

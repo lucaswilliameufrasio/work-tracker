@@ -9,14 +9,22 @@ import { parseIssueSummary, type IssueSummary } from './issues.ts';
 import type { IssuePage } from './issues.ts';
 import { parseStatusRecord, type ProjectStatus } from './project-catalogs.ts';
 
-export type BoardCard = IssueSummary & { rank: string };
+export type BoardCard = IssueSummary & {
+  rank: string;
+  labels?: [string, string][];
+  additional_labels?: number;
+};
 export type BoardPage = {
   data: BoardCard[];
   total_count: string;
   has_more: boolean;
   next_cursor?: string;
 };
-export type BoardOptions = { cursor?: string; page_size?: number };
+export type BoardOptions = {
+  cursor?: string;
+  page_size?: number;
+  labelId?: string;
+};
 
 function rank(value: unknown): string {
   if (
@@ -94,7 +102,27 @@ export function parseBoardPage(
     if (!record(raw)) {
       return invalid();
     }
-    const { rank: rawRank, ...rest } = raw;
+    const { rank: rawRank, labels, additional_labels, ...rest } = raw;
+    if (
+      labels !== undefined &&
+      (!Array.isArray(labels) ||
+        labels.length > 3 ||
+        !labels.every(
+          (pair) =>
+            Array.isArray(pair) &&
+            pair.length === 2 &&
+            pair.every((v) => typeof v === 'string'),
+        ))
+    )
+      return invalid();
+    if (
+      additional_labels !== undefined &&
+      (typeof additional_labels !== 'number' ||
+        !Number.isSafeInteger(additional_labels) ||
+        additional_labels < 1 ||
+        labels?.length !== 3)
+    )
+      return invalid();
     const summary = parseIssueSummary(rest, projectId);
     const parsedRank = rank(rawRank);
     if (
@@ -108,7 +136,12 @@ export function parseBoardPage(
     }
     previous = { rank: parsedRank, id: summary.id };
     ids.add(summary.id);
-    data.push({ ...summary, rank: parsedRank });
+    data.push({
+      ...summary,
+      rank: parsedRank,
+      ...(labels ? { labels: labels as [string, string][] } : {}),
+      ...(additional_labels ? { additional_labels } : {}),
+    });
   }
   if (page.has_more) {
     if (typeof page.next_cursor !== 'string' || previous === undefined) {
@@ -141,9 +174,12 @@ export async function getBoardPage(
     page_size: String(size(selected.page_size)),
   });
   if (selected.cursor !== undefined) {
+    // The cursor is interpreted within the selected label.
     boardBoundary(selected.cursor);
     query.set('cursor', selected.cursor);
   }
+  if (selected.labelId !== undefined)
+    query.set('label_id', uuid(selected.labelId));
   return parseBoardPage(
     await readIssueJson(
       `/api/v1/projects/${projectId}/board/${statusId}?${query}`,

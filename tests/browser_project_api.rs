@@ -296,6 +296,13 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
     .fetch_one(database.pool())
     .await
     .unwrap();
+    let label_id = Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO labels (id,project_id,name,color) VALUES (?,?,'Review','blue')")
+        .bind(&label_id)
+        .bind(&project.id)
+        .execute(database.pool())
+        .await
+        .unwrap();
     let sessions = SessionStore::new(database.pool().clone(), policy());
     let app = app(&directory, database.clone());
     sqlx::query("INSERT INTO installation_admins (user_id, created_at) VALUES (?, ?)")
@@ -333,6 +340,7 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
             }
             let issued = sessions.issue(&actor, Utc::now()).await.unwrap();
             let uri = path
+                .replace("{label_id}", &label_id)
                 .replace("{session_id}", &issued.id)
                 .replace("{project_id}", &project.id)
                 .replace("{user_id}", &actor)
@@ -453,6 +461,10 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                         "target_status_id": move_status_id,
                     })
                     .to_string()
+                } else if operation_id == "saveLabel" {
+                    r#"{"name":"Review","color":"green","archived":false}"#.to_owned()
+                } else if operation_id == "assignLabel" {
+                    r#"{"applied":true}"#.to_owned()
                 } else if operation_id == "createProject" {
                     r#"{"project_key":"ZXCV","name":"Contract project"}"#.to_owned()
                 } else if operation_id == "createInvitation" {

@@ -2,6 +2,7 @@
   import { flushSync, onMount, tick } from 'svelte';
   import { SvelteURLSearchParams } from 'svelte/reactivity';
   import BoardColumn from './BoardColumn.svelte';
+  import ProjectLabels from './ProjectLabels.svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
     WorkScreen,
@@ -961,6 +962,10 @@
         {/if}
       {:else if data.type === 'board'}
         {@const statuses = data.columns.map((column) => column.status)}
+        {#key data.projectId}<ProjectLabels
+            project={data.projectId}
+            filter={data.labelId}
+          />{/key}
         <p class="hint">
           Colunas desta página do board, ordenadas por posição. Mover um card
           exige permissão e coloca-o no topo da coluna escolhida.
@@ -993,6 +998,7 @@
           {#each data.columns as column (column.status.id)}<BoardColumn
               status={column.status}
               page={column.page}
+              labelId={data.labelId}
               canMove={data.canMoveIssues}
               moveStatuses={statuses}
               moveBusy={moveState.type === 'pending' ||
@@ -1002,17 +1008,25 @@
         </div>
         {#if data.nextStatusCursor !== undefined && route.type === 'board'}<a
             class="next-page"
-            href={`/projects/${route.projectId}/board?status_cursor=${data.nextStatusCursor}`}
+            href={`/projects/${route.projectId}/board?status_cursor=${data.nextStatusCursor}${data.labelId ? `&label_id=${data.labelId}` : ''}`}
             >Próxima página de colunas</a
           >{/if}
       {:else if data.type === 'column'}
         <p class="hint">
           Página de uma coluna. A contagem inclui cards ainda não carregados.
         </p>
-        <BoardColumn status={data.status} page={data.page} />
+        <BoardColumn
+          status={data.status}
+          page={data.page}
+          labelId={data.labelId}
+        />
       {:else}
         {@const issue = data.issue}
         <article data-issue-detail={issue.id}>
+          {#key issue.id}<ProjectLabels
+              project={issue.project_id}
+              issue={issue.issue_number}
+            />{/key}
           {#if issue.trashed_at === undefined}<a
               href={`/projects/${issue.project_id}/issues/${issue.issue_number}/edit`}
               >Editar texto</a

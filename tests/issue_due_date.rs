@@ -249,6 +249,7 @@ async fn organization_local_overdue_changes_at_iana_midnight_not_utc_midnight() 
             &fixture.project,
             &status_id,
             BoardOptions {
+                label_id: None,
                 after: None,
                 page_size: 10,
             },
@@ -283,6 +284,7 @@ async fn organization_local_overdue_changes_at_iana_midnight_not_utc_midnight() 
             &fixture.project,
             &status_id,
             BoardOptions {
+                label_id: None,
                 after: None,
                 page_size: 10,
             },

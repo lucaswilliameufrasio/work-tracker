@@ -33,6 +33,8 @@ mod creation;
 #[path = "browser_issues/capabilities.rs"]
 mod capabilities;
 
+#[path = "browser_issues/labels.rs"]
+mod labels;
 #[path = "browser_issues/text.rs"]
 mod text;
 
@@ -1492,6 +1494,7 @@ async fn board_column_rejects_malformed_boundaries_methods_and_corrupt_rows_safe
     assert!(!error.to_string().contains("2026-02-31"));
     let reader = SessionIssueReader::new(f.db.pool().clone(), policy());
     let options = puxiri::issues::BoardOptions {
+        label_id: None,
         after: None,
         page_size: 20,
     };

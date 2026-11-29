@@ -12,7 +12,7 @@ Gestor de trabalho self-hosted: uma instalação, uma organização, SQLite loca
 - **Administração** em `/gestao`: pessoas, banimento, projetos, remetente de email, auditoria e replicação.
 - **Recuperação de desastres** com [`sqlite-replication`](https://github.com/lucaswilliameufrasio/sqlite-replication): captura automática, envio opcional para S3 e restauração em arquivo novo.
 
-Ainda não tem labels, campos customizados, atualização ao vivo, anexos nem automações.
+No quadro, abra **Labels do projeto** para criar, renomear, arquivar ou filtrar por label. No detalhe da issue, membros podem aplicar ou remover labels. O filtro é aplicado antes da paginação e inclui usos de labels arquivadas. Ainda não há campos customizados, atualização ao vivo, anexos nem automações.
 
 ## Rodar com Docker Compose
 

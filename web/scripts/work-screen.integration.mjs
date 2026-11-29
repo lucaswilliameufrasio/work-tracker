@@ -68,6 +68,27 @@ export async function readWork(context, origin, fixture, artifacts) {
   await expect(page.locator('[data-issue-id]')).toHaveCount(20);
   await page.getByRole('link', { name: 'Ver board', exact: true }).click();
   await expect(page.locator('[data-board-column]')).toHaveCount(3);
+  await page.getByText('Labels do projeto', { exact: true }).click();
+  const labelName = `Revisão ${fixture.kind}`;
+  await page.getByLabel('Nome da label').fill(labelName);
+  await page.getByRole('button', { name: 'Criar label' }).click();
+  const filter = page.getByRole('link', {
+    name: `Filtrar quadro por ${labelName}`,
+  });
+  const href = await filter.getAttribute('href');
+  await page.goto(`${origin}/projects/${fixture.project_id}/issues/1`);
+  await page.getByText('Labels do projeto', { exact: true }).click();
+  await page.getByRole('button', { name: `Aplicar ${labelName}` }).click();
+  await expect(
+    page.getByRole('button', { name: `Remover ${labelName}` }),
+  ).toBeVisible();
+  await page.goto(new URL(href, origin).href);
+  await expect(page.locator('[data-board-card]')).toHaveCount(1);
+  await expect(
+    page.locator('[data-board-card] .badge').filter({ hasText: labelName }),
+  ).toBeVisible();
+  await page.getByText('Labels do projeto', { exact: true }).click();
+  await page.getByRole('link', { name: 'Limpar filtro de label' }).click();
   await expect(page.locator('[data-board-card]')).toHaveCount(20);
   await expect(
     page.getByText('21 issues fora da lixeira', { exact: true }),

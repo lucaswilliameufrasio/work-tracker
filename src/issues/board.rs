@@ -53,12 +53,14 @@ impl BoardCursor {
 
 #[derive(Clone, Copy)]
 pub struct BoardOptions<'a> {
+    pub label_id: Option<&'a str>,
     pub after: Option<&'a BoardCursor>,
     pub page_size: u16,
 }
 
 pub struct BoardColumnPage {
     pub items: Vec<IssueSummary>,
+    pub labels: std::collections::HashMap<String, Vec<(String, String)>>,
     pub total_count: i64,
     pub next_cursor: Option<BoardCursor>,
 }
@@ -93,10 +95,18 @@ impl IssueStore {
             return Err(IssueReadError::Unavailable);
         }
         let local_today = super::queries::organization_local_today(transaction, now).await?;
-        let total_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM issues WHERE project_id = ? AND status_id = ? AND trashed_at IS NULL")
-            .bind(project_id).bind(status_id).fetch_one(&mut **transaction).await?;
-        let rows = sqlx::query("SELECT issues.id, issues.project_id, issues.issue_number, projects.project_key, issues.issue_type_id, issues.status_id, issues.title, issues.assignee_user_id, issues.creator_user_id, issues.priority, issues.due_date, statuses.category AS status_category, issues.rank, issues.version, issues.created_at, issues.updated_at FROM issues JOIN projects ON projects.id = issues.project_id JOIN statuses ON statuses.project_id = issues.project_id AND statuses.id = issues.status_id WHERE issues.project_id = ? AND issues.status_id = ? AND issues.trashed_at IS NULL AND (issues.rank, issues.id) > (?, ?) ORDER BY issues.rank ASC, issues.id ASC LIMIT ?")
-            .bind(project_id).bind(status_id).bind(options.after.map(|cursor| cursor.rank).unwrap_or(i64::MIN))
+        if let Some(label) = options.label_id {
+            sqlx::query("SELECT id FROM labels WHERE project_id=? AND id=?")
+                .bind(project_id)
+                .bind(label)
+                .fetch_optional(&mut **transaction)
+                .await?
+                .ok_or(IssueReadError::Unavailable)?;
+        }
+        let total_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM issues WHERE project_id = ? AND status_id = ? AND trashed_at IS NULL AND (? IS NULL OR id IN (SELECT issue_id FROM issue_labels WHERE project_id=? AND label_id=?))")
+            .bind(project_id).bind(status_id).bind(options.label_id).bind(project_id).bind(options.label_id).fetch_one(&mut **transaction).await?;
+        let rows = sqlx::query("SELECT issues.id, issues.project_id, issues.issue_number, projects.project_key, issues.issue_type_id, issues.status_id, issues.title, issues.assignee_user_id, issues.creator_user_id, issues.priority, issues.due_date, statuses.category AS status_category, issues.rank, issues.version, issues.created_at, issues.updated_at FROM issues JOIN projects ON projects.id = issues.project_id JOIN statuses ON statuses.project_id = issues.project_id AND statuses.id = issues.status_id WHERE issues.project_id = ? AND issues.status_id = ? AND issues.trashed_at IS NULL AND (? IS NULL OR issues.id IN (SELECT issue_id FROM issue_labels WHERE project_id=? AND label_id=?)) AND (issues.rank, issues.id) > (?, ?) ORDER BY issues.rank ASC, issues.id ASC LIMIT ?")
+            .bind(project_id).bind(status_id).bind(options.label_id).bind(project_id).bind(options.label_id).bind(options.after.map(|cursor| cursor.rank).unwrap_or(i64::MIN))
             .bind(options.after.map(|cursor| cursor.issue_id.as_str()).unwrap_or(""))
             .bind(i64::from(options.page_size) + 1).fetch_all(&mut **transaction).await?;
         let has_more = rows.len() > usize::from(options.page_size);
@@ -112,8 +122,29 @@ impl IssueStore {
         } else {
             None
         };
+        let mut labels = std::collections::HashMap::<String, Vec<(String, String)>>::new();
+        if !items.is_empty() {
+            let mut query = sqlx::QueryBuilder::<Sqlite>::new(
+                "SELECT il.issue_id,l.name,l.color FROM issue_labels il JOIN labels l
+                 ON l.project_id=il.project_id AND l.id=il.label_id WHERE il.project_id=",
+            );
+            query.push_bind(project_id).push(" AND il.issue_id IN (");
+            let mut ids = query.separated(",");
+            for item in &items {
+                ids.push_bind(&item.id);
+            }
+            query.push(") ORDER BY il.issue_id,l.name COLLATE NOCASE,l.id");
+            for (issue, name, color) in query
+                .build_query_as::<(String, String, String)>()
+                .fetch_all(&mut **transaction)
+                .await?
+            {
+                labels.entry(issue).or_default().push((name, color));
+            }
+        }
         Ok(BoardColumnPage {
             items,
+            labels,
             total_count,
             next_cursor,
         })

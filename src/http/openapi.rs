@@ -219,12 +219,51 @@ pub fn browser_document() -> Value {
         paths.insert(path.into(), json!({"get": operation(id, Some(schema), query.clone(), description), "head": operation(&format!("{id}Head"), None, query, description)}));
     }
     let board_query = vec![
+        json!({"name":"label_id","in":"query","schema":uuid.clone(),"description":"Filter cards and total count by a label belonging to this project."}),
         json!({"name": "project_id", "in": "path", "required": true, "schema": uuid.clone()}),
         json!({"name": "status_id", "in": "path", "required": true, "schema": uuid.clone()}),
         json!({"name": "page_size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}}),
         json!({"name": "cursor", "in": "query", "schema": {"type": "string", "minLength": 51, "maxLength": 76}, "description": "Exclusive canonical Base64URL rank/UUID boundary. Rank is canonical signed i64 decimal; no padding. Boundary need not survive and grants no access."}),
     ];
-    let description = "One visible nonarchived status column. Session, explicit project membership, status eligibility, nontrash count and card page share one SQLite snapshot. Missing/foreign/hidden/archived status or inaccessible project returns generic404. Archived project remains readable. Ascending rank/id keyset with one lookahead; count/rank use lossless decimal strings. Read-only rank is not a mutation command. No cross-request frozen snapshot, movement, filter or SSE is implemented.";
+    let label_fields = object(
+        json!({
+            "name":{"type":"string","minLength":1,"maxLength":64},
+            "color":{"type":"string","enum":["gray","blue","green","yellow","orange","red","purple","pink"]},
+            "archived":{"type":"boolean"}
+        }),
+        &["name", "color", "archived"],
+    );
+    let applied_field = object(json!({"applied":{"type":"boolean"}}), &["applied"]);
+    for (root, read_id, read_schema, put_id, receipt, input) in [
+        (
+            "/api/v1/projects/{project_id}/labels",
+            "listLabels",
+            "LabelCatalog",
+            "saveLabel",
+            "LabelReceipt",
+            label_fields.clone(),
+        ),
+        (
+            "/api/v1/projects/{project_id}/issues/{issue_number}/labels",
+            "listAppliedLabels",
+            "AppliedLabels",
+            "assignLabel",
+            "LabelAssignment",
+            applied_field.clone(),
+        ),
+    ] {
+        let mut params =
+            vec![json!({"name":"project_id","in":"path","required":true,"schema":uuid.clone()})];
+        if root.contains("{issue_number}") {
+            params.push(
+                json!({"name":"issue_number","in":"path","required":true,"schema":decimal_i64()}),
+            );
+        }
+        paths.insert(root.into(),json!({"get":operation(read_id,Some(read_schema),params.clone(),"Labels visible to the current project member."),"head":operation(&format!("{read_id}Head"),None,params.clone(),"Headers only.")}));
+        params.push(json!({"name":"label_id","in":"path","required":true,"schema":uuid.clone()}));
+        paths.insert(format!("{root}/{{label_id}}"),json!({"put":authenticated_mutation(put_id,receipt,"200","Set the project label or its assignment.",input,params)}));
+    }
+    let description = "One visible nonarchived status column. The optional label filter, nontrash count, card labels, session and membership share one SQLite snapshot. Missing or foreign labels do not broaden the query. Ascending rank/id keyset with one lookahead.";
     paths.insert("/api/v1/projects/{project_id}/board/{status_id}".into(), json!({"get": operation("readBoardColumn", Some("BoardColumnPage"), board_query.clone(), description), "head": operation("readBoardColumnHead", None, board_query, description)}));
     let status_query = vec![
         json!({"name": "project_id", "in": "path", "required": true, "schema": uuid.clone()}),
@@ -667,7 +706,22 @@ pub fn browser_document() -> Value {
         );
     }
     let mut detail = document["components"]["schemas"]["Issue"].clone();
+    let mut label = label_fields;
+    label["properties"]["id"] = uuid.clone();
+    label["required"].as_array_mut().unwrap().push(json!("id"));
+    document["components"]["schemas"]["LabelCatalog"] = object(
+        json!({"labels":{"type":"array","items":label},"assign":{"type":"boolean"},"manage":{"type":"boolean"}}),
+        &["labels", "assign", "manage"],
+    );
+    document["components"]["schemas"]["AppliedLabels"] = object(
+        json!({"labels":{"type":"array","items":uuid.clone()}}),
+        &["labels"],
+    );
+    document["components"]["schemas"]["LabelReceipt"] = object(json!({"id":uuid.clone()}), &["id"]);
+    document["components"]["schemas"]["LabelAssignment"] = applied_field;
     let mut card = detail.clone();
+    card["properties"]["labels"] = json!({"type":"array","maxItems":3,"items":{"type":"array","minItems":2,"maxItems":2,"items":{"type":"string"}}});
+    card["properties"]["additional_labels"] = json!({"type":"integer","minimum":1});
     card["properties"]["rank"] = json!({"type": "string", "pattern": "^(0|-?[1-9][0-9]{0,18})$", "maxLength": 20, "description": "Read-only canonical signed i64 decimal, from -9223372036854775808 through 9223372036854775807."});
     card["required"].as_array_mut().unwrap().push(json!("rank"));
     document["components"]["schemas"]["BoardCard"] = card;

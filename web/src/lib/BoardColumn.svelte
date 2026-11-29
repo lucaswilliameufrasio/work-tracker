@@ -6,6 +6,7 @@
   let {
     status,
     page,
+    labelId,
     canMove = false,
     moveStatuses = [],
     moveBusy = false,
@@ -13,6 +14,7 @@
   }: {
     status: ProjectStatus;
     page: BoardPage;
+    labelId?: string;
     canMove?: boolean;
     moveStatuses?: ProjectStatus[];
     moveBusy?: boolean;
@@ -35,6 +37,16 @@
         <a href={`/projects/${issue.project_id}/issues/${issue.issue_number}`}
           ><span>{issue.issue_key}</span><strong>{issue.title}</strong></a
         >
+        {#if issue.labels}
+          <ul aria-label="Labels" class="badges">
+            {#each issue.labels as [name, color] (name)}
+              <li class="badge" data-color={color}>{name}</li>
+            {/each}
+            {#if issue.additional_labels}<li>
+                +{issue.additional_labels}
+              </li>{/if}
+          </ul>
+        {/if}
         {#if issue.due_date !== undefined || issue.is_overdue}<p class="hint">
             {issue.due_date === undefined
               ? ''
@@ -83,12 +95,53 @@
   </ul>
   {#if page.has_more}<a
       class="continue"
-      href={`/projects/${status.project_id}/board/${status.id}?cursor=${page.next_cursor}`}
+      href={`/projects/${status.project_id}/board/${status.id}?cursor=${page.next_cursor}${labelId ? `&label_id=${labelId}` : ''}`}
       >Continuar nesta coluna</a
     >{/if}
 </section>
 
 <style>
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .badges li {
+    padding: 2px 6px;
+    margin: 0;
+  }
+  .badge {
+    color: #141920;
+    --tint: #dce1e6;
+    background: var(--tint);
+  }
+  .badge[data-color='blue'] {
+    --tint: #c5dfff;
+  }
+  .badge[data-color='green'] {
+    --tint: #c2ebce;
+  }
+  .badge[data-color='yellow'] {
+    --tint: #fff0a6;
+  }
+  .badge[data-color='orange'] {
+    --tint: #ffdab2;
+  }
+  .badge[data-color='red'] {
+    --tint: #ffc9c7;
+  }
+  .badge[data-color='purple'] {
+    --tint: #e0ceff;
+  }
+  .badge[data-color='pink'] {
+    --tint: #ffd0e7;
+  }
+  @media (prefers-color-scheme: dark) {
+    .badge {
+      color: var(--tint);
+      background: color-mix(in srgb, var(--tint) 20%, #12171a);
+    }
+  }
   .column {
     min-width: 0;
     border-top: 3px solid var(--primary);

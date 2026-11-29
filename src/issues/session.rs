@@ -301,6 +301,7 @@ mod tests {
             &project.id,
             &issue.status_id,
             super::super::BoardOptions {
+                label_id: None,
                 after: None,
                 page_size: 20,
             },
@@ -331,6 +332,7 @@ mod tests {
                     &project.id,
                     &issue.status_id,
                     super::super::BoardOptions {
+                        label_id: None,
                         after: None,
                         page_size: 20
                     },
