@@ -135,9 +135,17 @@ export async function createWork(context, origin, fixture, artifacts) {
     .getByRole('link', { name: 'Voltar aos resultados da busca' })
     .click();
   await expect(page.getByLabel('Valor do campo')).toHaveValue('13');
+  await page.getByText('Contagens dos resultados', { exact: true }).click();
+  await expect(
+    page.getByText('Total de issues: 1', { exact: true }),
+  ).toBeVisible();
   await page.getByLabel('Valor do campo').fill('8');
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   await expect(page.getByLabel('Valor do campo')).toHaveValue('8');
+  await page.getByText('Contagens dos resultados', { exact: true }).click();
+  await expect(
+    page.getByText('Total de issues: 0', { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole('link', { name: new RegExp('Created <script>') }),
   ).toHaveCount(0);

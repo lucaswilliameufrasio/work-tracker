@@ -66,6 +66,7 @@ pub enum DueDateFilter {
 
 #[derive(Clone, Copy)]
 pub struct IssueSearchOptions<'a> {
+    pub include_facets: bool,
     pub custom_field: Option<&'a str>,
     pub query: Option<&'a str>,
     pub priority: Option<IssuePriority>,
@@ -79,8 +80,16 @@ pub struct IssueSearchOptions<'a> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IssueSearchPage {
+    pub facets: Option<SearchFacets>,
     pub items: Vec<IssueSummary>,
     pub next_cursor: Option<IssueSearchCursor>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct SearchFacets {
+    pub total: i64,
+    pub priority: std::collections::BTreeMap<String, i64>,
+    pub status_category: std::collections::BTreeMap<String, i64>,
 }
 
 impl IssueStore {
@@ -96,6 +105,7 @@ impl IssueStore {
             actor_user_id,
             project_id,
             IssueSearchOptions {
+                include_facets: false,
                 custom_field: None,
                 query: Some(query),
                 priority: None,
@@ -184,6 +194,7 @@ impl IssueStore {
         let exact_key = if key_shaped {
             let Some(exact_key) = options.query.and_then(exact_issue_key) else {
                 return Ok(IssueSearchPage {
+                    facets: options.include_facets.then(SearchFacets::default),
                     items: Vec::new(),
                     next_cursor: None,
                 });
@@ -198,106 +209,125 @@ impl IssueStore {
             None
         };
 
-        let mut statement = QueryBuilder::<Sqlite>::new(
-            "SELECT issues.id, issues.project_id, issues.issue_number, \
-                    projects.project_key, issues.issue_type_id, issues.status_id, \
-                    issues.title, issues.assignee_user_id, issues.creator_user_id, \
-                    issues.priority, issues.due_date, statuses.category AS status_category, \
-                    issues.rank, issues.version, issues.created_at, issues.updated_at \
-             FROM ",
-        );
-        if fts_expression.is_some() {
-            statement.push(
-                "issues_fts \
+        let matching =
+            |mut statement: QueryBuilder<Sqlite>| -> Result<QueryBuilder<Sqlite>, IssueReadError> {
+                statement.push(" FROM ");
+                if fts_expression.is_some() {
+                    statement.push(
+                        "issues_fts \
                  CROSS JOIN issue_search_documents ON issue_search_documents.id = issues_fts.rowid \
                  CROSS JOIN issues ON issues.id = issue_search_documents.issue_id ",
-            );
-        } else {
-            statement.push("issues ");
-        }
-        statement.push(
-            "JOIN projects ON projects.id = issues.project_id \
+                    );
+                } else {
+                    statement.push("issues ");
+                }
+                statement.push(
+                    "JOIN projects ON projects.id = issues.project_id \
              JOIN statuses ON statuses.project_id = issues.project_id \
                           AND statuses.id = issues.status_id \
              WHERE issues.project_id = ",
-        );
-        statement.push_bind(project_id);
-        if let Some(expression) = fts_expression {
-            statement
-                .push(" AND issues_fts MATCH ")
-                .push_bind(expression);
-        }
-        if let Some((project_key, issue_number)) = exact_key {
-            statement
-                .push(" AND projects.project_key = ")
-                .push_bind(project_key)
-                .push(" AND issues.issue_number = ")
-                .push_bind(issue_number);
-        }
-        statement.push(" AND issues.trashed_at IS NULL");
-        if let Some((id, value, multiple)) = field {
-            statement.push(" AND EXISTS(SELECT 1 FROM custom_field_values v WHERE v.project_id=issues.project_id AND v.issue_id=issues.id AND v.field_id=").push_bind(id);
-            if multiple {
-                statement
+                );
+                statement.push_bind(project_id);
+                if let Some(expression) = &fts_expression {
+                    statement
+                        .push(" AND issues_fts MATCH ")
+                        .push_bind(expression);
+                }
+                if let Some((project_key, issue_number)) = &exact_key {
+                    statement
+                        .push(" AND projects.project_key = ")
+                        .push_bind(project_key)
+                        .push(" AND issues.issue_number = ")
+                        .push_bind(issue_number);
+                }
+                statement.push(" AND issues.trashed_at IS NULL");
+                if let Some((id, value, multiple)) = &field {
+                    statement.push(" AND EXISTS(SELECT 1 FROM custom_field_values v WHERE v.project_id=issues.project_id AND v.issue_id=issues.id AND v.field_id=").push_bind(id);
+                    if *multiple {
+                        statement
                     .push(" AND EXISTS(SELECT 1 FROM json_each(v.value_json) j WHERE j.value=")
                     .push_bind(value)
                     .push(")");
-            } else {
-                statement.push(" AND v.value_json=").push_bind(value);
-            }
-            statement.push(")");
-        }
-        if let Some(priority) = options.priority {
-            statement
-                .push(" AND issues.priority = ")
-                .push_bind(priority_name(priority));
-        }
-        if let Some(due_date) = options.due_date {
-            match due_date {
-                DueDateFilter::Exact(date) => {
-                    statement
-                        .push(" AND issues.due_date = ")
-                        .push_bind(date.to_string());
-                }
-                DueDateFilter::Between(start, end) => {
-                    if start > end {
-                        return Err(IssueReadError::InvalidSearchQuery);
+                    } else {
+                        statement.push(" AND v.value_json=").push_bind(value);
                     }
-                    statement
-                        .push(" AND issues.due_date BETWEEN ")
-                        .push_bind(start.to_string())
-                        .push(" AND ")
-                        .push_bind(end.to_string());
+                    statement.push(")");
                 }
-                DueDateFilter::Overdue => {
+                if let Some(priority) = options.priority {
                     statement
+                        .push(" AND issues.priority = ")
+                        .push_bind(priority_name(priority));
+                }
+                if let Some(due_date) = options.due_date {
+                    match due_date {
+                        DueDateFilter::Exact(date) => {
+                            statement
+                                .push(" AND issues.due_date = ")
+                                .push_bind(date.to_string());
+                        }
+                        DueDateFilter::Between(start, end) => {
+                            if start > end {
+                                return Err(IssueReadError::InvalidSearchQuery);
+                            }
+                            statement
+                                .push(" AND issues.due_date BETWEEN ")
+                                .push_bind(start.to_string())
+                                .push(" AND ")
+                                .push_bind(end.to_string());
+                        }
+                        DueDateFilter::Overdue => {
+                            statement
                         .push(
                             " AND statuses.category IN ('backlog','active') AND issues.due_date < ",
                         )
                         .push_bind(local_today.to_string());
+                        }
+                        DueDateFilter::Missing => {
+                            statement.push(" AND issues.due_date IS NULL");
+                        }
+                    }
                 }
-                DueDateFilter::Missing => {
-                    statement.push(" AND issues.due_date IS NULL");
+                if let Some(issue_type_id) = options.issue_type_id {
+                    statement
+                        .push(" AND issues.issue_type_id = ")
+                        .push_bind(issue_type_id);
                 }
+                if let Some(status_id) = options.status_id {
+                    statement
+                        .push(" AND issues.status_id = ")
+                        .push_bind(status_id);
+                }
+                if options.assignee_user_id == Some("unassigned") {
+                    statement.push(" AND issues.assignee_user_id IS NULL");
+                } else if let Some(assignee_user_id) = options.assignee_user_id {
+                    statement
+                        .push(" AND issues.assignee_user_id = ")
+                        .push_bind(assignee_user_id);
+                }
+                Ok(statement)
+            };
+        let facets = if options.include_facets {
+            let mut counts = matching(QueryBuilder::new(
+                "SELECT issues.priority,statuses.category,COUNT(*)",
+            ))?;
+            counts.push(" GROUP BY issues.priority,statuses.category");
+            let groups: Vec<(String, String, i64)> = counts
+                .build_query_as()
+                .fetch_all(&mut **transaction)
+                .await?;
+            let mut facets = SearchFacets::default();
+            for (priority, category, count) in groups {
+                facets.total += count;
+                *facets.priority.entry(priority).or_default() += count;
+                *facets.status_category.entry(category).or_default() += count;
             }
-        }
-        if let Some(issue_type_id) = options.issue_type_id {
-            statement
-                .push(" AND issues.issue_type_id = ")
-                .push_bind(issue_type_id);
-        }
-        if let Some(status_id) = options.status_id {
-            statement
-                .push(" AND issues.status_id = ")
-                .push_bind(status_id);
-        }
-        if options.assignee_user_id == Some("unassigned") {
-            statement.push(" AND issues.assignee_user_id IS NULL");
-        } else if let Some(assignee_user_id) = options.assignee_user_id {
-            statement
-                .push(" AND issues.assignee_user_id = ")
-                .push_bind(assignee_user_id);
-        }
+            Some(facets)
+        } else {
+            None
+        };
+        let mut statement = matching(QueryBuilder::new(
+            "SELECT issues.id, issues.project_id, issues.issue_number, projects.project_key, issues.issue_type_id, issues.status_id, issues.title, issues.assignee_user_id, issues.creator_user_id, issues.priority, issues.due_date, statuses.category AS status_category, issues.rank, issues.version, issues.created_at, issues.updated_at",
+        ))?;
         statement
             .push(" AND (issues.issue_number, issues.id) > (")
             .push_bind(options.after.map(|cursor| cursor.issue_number).unwrap_or(0))
@@ -325,7 +355,11 @@ impl IssueStore {
         } else {
             None
         };
-        Ok(IssueSearchPage { items, next_cursor })
+        Ok(IssueSearchPage {
+            items,
+            next_cursor,
+            facets,
+        })
     }
 }
 

@@ -9,6 +9,7 @@
   import IssueTypes from './IssueTypes.svelte';
   import ProjectStatuses from './ProjectStatuses.svelte';
   import CustomSearchFilter from './CustomSearchFilter.svelte';
+  import SearchFacets from './SearchFacets.svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
     WorkScreen,
@@ -1022,6 +1023,10 @@
               >Limpar busca e filtros</a
             >{/if}
         </form>
+        {#if data.type === 'search'}{#key data}<SearchFacets
+              project={data.projectId}
+              {priorities}
+            />{/key}{/if}
         {#if data.page.data.length === 0}
           <p role="status">
             {data.type === 'search'

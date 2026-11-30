@@ -52,6 +52,7 @@ async fn project_search_returns_literal_text_or_exact_key_pages_without_trash_or
     assert_eq!(first_page["data"][0]["id"], first);
     assert_eq!(first_page["data"][0]["issue_key"], "DEV-1");
     assert_eq!(first_page["has_more"], true);
+    assert!(first_page.get("facets").is_none());
     let cursor = first_page["next_cursor"].as_str().unwrap();
     for field in ["description", "history", "rank", "snippet"] {
         assert!(first_page["data"][0].get(field).is_none());
@@ -60,7 +61,7 @@ async fn project_search_returns_literal_text_or_exact_key_pages_without_trash_or
 
     let second_page = json(
         f.get(
-            &format!("{path}?q=Shared%20alpha&page_size=1&cursor={cursor}"),
+            &format!("{path}?q=Shared%20alpha&page_size=1&cursor={cursor}&facets=true"),
             Some(&f.token.token),
         )
         .await,
@@ -69,6 +70,15 @@ async fn project_search_returns_literal_text_or_exact_key_pages_without_trash_or
     .await;
     assert_eq!(second_page["data"][0]["id"], second);
     assert_eq!(second_page["has_more"], false);
+    assert_eq!(second_page["facets"]["total"], 2);
+    assert_eq!(
+        second_page["facets"]["priority"],
+        serde_json::json!({"none":2})
+    );
+    assert_eq!(
+        second_page["facets"]["status_category"],
+        serde_json::json!({"backlog":2})
+    );
     assert!(second_page.get("next_cursor").is_none());
 
     let exact_key = json(

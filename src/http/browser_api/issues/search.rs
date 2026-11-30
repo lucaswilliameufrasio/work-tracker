@@ -25,6 +25,8 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SearchQuery {
+    #[serde(default)]
+    facets: bool,
     custom_field: Option<String>,
     q: Option<String>,
     priority: Option<String>,
@@ -96,6 +98,7 @@ async fn search(
             &token,
             &project_id,
             IssueSearchOptions {
+                include_facets: query.facets,
                 custom_field: query.custom_field.as_deref(),
                 query: query.q.as_deref(),
                 priority,
@@ -114,10 +117,21 @@ async fn search(
     for issue in page.items {
         data.push(ListedIssue::try_from(issue).map_err(|error| read_error(error.into()))?);
     }
-    Ok(no_store(Page {
+    let result = Page {
         data,
         has_more: page.next_cursor.is_some(),
         next_cursor: page.next_cursor.map(|cursor| cursor.encode()),
+    };
+    #[derive(serde::Serialize)]
+    struct SearchResponse<T, F> {
+        #[serde(flatten)]
+        page: T,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        facets: Option<F>,
+    }
+    Ok(no_store(SearchResponse {
+        page: result,
+        facets: page.facets,
     }))
 }
 

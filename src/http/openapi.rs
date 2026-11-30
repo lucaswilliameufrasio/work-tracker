@@ -163,6 +163,7 @@ pub fn browser_document() -> Value {
         paths.insert(path.into(), json!({"get": operation(id, Some(schema), query.clone(), description), "head": operation(&format!("{id}Head"), None, query, description)}));
     }
     let issue_search_query = vec![
+        json!({"name":"facets","in":"query","required":false,"schema":{"type":"boolean","default":false},"description":"Include total and counts by priority and status category for all matching nontrashed issues, before pagination."}),
         json!({"name":"custom_field","in":"query","required":false,"schema":{"type":"string"},"description":"Project field UUID, colon, then exact value (for a choice, an option UUID). Multiple choice matches membership. Includes archived fields and options."}),
         json!({"name": "project_id", "in": "path", "required": true, "schema": uuid.clone()}),
         json!({"name": "q", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1, "maxLength": 256, "x-maxUtf8Bytes": 512}, "description": "Optional literal Unicode-whitespace-separated terms combined with AND; FTS operators are not syntax. A project-local issue key is matched exactly, case-insensitively. Blank/control-containing queries are rejected."}),
@@ -178,7 +179,7 @@ pub fn browser_document() -> Value {
     paths.insert(
         "/api/v1/projects/{project_id}/issues/search".into(),
         json!({
-            "get": operation("searchProjectIssues", Some("IssuePage"), issue_search_query.clone(), issue_search_description),
+            "get": operation("searchProjectIssues", Some("IssueSearchPage"), issue_search_query.clone(), issue_search_description),
             "head": operation("searchProjectIssuesHead", None, issue_search_query, issue_search_description)
         }),
     );
@@ -902,6 +903,13 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    let mut search_page = page("Issue");
+    let counts = json!({"type":"object","additionalProperties":{"type":"integer","minimum":0}});
+    search_page["properties"]["facets"] = object(
+        json!({"total":{"type":"integer","minimum":0},"priority":counts,"status_category":counts}),
+        &["total", "priority", "status_category"],
+    );
+    document["components"]["schemas"]["IssueSearchPage"] = search_page;
     let type_params = vec![
         json!({"name":"project_id","in":"path","required":true,"schema":uuid}),
         json!({"name":"record_id","in":"path","required":true,"schema":uuid}),

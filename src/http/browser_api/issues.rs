@@ -96,6 +96,7 @@ pub(super) async fn validate_view_filters(
     }
     let get = |key: &str| filters.get(key).map(String::as_str);
     let options = crate::issues::IssueSearchOptions {
+        include_facets: false,
         custom_field: get("custom_field"),
         query: get("q"),
         priority: get("priority").map(search::parse_priority).transpose()?,
