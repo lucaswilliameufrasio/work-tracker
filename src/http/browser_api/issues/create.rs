@@ -26,6 +26,8 @@ use crate::{
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Input {
+    #[serde(default)]
+    custom_fields: crate::issues::custom_fields::FieldValues,
     title: String,
     #[serde(default, deserialize_with = "present_string")]
     description: Option<String>,
@@ -119,7 +121,7 @@ pub(super) async fn create(
     }
     let outcome = state
         .writer
-        .create(
+        .create_with_fields(
             &token,
             &project_id,
             key,
@@ -128,6 +130,7 @@ pub(super) async fn create(
                 description: input.description.as_deref(),
                 assignee_user_id: input.assignee_user_id.as_deref(),
             },
+            &input.custom_fields,
             Utc::now(),
         )
         .await
@@ -171,6 +174,9 @@ fn unexpected() -> ApiError {
 
 fn creation_error(error: SessionIssueCreationError) -> ApiError {
     match error {
+        SessionIssueCreationError::Creation(IssueCreationError::InvalidFieldValue) => {
+            ApiError::invalid_field("custom_fields", "Invalid or missing custom field value")
+        }
         SessionIssueCreationError::Unauthenticated => unauthenticated(),
         SessionIssueCreationError::Unavailable
         | SessionIssueCreationError::Creation(

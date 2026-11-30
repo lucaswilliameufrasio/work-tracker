@@ -20,6 +20,8 @@ const RANK_STRIDE: i64 = 1_024;
 
 #[derive(Debug, Error)]
 pub enum IssueMoveError {
+    #[error("invalid or missing custom fields for reopening")]
+    InvalidFields,
     #[error("an active session is required")]
     Unauthenticated,
     #[error("project, issue, status or neighbor is unavailable for this operation")]
@@ -142,12 +144,36 @@ impl SessionIssueMover {
         input: MoveIssue<'_>,
         now: DateTime<Utc>,
     ) -> Result<IssueMoveOutcome, IssueMoveError> {
+        self.move_issue_with_fields(
+            token,
+            project_id,
+            issue_number,
+            idempotency_key,
+            input,
+            &Default::default(),
+            now,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn move_issue_with_fields(
+        &self,
+        token: &SessionToken,
+        project_id: &str,
+        issue_number: i64,
+        idempotency_key: &str,
+        input: MoveIssue<'_>,
+        fields: &super::custom_fields::FieldValues,
+        now: DateTime<Utc>,
+    ) -> Result<IssueMoveOutcome, IssueMoveError> {
         self.move_with(
             ActorSource::Session(token),
             project_id,
             issue_number,
             idempotency_key,
             input,
+            fields,
             now,
         )
         .await
@@ -170,11 +196,13 @@ impl SessionIssueMover {
             issue_number,
             idempotency_key,
             input,
+            &Default::default(),
             now,
         )
         .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn move_with(
         &self,
         source: ActorSource<'_>,
@@ -182,6 +210,7 @@ impl SessionIssueMover {
         issue_number: i64,
         idempotency_key: &str,
         input: MoveIssue<'_>,
+        fields: &super::custom_fields::FieldValues,
         now: DateTime<Utc>,
     ) -> Result<IssueMoveOutcome, IssueMoveError> {
         if input.expected_version < 1 {
@@ -221,6 +250,9 @@ impl SessionIssueMover {
                 input.next_issue_id,
             ),
         )?;
+        if !fields.is_empty() {
+            serde_json::to_writer(&mut encoded, fields)?;
+        }
         let digest: [u8; 32] = encoded.0.finalize().into();
         let digest = Zeroizing::new(digest);
         let fingerprint = self
@@ -355,6 +387,25 @@ impl SessionIssueMover {
         let target_category = target_category.ok_or(IssueMoveError::Unavailable)?;
         if !valid_category(&target_category) {
             return Err(IssueMoveError::CorruptData);
+        }
+        if current_status_id != input.target_status_id
+            && matches!(target_category.as_str(), "active" | "backlog")
+        {
+            super::custom_fields::store_values(
+                &mut transaction,
+                project_id,
+                &issue_id,
+                fields,
+                true,
+                Some((actor, &format_timestamp(now))),
+            )
+            .await
+            .map_err(|e| match e {
+                super::IssueCreationError::Database(e) => IssueMoveError::Database(e),
+                _ => IssueMoveError::InvalidFields,
+            })?;
+        } else if !fields.is_empty() {
+            return Err(IssueMoveError::InvalidFields);
         }
 
         let previous = load_neighbor(

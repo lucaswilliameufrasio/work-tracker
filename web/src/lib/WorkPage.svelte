@@ -3,6 +3,7 @@
   import { SvelteURLSearchParams } from 'svelte/reactivity';
   import BoardColumn from './BoardColumn.svelte';
   import ProjectLabels from './ProjectLabels.svelte';
+  import ProjectFields from './ProjectFields.svelte';
   import SavedViews from './SavedViews.svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
@@ -1048,6 +1049,7 @@
         {/if}
       {:else if data.type === 'board'}
         {@const statuses = data.columns.map((column) => column.status)}
+        {#key data.projectId}<ProjectFields project={data.projectId} />{/key}
         {#key data.projectId}<ProjectLabels
             project={data.projectId}
             filter={data.labelId}
@@ -1109,6 +1111,10 @@
       {:else}
         {@const issue = data.issue}
         <article data-issue-detail={issue.id}>
+          {#key issue.id}<ProjectFields
+              project={issue.project_id}
+              issue={issue.issue_number}
+            />{/key}
           {#key issue.id}<ProjectLabels
               project={issue.project_id}
               issue={issue.issue_number}

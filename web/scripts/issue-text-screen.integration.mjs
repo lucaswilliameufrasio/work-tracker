@@ -46,13 +46,18 @@ export async function editWork(page, origin, fixture, artifacts) {
     `${origin}/api/v1/auth/session`,
   );
   const session = await sessionResponse.json();
+  const issueResponse = await page.request.get(
+    `${origin}/api/v1/projects/${fixture.project_id}/issues/1`,
+  );
+  assert.equal(issueResponse.status(), 200);
+  const issue = await issueResponse.json();
   const concurrent = await page.request.put(`${origin}${endpoint}`, {
     headers: {
       Origin: origin,
       'x-csrf-token': session.csrf_token,
       'Idempotency-Key': randomUUID(),
     },
-    data: { title: 'Concurrent real change', expected_version: '1' },
+    data: { title: 'Concurrent real change', expected_version: issue.version },
   });
   assert.equal(concurrent.status(), 200);
   await page.getByRole('button', { name: 'Salvar texto', exact: true }).click();

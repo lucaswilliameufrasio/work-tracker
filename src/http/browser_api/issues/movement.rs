@@ -22,6 +22,8 @@ use std::sync::Arc;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Input {
+    #[serde(default)]
+    custom_fields: crate::issues::custom_fields::FieldValues,
     expected_version: String,
     target_status_id: String,
     #[serde(default, deserialize_with = "present_string")]
@@ -81,7 +83,7 @@ pub(super) async fn move_issue(
 
     let outcome = state
         .mover
-        .move_issue(
+        .move_issue_with_fields(
             &token,
             &project_id,
             issue_number,
@@ -92,6 +94,7 @@ pub(super) async fn move_issue(
                 previous_issue_id: input.previous_issue_id.as_deref(),
                 next_issue_id: input.next_issue_id.as_deref(),
             },
+            &input.custom_fields,
             Utc::now(),
         )
         .await
@@ -144,6 +147,10 @@ fn unexpected() -> ApiError {
 
 fn move_error(error: IssueMoveError) -> ApiError {
     match error {
+        IssueMoveError::InvalidFields => ApiError::invalid_field(
+            "custom_fields",
+            "Invalid or missing required fields for the target status",
+        ),
         IssueMoveError::Unauthenticated => unauthenticated(),
         IssueMoveError::Unavailable => ApiError::new(
             StatusCode::NOT_FOUND,

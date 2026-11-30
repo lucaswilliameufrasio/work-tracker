@@ -1,6 +1,7 @@
 //! Partial development contract for implemented opt-in browser routes only.
 use serde_json::{Value, json};
 
+mod custom_fields;
 /// Exportable metadata, not a new HTTP endpoint or an exposure approval.
 mod views;
 
@@ -900,6 +901,7 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    custom_fields::document(&mut document);
     document
 }
 

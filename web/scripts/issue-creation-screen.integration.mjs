@@ -41,6 +41,14 @@ export async function createWork(context, origin, fixture, artifacts) {
     },
   );
   const url = `${origin}/projects/${fixture.project_id}/issues/new`;
+  const fieldName = `Esforço ${fixture.kind}`;
+  await page.goto(`${origin}/projects/${fixture.project_id}/board`);
+  await page.getByText('Campos customizados', { exact: true }).click();
+  await page.getByLabel('Nome do campo').fill(fieldName);
+  await page.getByLabel('Tipo do campo').selectOption('integer');
+  await page.getByLabel('Mostrar no card').check();
+  await page.getByRole('button', { name: 'Criar campo', exact: true }).click();
+  await expect(page.getByText('Campo salvo.', { exact: true })).toBeVisible();
   await page.goto(url);
   await expect(page.locator('[data-issue-create-form]')).toBeVisible();
   await page
@@ -65,6 +73,7 @@ export async function createWork(context, origin, fixture, artifacts) {
     fullPage: true,
   });
   await page.getByLabel('Título', { exact: false }).fill(title);
+  await page.getByLabel(fieldName, { exact: true }).fill('8');
   await page
     .getByLabel('Descrição', { exact: false })
     .fill('# Plain source\n<script>throw new Error("not executable")</script>');
@@ -82,6 +91,13 @@ export async function createWork(context, origin, fixture, artifacts) {
   assert.equal(posts, 1);
   await page.getByRole('link', { name: 'Abrir issue criada' }).click();
   await expect(page.locator('[data-issue-detail] h2')).toHaveText(title);
+  await page.getByText('Campos customizados', { exact: true }).click();
+  await expect(page.getByLabel(fieldName, { exact: true })).toHaveValue('8');
+  await page.getByLabel(fieldName, { exact: true }).fill('13');
+  await page.getByRole('button', { name: 'Salvar valores' }).click();
+  await expect(
+    page.getByText('Valores salvos.', { exact: true }),
+  ).toBeVisible();
   await expect(page.locator('pre')).toContainText('Plain source');
   await page.goto(url);
   await expect(page.locator('[data-issue-create-form]')).toBeVisible();

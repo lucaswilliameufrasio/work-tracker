@@ -21,6 +21,7 @@ mod search;
 pub use assigned::{AssignedIssueCursor, AssignedIssuePage};
 pub use board::{BoardColumnPage, BoardCursor, BoardOptions};
 pub mod creation;
+pub mod custom_fields;
 pub mod fields;
 pub mod movement;
 pub mod session;
@@ -33,6 +34,8 @@ pub use search::{DueDateFilter, IssueSearchCursor, IssueSearchOptions, IssueSear
 
 #[derive(Debug, Error)]
 pub enum IssueCreationError {
+    #[error("invalid or missing custom field value")]
+    InvalidFieldValue,
     #[error("issue title must contain 1 to 240 characters")]
     InvalidTitle,
     #[error("issue description exceeds 64 KiB")]
@@ -116,9 +119,15 @@ impl IssueStore {
     ) -> Result<IssueRecord, IssueCreationError> {
         validate_creation(input)?;
         let mut transaction = crate::db::admitted_write(&self.pool).await?;
-        let issue =
-            Self::create_in_transaction(&mut transaction, actor_user_id, project_id, input, now)
-                .await?;
+        let issue = Self::create_in_transaction(
+            &mut transaction,
+            actor_user_id,
+            project_id,
+            input,
+            &Default::default(),
+            now,
+        )
+        .await?;
         transaction.commit().await?;
         Ok(issue)
     }
@@ -128,6 +137,7 @@ impl IssueStore {
         actor_user_id: &str,
         project_id: &str,
         input: NewIssue<'_>,
+        fields: &custom_fields::FieldValues,
         now: DateTime<Utc>,
     ) -> Result<IssueRecord, IssueCreationError> {
         validate_creation(input)?;
@@ -252,6 +262,7 @@ impl IssueStore {
         .execute(&mut **transaction)
         .await?;
 
+        custom_fields::store_values(transaction, project_id, &issue_id, fields, true, None).await?;
         sqlx::query(
             "INSERT INTO issue_events \
              (id, project_id, issue_id, actor_user_id, event_kind, occurred_at) \

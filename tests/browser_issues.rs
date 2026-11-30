@@ -33,6 +33,8 @@ mod creation;
 #[path = "browser_issues/capabilities.rs"]
 mod capabilities;
 
+#[path = "browser_issues/custom_fields.rs"]
+mod custom_fields;
 #[path = "browser_issues/labels.rs"]
 mod labels;
 #[path = "browser_issues/text.rs"]

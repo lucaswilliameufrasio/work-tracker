@@ -31,6 +31,8 @@ struct Card {
     labels: Vec<(String, String)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     additional_labels: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    custom_fields: Vec<(String, String)>,
 }
 
 #[derive(Serialize)]
@@ -91,6 +93,7 @@ async fn read(
     let mut data = Vec::with_capacity(page.items.len());
     for issue in page.items {
         let rank = issue.rank.to_string();
+        let custom_fields = page.fields.remove(&issue.id).unwrap_or_default();
         let mut labels = page.labels.remove(&issue.id).unwrap_or_default();
         let additional_labels = labels.len().checked_sub(3).filter(|n| *n > 0);
         labels.truncate(3);
@@ -99,6 +102,7 @@ async fn read(
             rank,
             labels,
             additional_labels,
+            custom_fields,
         });
     }
     Ok(no_store(ColumnPage {

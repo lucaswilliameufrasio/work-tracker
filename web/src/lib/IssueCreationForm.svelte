@@ -3,15 +3,34 @@
     serializeIssueCreationInput,
     type IssueCreationInput,
   } from './issue-creation';
-  let { submit }: { submit: (input: IssueCreationInput) => Promise<void> } =
+  import { onMount } from 'svelte';
+  import { loadFields, type Field, type Values } from './custom-fields';
+  import FieldInputs from './FieldInputs.svelte';
+  let {
+    project,
+    submit,
+  }: { project: string; submit: (input: IssueCreationInput) => Promise<void> } =
     $props();
   let title = $state('');
   let description = $state('');
   let error = $state('');
+  let fields = $state<Field[]>([]);
+  let values = $state<Values>({});
+  onMount(() => {
+    const controller = new AbortController();
+    loadFields(project, controller.signal)
+      .then((c) => (fields = c.fields))
+      .catch(() => (error = 'Não foi possível carregar os campos do projeto.'));
+    return () => controller.abort();
+  });
 
   async function send(event: globalThis.SubmitEvent): Promise<void> {
     event.preventDefault();
-    const input = { title, ...(description === '' ? {} : { description }) };
+    const input = {
+      title,
+      ...(description === '' ? {} : { description }),
+      ...(Object.keys(values).length ? { custom_fields: values } : {}),
+    };
     try {
       serializeIssueCreationInput(input);
     } catch {
@@ -56,6 +75,7 @@
     responsável.
   </p>
   <p id="creation-error" role="alert">{error}</p>
+  <FieldInputs {fields} bind:values />
   <button type="submit">Criar issue</button>
 </form>
 

@@ -13,6 +13,7 @@ export type BoardCard = IssueSummary & {
   rank: string;
   labels?: [string, string][];
   additional_labels?: number;
+  custom_fields?: [string, string][];
 };
 export type BoardPage = {
   data: BoardCard[];
@@ -102,7 +103,25 @@ export function parseBoardPage(
     if (!record(raw)) {
       return invalid();
     }
-    const { rank: rawRank, labels, additional_labels, ...rest } = raw;
+    const {
+      rank: rawRank,
+      labels,
+      additional_labels,
+      custom_fields,
+      ...rest
+    } = raw;
+    if (
+      custom_fields !== undefined &&
+      (!Array.isArray(custom_fields) ||
+        custom_fields.length > 2 ||
+        !custom_fields.every(
+          (p) =>
+            Array.isArray(p) &&
+            p.length === 2 &&
+            p.every((v) => typeof v === 'string'),
+        ))
+    )
+      return invalid();
     if (
       labels !== undefined &&
       (!Array.isArray(labels) ||
@@ -141,6 +160,9 @@ export function parseBoardPage(
       rank: parsedRank,
       ...(labels ? { labels: labels as [string, string][] } : {}),
       ...(additional_labels ? { additional_labels } : {}),
+      ...(custom_fields
+        ? { custom_fields: custom_fields as [string, string][] }
+        : {}),
     });
   }
   if (page.has_more) {

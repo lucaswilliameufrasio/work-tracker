@@ -1,6 +1,6 @@
 use super::*;
 
-async fn write(
+pub(super) async fn write(
     f: &Fixture,
     token: &SessionToken,
     path: &str,

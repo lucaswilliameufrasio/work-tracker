@@ -53,6 +53,7 @@ struct BrowserState {
 
 mod admin;
 mod catalogs;
+mod custom_fields;
 mod entry;
 mod invitations;
 mod issues;
@@ -154,6 +155,7 @@ pub(super) fn routes(
         )
         .merge(project_members::routes())
         .merge(labels::routes())
+        .merge(custom_fields::routes())
         .merge(views::routes())
         .merge(issues::routes())
         .merge(catalogs::routes())

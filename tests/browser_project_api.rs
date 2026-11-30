@@ -344,6 +344,7 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                 sqlx::query("INSERT INTO saved_views (id,project_id,owner_user_id,name,filters) VALUES (?,?,?,?, '{}')").bind(&view_id).bind(&project.id).bind(&actor).bind(&view_id).execute(database.pool()).await.unwrap();
             }
             let uri = path
+                .replace("{field_id}", &Uuid::now_v7().to_string())
                 .replace("{view_id}", &view_id)
                 .replace("{label_id}", &label_id)
                 .replace("{session_id}", &issued.id)
@@ -468,6 +469,16 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     .to_string()
                 } else if operation_id == "saveLabel" {
                     r#"{"name":"Review","color":"green","archived":false}"#.to_owned()
+                } else if operation_id == "saveCustomField" {
+                    r#"{"name":"Cost","kind":"integer","required":false,"visible_on_card":true,"archived":false,"expected_version":"0","options":[]}"#.to_owned()
+                } else if operation_id == "editCustomValues" {
+                    let version: i64 = sqlx::query_scalar("SELECT version FROM issues WHERE id=?")
+                        .bind(&contract_issue.id)
+                        .fetch_one(database.pool())
+                        .await
+                        .unwrap();
+                    serde_json::json!({"values":{},"expected_version":version.to_string()})
+                        .to_string()
                 } else if operation_id == "saveView" {
                     r#"{"personal":true,"is_default":false,"filters":{"priority":"low"},"name":"Triage","expected_version":"0"}"#.to_owned()
                 } else if matches!(operation_id, "selectView" | "removeView") {

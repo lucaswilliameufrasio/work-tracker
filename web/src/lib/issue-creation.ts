@@ -6,8 +6,10 @@ import {
   uuid,
 } from './issue-transport.ts';
 import { getCurrentSession } from './sessions.ts';
+import type { Values } from './custom-fields.ts';
 
 export type IssueCreationInput = {
+  custom_fields?: Values;
   title: string;
   description?: string;
   assignee_user_id?: string;
@@ -40,13 +42,38 @@ function text(value: unknown): string {
 }
 
 export function serializeIssueCreationInput(input: unknown): string {
-  const item = fields(input, ['title', 'description', 'assignee_user_id']);
+  const item = fields(input, [
+    'title',
+    'description',
+    'assignee_user_id',
+    'custom_fields',
+  ]);
   const title = text(item.title);
   const trimmed = title.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
   if ([...trimmed].length < 1 || [...trimmed].length > 240) {
     return invalid();
   }
   const snapshot: IssueCreationInput = { title };
+  if (item.custom_fields !== undefined) {
+    if (
+      !item.custom_fields ||
+      typeof item.custom_fields !== 'object' ||
+      Array.isArray(item.custom_fields)
+    )
+      return invalid();
+    const values: Values = {};
+    for (const [id, v] of Object.entries(item.custom_fields)) {
+      if (
+        v !== null &&
+        typeof v !== 'string' &&
+        typeof v !== 'boolean' &&
+        !(Array.isArray(v) && v.every((o) => typeof o === 'string'))
+      )
+        return invalid();
+      values[uuid(id)] = v;
+    }
+    snapshot.custom_fields = values;
+  }
   if (item.description !== undefined) {
     snapshot.description = text(item.description);
     if (new TextEncoder().encode(snapshot.description).length > 65536) {

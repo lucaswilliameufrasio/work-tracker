@@ -122,7 +122,7 @@
         Rascunho apenas nesta página: ao perder foco, ele será descartado. Não
         use dados reais nesta versão.
       </p>
-      <IssueCreationForm {submit} />
+      {#if project}<IssueCreationForm {project} {submit} />{/if}
     </section>
   {:else if view.type === 'submitting'}
     <p role="status">

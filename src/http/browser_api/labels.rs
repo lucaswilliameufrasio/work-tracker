@@ -139,11 +139,11 @@ struct Label {
 }
 
 pub(super) async fn input<T: serde::de::DeserializeOwned>(request: Request) -> Result<T, ApiError> {
-    let bytes = to_bytes(request.into_body(), 4096)
+    let bytes = to_bytes(request.into_body(), 512 * 1024)
         .await
         .map_err(|_| malformed_query())?;
     serde_json::from_slice(&bytes)
-        .map_err(|_| ApiError::invalid_field("body", "Invalid label request"))
+        .map_err(|_| ApiError::invalid_field("body", "Invalid request body"))
 }
 
 async fn save(

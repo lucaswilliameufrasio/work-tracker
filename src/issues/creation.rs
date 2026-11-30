@@ -104,6 +104,26 @@ impl SessionIssueWriter {
         input: NewIssue<'_>,
         now: DateTime<Utc>,
     ) -> Result<IssueCreationOutcome, SessionIssueCreationError> {
+        self.create_with_fields(
+            token,
+            project_id,
+            idempotency_key,
+            input,
+            &Default::default(),
+            now,
+        )
+        .await
+    }
+
+    pub async fn create_with_fields(
+        &self,
+        token: &SessionToken,
+        project_id: &str,
+        idempotency_key: &str,
+        input: NewIssue<'_>,
+        fields: &super::custom_fields::FieldValues,
+        now: DateTime<Utc>,
+    ) -> Result<IssueCreationOutcome, SessionIssueCreationError> {
         validate_creation(input)?;
         let parsed_key = Uuid::parse_str(idempotency_key)
             .map_err(|_| SessionIssueCreationError::InvalidIdempotencyKey)?;
@@ -120,6 +140,9 @@ impl SessionIssueWriter {
                 input.assignee_user_id,
             ),
         )?;
+        if !fields.is_empty() {
+            serde_json::to_writer(&mut encoded, fields)?;
+        }
         let digest: [u8; 32] = encoded.0.finalize().into();
         let digest = Zeroizing::new(digest);
         let fingerprint = self
@@ -195,9 +218,15 @@ impl SessionIssueWriter {
             transaction.commit().await?;
             return Ok(IssueCreationOutcome::Replayed(receipt));
         }
-        let issue =
-            IssueStore::create_in_transaction(&mut transaction, actor, project_id, input, now)
-                .await?;
+        let issue = IssueStore::create_in_transaction(
+            &mut transaction,
+            actor,
+            project_id,
+            input,
+            fields,
+            now,
+        )
+        .await?;
         sqlx::query("INSERT INTO issue_creation_receipts (actor_user_id, operation, key_digest, request_fingerprint, master_key_id, project_id, issue_id, issue_number, created_at) VALUES (?, 'issue.create', ?, ?, ?, ?, ?, ?, ?)")
             .bind(actor).bind(key_digest.as_slice()).bind(fingerprint.as_slice()).bind(key_id.as_slice()).bind(project_id).bind(&issue.id).bind(issue.issue_number).bind(format_timestamp(now)).execute(&mut **transaction).await?;
         let receipt = IssueCreationReceipt {

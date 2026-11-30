@@ -59,6 +59,7 @@ pub struct BoardOptions<'a> {
 }
 
 pub struct BoardColumnPage {
+    pub fields: std::collections::HashMap<String, Vec<(String, String)>>,
     pub items: Vec<IssueSummary>,
     pub labels: std::collections::HashMap<String, Vec<(String, String)>>,
     pub total_count: i64,
@@ -123,6 +124,7 @@ impl IssueStore {
             None
         };
         let mut labels = std::collections::HashMap::<String, Vec<(String, String)>>::new();
+        let mut fields = std::collections::HashMap::<String, Vec<(String, String)>>::new();
         if !items.is_empty() {
             let mut query = sqlx::QueryBuilder::<Sqlite>::new(
                 "SELECT il.issue_id,l.name,l.color FROM issue_labels il JOIN labels l
@@ -141,9 +143,31 @@ impl IssueStore {
             {
                 labels.entry(issue).or_default().push((name, color));
             }
+            let mut query=sqlx::QueryBuilder::<Sqlite>::new("SELECT v.issue_id,f.name,CASE f.kind
+                WHEN 'single_choice' THEN (SELECT name FROM custom_field_options o WHERE o.field_id=f.id AND o.id=json_extract(v.value_json,'$'))
+                WHEN 'multiple_choice' THEN (SELECT group_concat(o.name, ', ' ORDER BY o.position) FROM json_each(v.value_json) e JOIN custom_field_options o ON o.field_id=f.id AND o.id=e.value)
+                WHEN 'boolean' THEN CASE v.value_json WHEN 'true' THEN 'Sim' ELSE 'Não' END
+                ELSE CAST(json_extract(v.value_json,'$') AS TEXT) END
+                FROM custom_field_values v JOIN custom_fields f ON f.project_id=v.project_id AND f.id=v.field_id WHERE f.visible_on_card=1 AND f.archived=0 AND v.project_id=");
+            query.push_bind(project_id).push(" AND v.issue_id IN (");
+            let mut ids = query.separated(",");
+            for item in &items {
+                ids.push_bind(&item.id);
+            }
+            query.push(") ORDER BY f.name COLLATE NOCASE,f.id");
+            for (issue, name, value) in query
+                .build_query_as::<(String, String, Option<String>)>()
+                .fetch_all(&mut **transaction)
+                .await?
+            {
+                if let Some(value) = value {
+                    fields.entry(issue).or_default().push((name, value));
+                }
+            }
         }
         Ok(BoardColumnPage {
             items,
+            fields,
             labels,
             total_count,
             next_cursor,

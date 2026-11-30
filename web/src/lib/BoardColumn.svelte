@@ -47,6 +47,11 @@
               </li>{/if}
           </ul>
         {/if}
+        {#each issue.custom_fields ?? [] as [field, value] (field)}<p
+            class="hint"
+          >
+            {field}: {value}
+          </p>{/each}
         {#if issue.due_date !== undefined || issue.is_overdue}<p class="hint">
             {issue.due_date === undefined
               ? ''
