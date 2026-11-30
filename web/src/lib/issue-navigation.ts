@@ -68,6 +68,7 @@ export type WorkRoute =
       issueTypeId?: string;
       statusId?: string;
       assigneeUserId?: string;
+      customField?: string;
       cursor?: string;
     }
   | {
@@ -82,6 +83,7 @@ export type WorkRoute =
       fromSearchIssueTypeId?: string;
       fromSearchStatusId?: string;
       fromSearchAssigneeUserId?: string;
+      fromCustomField?: string;
       fromSearchCursor?: string;
     }
   | { type: 'invalid' };
@@ -185,6 +187,7 @@ export function workRoute(path: string, search: string): WorkRoute {
               'issue_type_id',
               'status_id',
               'assignee_user_id',
+              'custom_field',
             ].includes(key),
         )
       ) {
@@ -197,6 +200,7 @@ export function workRoute(path: string, search: string): WorkRoute {
       const searchIssueType = values.get('issue_type_id');
       const searchStatus = values.get('status_id');
       const searchAssignee = values.get('assignee_user_id');
+      const customField = values.get('custom_field');
       const parsedPriority =
         searchPriority === undefined
           ? undefined
@@ -223,7 +227,8 @@ export function workRoute(path: string, search: string): WorkRoute {
         searchDueDate !== undefined ||
         searchIssueType !== undefined ||
         searchStatus !== undefined ||
-        searchAssignee !== undefined
+        searchAssignee !== undefined ||
+        customField !== undefined
       ) {
         if (search !== undefined) {
           validateIssueSearchText(search);
@@ -233,6 +238,7 @@ export function workRoute(path: string, search: string): WorkRoute {
         }
         return {
           type: 'search',
+          ...(customField === undefined ? {} : { customField }),
           projectId,
           ...(search === undefined ? {} : { query: search }),
           ...(parsedPriority === undefined ? {} : { priority: parsedPriority }),
@@ -274,6 +280,7 @@ export function workRoute(path: string, search: string): WorkRoute {
             'from_issue_type_id',
             'from_status_id',
             'from_assignee_user_id',
+            'from_custom_field',
           ].includes(key),
       )
     ) {
@@ -299,6 +306,7 @@ export function workRoute(path: string, search: string): WorkRoute {
     const fromSearchIssueType = values.get('from_issue_type_id');
     const fromSearchStatus = values.get('from_status_id');
     const fromSearchAssignee = values.get('from_assignee_user_id');
+    const fromCustomField = values.get('from_custom_field');
     const fromSearchCursor = values.get('from_cursor');
     const hasSearchContext =
       fromSearchQuery !== undefined ||
@@ -306,7 +314,8 @@ export function workRoute(path: string, search: string): WorkRoute {
       fromSearchDueDate !== undefined ||
       fromSearchIssueType !== undefined ||
       fromSearchStatus !== undefined ||
-      fromSearchAssignee !== undefined;
+      fromSearchAssignee !== undefined ||
+      fromCustomField !== undefined;
     if (
       (from !== undefined && hasSearchContext) ||
       (fromSearchCursor !== undefined && !hasSearchContext)
@@ -364,6 +373,7 @@ export function workRoute(path: string, search: string): WorkRoute {
             fromSearchAssigneeUserId:
               validateIssueSearchAssignee(fromSearchAssignee),
           }),
+      ...(fromCustomField === undefined ? {} : { fromCustomField }),
       ...(fromSearchCursor === undefined ? {} : { fromSearchCursor }),
     };
   } catch {
@@ -409,6 +419,7 @@ export type WorkData =
       issueTypeId?: string;
       statusId?: string;
       assigneeUserId?: string;
+      customField?: string;
       page: IssuePage<IssueSummary>;
       issueTypes: ProjectIssueType[];
       issueTypesIncomplete: boolean;
@@ -642,6 +653,7 @@ export async function loadWork(
         route.issueTypeId,
         route.statusId,
         route.assigneeUserId,
+        route.customField,
       ),
       loadIssueTypeChoices(route.projectId, route.issueTypeId, signal),
       loadStatusChoices(route.projectId, route.statusId, signal),
@@ -667,6 +679,9 @@ export async function loadWork(
       ...(route.assigneeUserId === undefined
         ? {}
         : { assigneeUserId: route.assigneeUserId }),
+      ...(route.customField === undefined
+        ? {}
+        : { customField: route.customField }),
     };
   }
   if (route.type === 'invalid') {

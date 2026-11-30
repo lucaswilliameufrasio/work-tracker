@@ -6,7 +6,7 @@ pub(super) fn document(document: &mut Value) {
     let filters = object(
         json!({
             "q":{"type":"string"},"priority":{"type":"string"},"due_date":{"type":"string"},
-            "issue_type_id":uuid,"status_id":uuid,"assignee_user_id":{"type":"string"}
+            "issue_type_id":uuid,"status_id":uuid,"assignee_user_id":{"type":"string"},"custom_field":{"type":"string"}
         }),
         &[],
     );

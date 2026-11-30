@@ -8,6 +8,7 @@
   import IssueTrash from './IssueTrash.svelte';
   import IssueTypes from './IssueTypes.svelte';
   import ProjectStatuses from './ProjectStatuses.svelte';
+  import CustomSearchFilter from './CustomSearchFilter.svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
     WorkScreen,
@@ -247,8 +248,10 @@
     statusId: string | undefined,
     assigneeUserId: string | undefined,
     cursor?: string,
+    customField?: string,
   ): string {
     const params = new SvelteURLSearchParams();
+    if (customField !== undefined) params.set('custom_field', customField);
     if (query !== undefined) {
       validateIssueSearchText(query);
       params.set('q', query);
@@ -300,6 +303,7 @@
             issueTypeId: route.issueTypeId,
             statusId: route.statusId,
             assigneeUserId: route.assigneeUserId,
+            customField: route.customField,
             cursor: route.cursor,
           }
         : route.type === 'detail' &&
@@ -308,7 +312,8 @@
               route.fromSearchDueDate !== undefined ||
               route.fromSearchIssueTypeId !== undefined ||
               route.fromSearchStatusId !== undefined ||
-              route.fromSearchAssigneeUserId !== undefined)
+              route.fromSearchAssigneeUserId !== undefined ||
+              route.fromCustomField !== undefined)
           ? {
               query: route.fromSearchQuery,
               priority: route.fromSearchPriority,
@@ -316,6 +321,7 @@
               issueTypeId: route.fromSearchIssueTypeId,
               statusId: route.fromSearchStatusId,
               assigneeUserId: route.fromSearchAssigneeUserId,
+              customField: route.fromCustomField,
               cursor: route.fromSearchCursor,
             }
           : undefined;
@@ -344,6 +350,8 @@
       if (fromSearch.assigneeUserId !== undefined) {
         query.set('from_assignee_user_id', fromSearch.assigneeUserId);
       }
+      if (fromSearch.customField !== undefined)
+        query.set('from_custom_field', fromSearch.customField);
       if (fromSearch.cursor !== undefined) {
         query.set('from_cursor', fromSearch.cursor);
       }
@@ -786,7 +794,8 @@
         route.fromSearchDueDate === undefined &&
         route.fromSearchIssueTypeId === undefined &&
         route.fromSearchStatusId === undefined &&
-        route.fromSearchAssigneeUserId === undefined
+        route.fromSearchAssigneeUserId === undefined &&
+        route.fromCustomField === undefined
           ? listLink(route.projectId, route.from)
           : searchLink(
               route.projectId,
@@ -797,13 +806,15 @@
               route.fromSearchStatusId,
               route.fromSearchAssigneeUserId,
               route.fromSearchCursor,
+              route.fromCustomField,
             )}
         >{route.fromSearchQuery === undefined &&
         route.fromSearchPriority === undefined &&
         route.fromSearchDueDate === undefined &&
         route.fromSearchIssueTypeId === undefined &&
         route.fromSearchStatusId === undefined &&
-        route.fromSearchAssigneeUserId === undefined
+        route.fromSearchAssigneeUserId === undefined &&
+        route.fromCustomField === undefined
           ? 'Voltar à lista de issues'
           : 'Voltar aos resultados da busca'}</a
       >{/if}
@@ -880,6 +891,10 @@
         {#key data.projectId}<IssueTrash project={data.projectId} />{/key}
         {#key data.projectId}<SavedViews project={data.projectId} />{/key}
         <form class="search-form" method="get" action={issueCollectionPath()}>
+          {#key `${data.projectId}/${data.type === 'search' ? (data.customField ?? '') : ''}`}<CustomSearchFilter
+              project={data.projectId}
+              filter={data.type === 'search' ? data.customField : undefined}
+            />{/key}
           <label for="issue-search"
             >Buscar no título, descrição ou chave exata (opcional)</label
           >
@@ -1044,6 +1059,7 @@
                 data.statusId,
                 data.assigneeUserId,
                 data.page.next_cursor,
+                data.customField,
               )}>Próxima página de resultados</a
             >{:else if route.type === 'issues'}<a
               class="next-page"

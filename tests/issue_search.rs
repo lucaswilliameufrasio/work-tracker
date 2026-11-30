@@ -73,6 +73,7 @@ fn search_options<'a>(
     page_size: u16,
 ) -> IssueSearchOptions<'a> {
     IssueSearchOptions {
+        custom_field: None,
         query,
         priority,
         due_date: None,
@@ -92,6 +93,7 @@ fn search_options_with_due_date<'a>(
     page_size: u16,
 ) -> IssueSearchOptions<'a> {
     IssueSearchOptions {
+        custom_field: None,
         query,
         priority,
         due_date: Some(puxiri::issues::DueDateFilter::Exact(due_date)),
@@ -669,6 +671,7 @@ fn search_options_with_issue_type<'a>(
     page_size: u16,
 ) -> IssueSearchOptions<'a> {
     IssueSearchOptions {
+        custom_field: None,
         query,
         priority,
         due_date: due_date.map(puxiri::issues::DueDateFilter::Exact),
@@ -897,6 +900,7 @@ fn search_options_with_status<'a>(
     page_size: u16,
 ) -> IssueSearchOptions<'a> {
     IssueSearchOptions {
+        custom_field: None,
         query,
         priority,
         due_date: due_date.map(puxiri::issues::DueDateFilter::Exact),
@@ -1127,6 +1131,7 @@ fn search_options_with_assignee<'a>(
         issue_type_id: None,
         status_id: None,
         assignee_user_id: Some(assignee_user_id),
+        custom_field: None,
         after,
         page_size,
     }

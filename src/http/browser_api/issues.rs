@@ -81,7 +81,12 @@ pub(super) async fn validate_view_filters(
     if filters.keys().any(|key| {
         !matches!(
             key.as_str(),
-            "q" | "priority" | "due_date" | "issue_type_id" | "status_id" | "assignee_user_id"
+            "q" | "priority"
+                | "due_date"
+                | "issue_type_id"
+                | "status_id"
+                | "assignee_user_id"
+                | "custom_field"
         )
     }) {
         return Err(ApiError::invalid_field(
@@ -91,6 +96,7 @@ pub(super) async fn validate_view_filters(
     }
     let get = |key: &str| filters.get(key).map(String::as_str);
     let options = crate::issues::IssueSearchOptions {
+        custom_field: get("custom_field"),
         query: get("q"),
         priority: get("priority").map(search::parse_priority).transpose()?,
         due_date: get("due_date").map(search::parse_due_date).transpose()?,

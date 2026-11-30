@@ -163,6 +163,7 @@ pub fn browser_document() -> Value {
         paths.insert(path.into(), json!({"get": operation(id, Some(schema), query.clone(), description), "head": operation(&format!("{id}Head"), None, query, description)}));
     }
     let issue_search_query = vec![
+        json!({"name":"custom_field","in":"query","required":false,"schema":{"type":"string"},"description":"Project field UUID, colon, then exact value (for a choice, an option UUID). Multiple choice matches membership. Includes archived fields and options."}),
         json!({"name": "project_id", "in": "path", "required": true, "schema": uuid.clone()}),
         json!({"name": "q", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1, "maxLength": 256, "x-maxUtf8Bytes": 512}, "description": "Optional literal Unicode-whitespace-separated terms combined with AND; FTS operators are not syntax. A project-local issue key is matched exactly, case-insensitively. Blank/control-containing queries are rejected."}),
         json!({"name": "priority", "in": "query", "required": false, "schema": {"type": "string", "enum": ["none", "low", "medium", "high", "urgent"]}, "description": "Exact priority filter. Combines with q, due_date, issue_type_id, status_id and assignee_user_id using AND; may also be used alone."}),

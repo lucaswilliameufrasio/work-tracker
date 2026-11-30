@@ -399,6 +399,7 @@ export function parseIssueSearchPage(
   issueTypeFilter?: string,
   statusFilter?: string,
   assigneeFilter?: string,
+  customField?: string,
 ): IssuePage<IssueSummary> {
   uuid(projectId);
   if (query !== undefined) {
@@ -425,7 +426,8 @@ export function parseIssueSearchPage(
     dueDateFilter === undefined &&
     issueTypeFilter === undefined &&
     statusFilter === undefined &&
-    assigneeFilter === undefined
+    assigneeFilter === undefined &&
+    customField === undefined
   ) {
     return invalid();
   }
@@ -644,6 +646,7 @@ export async function getIssueSearchPage(
   issueTypeFilter?: string,
   statusFilter?: string,
   assigneeFilter?: string,
+  customField?: string,
 ): Promise<IssuePage<IssueSummary>> {
   uuid(projectId);
   const search = queryText === undefined ? undefined : searchText(queryText);
@@ -667,12 +670,14 @@ export async function getIssueSearchPage(
     selectedDueDate === undefined &&
     selectedIssueType === undefined &&
     selectedStatus === undefined &&
-    selectedAssignee === undefined
+    selectedAssignee === undefined &&
+    customField === undefined
   ) {
     return invalid();
   }
   const pageSize = size(options.page_size);
   const encoded = new URLSearchParams();
+  if (customField !== undefined) encoded.set('custom_field', customField);
   if (search !== undefined) {
     encoded.set('q', search);
   }
@@ -708,6 +713,7 @@ export async function getIssueSearchPage(
     selectedIssueType,
     selectedStatus,
     selectedAssignee,
+    customField,
   );
 }
 

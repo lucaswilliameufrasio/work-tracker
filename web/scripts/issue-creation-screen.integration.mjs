@@ -121,6 +121,26 @@ export async function createWork(context, origin, fixture, artifacts) {
   ).toBeVisible();
   await expect(page.locator('pre')).toContainText('Plain source');
   const detailUrl = page.url();
+  await page.goto(`${origin}/projects/${fixture.project_id}/issues`);
+  await page
+    .getByText('Filtrar por campo customizado', { exact: true })
+    .click();
+  await page.getByLabel('Campo do projeto').selectOption({ label: fieldName });
+  await page.getByLabel('Valor do campo').fill('13');
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await page
+    .getByRole('link', { name: new RegExp('Created <script>') })
+    .click();
+  await page
+    .getByRole('link', { name: 'Voltar aos resultados da busca' })
+    .click();
+  await expect(page.getByLabel('Valor do campo')).toHaveValue('13');
+  await page.getByLabel('Valor do campo').fill('8');
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await expect(page.getByLabel('Valor do campo')).toHaveValue('8');
+  await expect(
+    page.getByRole('link', { name: new RegExp('Created <script>') }),
+  ).toHaveCount(0);
   await page.goto(`${origin}/projects/${fixture.project_id}/board`);
   await page.getByText('Tipos de issue', { exact: true }).click();
   await page.getByRole('button', { name: 'Editar tipo Incidente' }).click();

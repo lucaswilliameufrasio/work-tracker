@@ -66,6 +66,7 @@ pub enum DueDateFilter {
 
 #[derive(Clone, Copy)]
 pub struct IssueSearchOptions<'a> {
+    pub custom_field: Option<&'a str>,
     pub query: Option<&'a str>,
     pub priority: Option<IssuePriority>,
     pub due_date: Option<DueDateFilter>,
@@ -95,6 +96,7 @@ impl IssueStore {
             actor_user_id,
             project_id,
             IssueSearchOptions {
+                custom_field: None,
                 query: Some(query),
                 priority: None,
                 due_date: None,
@@ -139,11 +141,12 @@ impl IssueStore {
         }
         let terms = search_terms(
             options.query,
-            options.priority,
-            options.due_date,
-            options.issue_type_id,
-            options.status_id,
-            options.assignee_user_id,
+            options.custom_field.is_some()
+                || options.priority.is_some()
+                || options.due_date.is_some()
+                || options.issue_type_id.is_some()
+                || options.status_id.is_some()
+                || options.assignee_user_id.is_some(),
         )?;
         if let Some(issue_type_id) = options.issue_type_id
             && !canonical_id(issue_type_id)
@@ -162,6 +165,10 @@ impl IssueStore {
             return Err(IssueReadError::InvalidIssueAssignee);
         }
         authorize_project_read(transaction, actor_user_id, project_id).await?;
+        let field = match options.custom_field {
+            Some(raw) => Some(field_filter(transaction, project_id, raw).await?),
+            None => None,
+        };
         if let Some(issue_type_id) = options.issue_type_id {
             require_project_issue_type(transaction, project_id, issue_type_id).await?;
         }
@@ -228,6 +235,18 @@ impl IssueStore {
                 .push_bind(issue_number);
         }
         statement.push(" AND issues.trashed_at IS NULL");
+        if let Some((id, value, multiple)) = field {
+            statement.push(" AND EXISTS(SELECT 1 FROM custom_field_values v WHERE v.project_id=issues.project_id AND v.issue_id=issues.id AND v.field_id=").push_bind(id);
+            if multiple {
+                statement
+                    .push(" AND EXISTS(SELECT 1 FROM json_each(v.value_json) j WHERE j.value=")
+                    .push_bind(value)
+                    .push(")");
+            } else {
+                statement.push(" AND v.value_json=").push_bind(value);
+            }
+            statement.push(")");
+        }
         if let Some(priority) = options.priority {
             statement
                 .push(" AND issues.priority = ")
@@ -310,21 +329,64 @@ impl IssueStore {
     }
 }
 
-fn search_terms<'a>(
-    query: Option<&'a str>,
-    priority: Option<IssuePriority>,
-    due_date: Option<DueDateFilter>,
-    issue_type_id: Option<&str>,
-    status_id: Option<&str>,
-    assignee_user_id: Option<&str>,
-) -> Result<Option<Vec<&'a str>>, IssueReadError> {
+async fn field_filter<'a>(
+    tx: &mut Transaction<'_, Sqlite>,
+    project: &str,
+    raw: &'a str,
+) -> Result<(&'a str, String, bool), IssueReadError> {
+    use super::custom_fields::{FieldKind, normalize_value};
+    let invalid = || IssueReadError::InvalidSearchQuery;
+    let (id, text) = raw.split_once(':').ok_or_else(invalid)?;
+    if !canonical_id(id) {
+        return Err(invalid());
+    }
+    let kind: String =
+        sqlx::query_scalar("SELECT kind FROM custom_fields WHERE project_id=? AND id=?")
+            .bind(project)
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or_else(invalid)?;
+    let kind = FieldKind::from_name(&kind).ok_or_else(invalid)?;
+    let mut choices = std::collections::BTreeSet::new();
+    if matches!(kind, FieldKind::SingleChoice | FieldKind::MultipleChoice) {
+        let option: String = sqlx::query_scalar(
+            "SELECT id FROM custom_field_options WHERE project_id=? AND field_id=? AND id=?",
+        )
+        .bind(project)
+        .bind(id)
+        .bind(text)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(invalid)?;
+        choices.insert(option);
+    }
+    let submitted = match kind {
+        FieldKind::Boolean => serde_json::json!(text.parse::<bool>().map_err(|_| invalid())?),
+        FieldKind::MultipleChoice => serde_json::json!([text]),
+        _ => serde_json::json!(text),
+    };
+    let value = normalize_value(kind, &submitted, false, &choices, None)
+        .map_err(|_| invalid())?
+        .ok_or_else(invalid)?;
+    let multiple = kind == FieldKind::MultipleChoice;
+    Ok((
+        id,
+        if multiple {
+            text.to_owned()
+        } else {
+            value.to_string()
+        },
+        multiple,
+    ))
+}
+
+fn search_terms(
+    query: Option<&str>,
+    has_filter: bool,
+) -> Result<Option<Vec<&str>>, IssueReadError> {
     let Some(query) = query else {
-        if priority.is_none()
-            && due_date.is_none()
-            && issue_type_id.is_none()
-            && status_id.is_none()
-            && assignee_user_id.is_none()
-        {
+        if !has_filter {
             return Err(IssueReadError::InvalidSearchQuery);
         }
         return Ok(None);

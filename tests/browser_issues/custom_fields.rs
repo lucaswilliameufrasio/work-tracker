@@ -77,6 +77,60 @@ async fn required_activation_checks_open_issues_and_updates_keep_private_text_ou
     );
 }
 
+#[tokio::test]
+async fn field_search_matches_archived_choices_and_rejects_unknown_filters() {
+    let f = Fixture::new().await;
+    f.create("Unmatched").await;
+    let issue = f.create("Match").await;
+    let base = format!("/api/v1/projects/{}", f.project);
+    let field = Uuid::now_v7().to_string();
+    let choice = Uuid::now_v7().to_string();
+    let definition = format!("{base}/fields/{field}");
+    let mut body = json!({"name":"Tags","kind":"multiple_choice","visible_on_card":false,"archived":false,"required":false,"expected_version":"0","options":[{"name":"Sales","id":choice,"archived":false}]});
+    assert_eq!(
+        write(&f, &f.token.token, &definition, body.clone()).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        write(
+            &f,
+            &f.token.token,
+            &format!("{base}/issues/2/fields"),
+            json!({"expected_version":"1","values":{&field:[choice]}})
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    body["options"][0]["archived"] = true.into();
+    body["archived"] = true.into();
+    body["expected_version"] = "1".into();
+    assert_eq!(
+        write(&f, &f.token.token, &definition, body).await.0,
+        StatusCode::OK
+    );
+    let search = format!("{base}/issues/search?page_size=1&custom_field=");
+    let page = super::json(
+        f.get(&format!("{search}{field}:{choice}"), Some(&f.token.token))
+            .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(page["data"][0]["id"], issue);
+    assert_eq!(page["has_more"], false);
+    for filter in [
+        format!("{field}:{}", Uuid::now_v7()),
+        format!("{}:{choice}", Uuid::now_v7()),
+    ] {
+        assert_eq!(
+            f.get(&format!("{search}{filter}"), Some(&f.token.token))
+                .await
+                .status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+}
+
 #[test]
 fn all_field_types_validate_with_archived_choice_retention() {
     use puxiri::issues::custom_fields::{FieldKind::*, normalize_value};

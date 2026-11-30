@@ -18,6 +18,8 @@ Em **Campos customizados**, gerentes configuram campos de texto, inteiro, data, 
 
 No quadro, **Tipos de issue** permite ao gerente criar, renomear, arquivar e reativar tipos. O formulário de criação oferece apenas tipos ativos do projeto. Arquivar um tipo preserva as issues existentes; o tipo padrão de criação permanece ativo.
 
+Na lista de issues, **Filtrar por campo customizado** busca um valor exato ou, em múltipla escolha, as issues que contêm a opção selecionada. Campos e opções arquivados continuam filtráveis. O filtro combina com texto, prazo e os demais critérios e pode ser guardado em uma vista.
+
 Em **Status do projeto**, o gerente define nome, categoria, ordem e visibilidade no quadro. Para arquivar um status em uso, confira quantas issues estão fora e dentro da lixeira e escolha um status de destino. A migração atualiza a conclusão e o histórico de cada issue sem restaurar itens da lixeira nem emitir eventos de atividade. A categoria de um status em uso não pode ser alterada.
 
 A **Lixeira do projeto** fica na lista de issues. Membros podem enviar e restaurar issues pelo detalhe; gerentes também podem excluí-las permanentemente. O servidor verifica a retenção a cada cinco minutos, em lotes de até 32. O prazo padrão é de 30 dias. Para alterá-lo com o servidor parado, execute `puxiri trash-retention --data-dir /caminho/dos/dados --days 60`. Projetos arquivados e issues com eventos ainda referenciados por jobs não são expurgados automaticamente.

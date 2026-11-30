@@ -25,6 +25,7 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SearchQuery {
+    custom_field: Option<String>,
     q: Option<String>,
     priority: Option<String>,
     due_date: Option<String>,
@@ -71,6 +72,7 @@ async fn search(
         .map(parse_assignee_user_id)
         .transpose()?;
     if query.q.is_none()
+        && query.custom_field.is_none()
         && priority.is_none()
         && due_date.is_none()
         && issue_type_id.is_none()
@@ -94,6 +96,7 @@ async fn search(
             &token,
             &project_id,
             IssueSearchOptions {
+                custom_field: query.custom_field.as_deref(),
                 query: query.q.as_deref(),
                 priority,
                 due_date,
