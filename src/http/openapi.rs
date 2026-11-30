@@ -176,6 +176,17 @@ pub fn browser_document() -> Value {
         json!({"name": "cursor", "in": "query", "schema": {"type": "string", "minLength": 51, "maxLength": 75, "pattern": "^[A-Za-z0-9_-]+$"}, "description": "Opaque canonical Base64URL issue_number/issue_id keyset boundary; no padding. Does not grant access or require a surviving row."}),
     ];
     let issue_search_description = "Search title/description or match a project-local key. q, priority, due_date, issue_type_id, status_id and assignee_user_id combine with AND; at least one is required. Due dates accept exact dates, inclusive ranges, missing and overdue; assignees accept members or unassigned. Archived types/statuses and currently ineligible project members remain filterable. Unknown, malformed and foreign filters never widen results. Session, membership and nontrashed results share one SQLite snapshot. Results are ordered by immutable issue_number/id with one lookahead.";
+    let global_params = issue_search_query
+        .iter()
+        .filter(|p| {
+            matches!(
+                p["name"].as_str(),
+                Some("q" | "priority" | "due_date" | "facets" | "cursor" | "page_size")
+            )
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    paths.insert("/api/v1/issues/search".into(),json!({"get":operation("searchAccessibleIssues",Some("IssueSearchPage"),global_params.clone(),"Search accessible projects, including archived projects, by text, exact issue key, priority or due date. Explicit membership is required for results and facets."),"head":operation("searchAccessibleIssuesHead",None,global_params,"Headers only.")}));
     paths.insert(
         "/api/v1/projects/{project_id}/issues/search".into(),
         json!({

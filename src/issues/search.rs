@@ -146,6 +146,16 @@ impl IssueStore {
         options: IssueSearchOptions<'_>,
         now: DateTime<Utc>,
     ) -> Result<IssueSearchPage, IssueReadError> {
+        Self::search_accessible(transaction, actor_user_id, Some(project_id), options, now).await
+    }
+
+    pub(crate) async fn search_accessible(
+        transaction: &mut Transaction<'_, Sqlite>,
+        actor_user_id: &str,
+        project: Option<&str>,
+        options: IssueSearchOptions<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<IssueSearchPage, IssueReadError> {
         if !(1..=MAX_PAGE_SIZE).contains(&options.page_size) {
             return Err(IssueReadError::InvalidPageSize);
         }
@@ -174,19 +184,22 @@ impl IssueStore {
         {
             return Err(IssueReadError::InvalidIssueAssignee);
         }
-        authorize_project_read(transaction, actor_user_id, project_id).await?;
+        if let Some(project_id) = project {
+            authorize_project_read(transaction, actor_user_id, project_id).await?;
+        }
+        let project_scope = || project.ok_or(IssueReadError::InvalidSearchQuery);
         let field = match options.custom_field {
-            Some(raw) => Some(field_filter(transaction, project_id, raw).await?),
+            Some(raw) => Some(field_filter(transaction, project_scope()?, raw).await?),
             None => None,
         };
         if let Some(issue_type_id) = options.issue_type_id {
-            require_project_issue_type(transaction, project_id, issue_type_id).await?;
+            require_project_issue_type(transaction, project_scope()?, issue_type_id).await?;
         }
         if let Some(status_id) = options.status_id {
-            require_project_status(transaction, project_id, status_id).await?;
+            require_project_status(transaction, project_scope()?, status_id).await?;
         }
         if let Some(assignee_user_id) = options.assignee_user_id.filter(|id| *id != "unassigned") {
-            require_project_assignee(transaction, project_id, assignee_user_id).await?;
+            require_project_assignee(transaction, project_scope()?, assignee_user_id).await?;
         }
         let local_today = organization_local_today(transaction, now).await?;
 
@@ -224,10 +237,15 @@ impl IssueStore {
                 statement.push(
                     "JOIN projects ON projects.id = issues.project_id \
              JOIN statuses ON statuses.project_id = issues.project_id \
-                          AND statuses.id = issues.status_id \
-             WHERE issues.project_id = ",
+                          AND statuses.id = issues.status_id ",
                 );
-                statement.push_bind(project_id);
+                if let Some(project_id) = project {
+                    statement
+                        .push(" WHERE issues.project_id = ")
+                        .push_bind(project_id);
+                } else {
+                    statement.push(" JOIN project_members pm ON pm.project_id=projects.id AND pm.organization_id=projects.organization_id JOIN organization_members om ON om.organization_id=pm.organization_id AND om.user_id=pm.user_id WHERE projects.organization_id=1 AND pm.user_id=").push_bind(actor_user_id);
+                }
                 if let Some(expression) = &fts_expression {
                     statement
                         .push(" AND issues_fts MATCH ")

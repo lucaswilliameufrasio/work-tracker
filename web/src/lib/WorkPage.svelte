@@ -10,6 +10,7 @@
   import ProjectStatuses from './ProjectStatuses.svelte';
   import CustomSearchFilter from './CustomSearchFilter.svelte';
   import SearchFacets from './SearchFacets.svelte';
+  import AcrossProjectsSearch from './AcrossProjectsSearch.svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
     WorkScreen,
@@ -845,6 +846,7 @@
     {@const data = view.data}
     <div data-private-work>
       {#if data.type === 'projects'}
+        <AcrossProjectsSearch />
         <p class="hint">
           Somente projetos com participação explícita. Seu papel de organização
           não amplia esta lista.

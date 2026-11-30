@@ -19,7 +19,9 @@ use crate::{
 };
 
 pub(super) fn routes() -> Router<Arc<BrowserState>> {
-    Router::new().route("/api/v1/projects/{project_id}/issues/search", get(search))
+    Router::new()
+        .route("/api/v1/projects/{project_id}/issues/search", get(search))
+        .route("/api/v1/issues/search", get(global))
 }
 
 #[derive(Default, Deserialize)]
@@ -43,19 +45,43 @@ async fn search(
     path: Result<Path<String>, PathRejection>,
     request: Request,
 ) -> Result<Response, ApiError> {
+    search_scope(state, Some(path), request).await
+}
+async fn global(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    search_scope(state, None, request).await
+}
+async fn search_scope(
+    state: Arc<BrowserState>,
+    path: Option<Result<Path<String>, PathRejection>>,
+    request: Request,
+) -> Result<Response, ApiError> {
     let (request, _) = request.into_parts();
     let token = authenticated_token(&state, &request).await?;
-    let Path(project_id) =
-        path.map_err(|_| ApiError::invalid_field("project_id", "Use a canonical UUID"))?;
-    if !canonical_uuid(&project_id) {
-        return Err(ApiError::invalid_field(
-            "project_id",
-            "Use a canonical UUID",
-        ));
-    }
+    let project = path
+        .map(|path| {
+            path.ok()
+                .map(|Path(id)| id)
+                .filter(|id| canonical_uuid(id))
+                .ok_or_else(|| ApiError::invalid_field("project_id", "Use a canonical UUID"))
+        })
+        .transpose()?;
     let query = Query::<SearchQuery>::try_from_uri(&request.uri)
         .map_err(|_| malformed_query())?
         .0;
+    if project.is_none()
+        && (query.custom_field.is_some()
+            || query.status_id.is_some()
+            || query.issue_type_id.is_some()
+            || query.assignee_user_id.is_some())
+    {
+        return Err(ApiError::invalid_field(
+            "filters",
+            "Choose a project for project-specific filters",
+        ));
+    }
     let priority = query.priority.as_deref().map(parse_priority).transpose()?;
     let due_date = query.due_date.as_deref().map(parse_due_date).transpose()?;
     let issue_type_id = query
@@ -94,9 +120,9 @@ async fn search(
         .map_err(|error| read_error(error.into()))?;
     let page = state
         .issues
-        .search_project_issues(
+        .search_accessible_issues(
             &token,
-            &project_id,
+            project.as_deref(),
             IssueSearchOptions {
                 include_facets: query.facets,
                 custom_field: query.custom_field.as_deref(),

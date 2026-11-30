@@ -160,16 +160,27 @@ impl SessionIssueReader {
         options: IssueSearchOptions<'_>,
         now: DateTime<Utc>,
     ) -> Result<IssueSearchPage, SessionIssueReadError> {
+        self.search_accessible_issues(token, Some(project_id), options, now)
+            .await
+    }
+
+    pub(crate) async fn search_accessible_issues(
+        &self,
+        token: &SessionToken,
+        project: Option<&str>,
+        options: IssueSearchOptions<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<IssueSearchPage, SessionIssueReadError> {
         let mut transaction = self.pool.begin().await?;
         let principal = self
             .sessions
             .authenticate_in_transaction(&mut transaction, token, now)
             .await?
             .ok_or(SessionIssueReadError::Unauthenticated)?;
-        let page = IssueStore::search_in_transaction(
+        let page = IssueStore::search_accessible(
             &mut transaction,
             principal.user_id(),
-            project_id,
+            project,
             options,
             now,
         )

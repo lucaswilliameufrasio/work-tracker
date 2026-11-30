@@ -121,6 +121,11 @@ export async function createWork(context, origin, fixture, artifacts) {
   ).toBeVisible();
   await expect(page.locator('pre')).toContainText('Plain source');
   const detailUrl = page.url();
+  await page.goto(`${origin}/projects`);
+  await page.getByLabel('Buscar issues nos meus projetos').fill('Created');
+  await page.getByRole('button', { name: 'Buscar entre projetos' }).click();
+  await page.getByRole('link', { name: /Created <script>/ }).click();
+  await expect(page).toHaveURL(detailUrl);
   await page.goto(`${origin}/projects/${fixture.project_id}/issues`);
   await page
     .getByText('Filtrar por campo customizado', { exact: true })

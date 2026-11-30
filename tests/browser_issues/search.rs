@@ -39,6 +39,32 @@ async fn project_search_returns_literal_text_or_exact_key_pages_without_trash_or
         .unwrap();
 
     let path = format!("/api/v1/projects/{}/issues/search", f.project);
+    let global = "/api/v1/issues/search?q=Shared%20alpha&page_size=1&facets=true";
+    let across = json(f.get(global, Some(&f.token.token)).await, StatusCode::OK).await;
+    assert_eq!(across["facets"]["total"], 3);
+    let after = across["next_cursor"].as_str().unwrap();
+    let viewer = user(&f.db, "guest").await;
+    member(&f.db, &f.project, &viewer, "viewer").await;
+    let session = SessionStore::new(f.db.pool().clone(), policy())
+        .issue(&viewer, Utc::now())
+        .await
+        .unwrap();
+    let restricted = json(f.get(global, Some(&session.token)).await, StatusCode::OK).await;
+    assert_eq!(restricted["facets"]["total"], 2);
+    sqlx::query("DELETE FROM project_members WHERE project_id=? AND user_id=?")
+        .bind(&f.project)
+        .bind(viewer)
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    let revoked = json(
+        f.get(&format!("{global}&cursor={after}"), Some(&session.token))
+            .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(revoked["data"], serde_json::json!([]));
+    assert_eq!(revoked["facets"]["total"], 0);
     let first_page = json(
         f.get(
             &format!("{path}?q=Shared%20alpha&page_size=1"),
