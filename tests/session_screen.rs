@@ -180,6 +180,11 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
     let foreign = sessions.issue(&stranger, Utc::now()).await.unwrap();
     sqlx::query("INSERT INTO organizations (id, name, locale, timezone, created_at, updated_at) VALUES (1, 'Read UI fixture', 'en', 'UTC', 'now', 'now')").execute(database.pool()).await.unwrap();
     let reader = user(&database).await;
+    sqlx::query("INSERT INTO installation_login(singleton,source) VALUES(1,'puxiri')")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE installation_state SET setup_completed_at='2026-01-01T00:00:00.000000000Z' WHERE singleton=1").execute(database.pool()).await.unwrap();
     for (actor, role) in [(&reader, "owner"), (&stranger, "admin")] {
         sqlx::query("INSERT INTO organization_members (organization_id, user_id, role, created_at) VALUES (1, ?, ?, 'now')").bind(actor).bind(role).execute(database.pool()).await.unwrap();
     }

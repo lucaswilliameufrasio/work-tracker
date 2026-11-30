@@ -374,6 +374,19 @@ export async function readWork(context, origin, fixture, artifacts) {
   const current = await context.request.get(`${origin}/api/v1/auth/session`);
   assert.equal(current.status(), 200);
   const session = await current.json();
+  const invitation = await context.request.post(
+    `${origin}/api/v1/invitations`,
+    {
+      headers: { origin, 'x-csrf-token': session.csrf_token },
+      data: {
+        email: `register-${randomUUID()}@example.test`,
+        role: 'guest',
+        projects: [{ project_id: fixture.project_id, role: 'viewer' }],
+      },
+    },
+  );
+  assert.equal(invitation.status(), 201);
+  const registrationToken = (await invitation.json()).token;
   const revoked = await context.request.delete(
     `${origin}/api/v1/auth/session`,
     { headers: { origin, 'x-csrf-token': session.csrf_token } },
@@ -398,6 +411,19 @@ export async function readWork(context, origin, fixture, artifacts) {
     0,
   );
   assert.deepEqual(errors, []);
+  await page.goto(origin);
+  await page.getByRole('button', { name: 'Tenho um convite' }).click();
+  await page.getByLabel('Token do convite').fill(registrationToken);
+  await page.getByLabel('Seu nome').fill('Pessoa convidada');
+  await page
+    .getByLabel('Senha', { exact: true })
+    .fill('fixture-invite-passphrase');
+  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await page.waitForURL('**/projects');
+  assert.equal(
+    (await context.request.get(`${origin}/api/v1/auth/session`)).status(),
+    200,
+  );
   assert.ok(metadataRequests.length > 0);
   const unexpectedMetadata = [];
   for (const address of metadataRequests) {

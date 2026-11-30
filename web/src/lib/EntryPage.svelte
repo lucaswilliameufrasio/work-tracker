@@ -5,6 +5,7 @@
     EntryRequestError,
     entryFailureMessage,
     loginPuxiri,
+    registerPuxiri,
     startMuiraLogin,
     startMuiraSetup,
     type InstallationStatus,
@@ -22,6 +23,8 @@
   let submitState = $state<SubmitState>({ type: 'idle' });
   let failure = $state<string | undefined>(undefined);
   let setupToken = $state('');
+  let registering = $state(false);
+  let invitationToken = $state('');
   let organizationName = $state('');
   let locale = $state<'pt-BR' | 'en'>('pt-BR');
   let timezone = $state('America/Sao_Paulo');
@@ -113,7 +116,16 @@
         globalThis.location.assign(url);
         return;
       }
-      await loginPuxiri(email, password, controller.signal);
+      if (registering) {
+        await registerPuxiri(
+          invitationToken,
+          displayName,
+          password,
+          controller.signal,
+        );
+      } else {
+        await loginPuxiri(email, password, controller.signal);
+      }
       globalThis.location.assign('/projects');
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -125,7 +137,11 @@
 
 <section class="entry" aria-labelledby="entry-title">
   <h2 id="entry-title">
-    {status.setup_required ? 'Configurar a instalação' : 'Entrar'}
+    {status.setup_required
+      ? 'Configurar a instalação'
+      : registering
+        ? 'Criar conta por convite'
+        : 'Entrar'}
   </h2>
   <p>
     O Muira confirma quem é a pessoa. O Puxiri decide o que ela pode ver. Sem
@@ -246,31 +262,65 @@
     {:else if status.login === 'muira'}
       <p>A instalação usa o Muira para confirmar a sua identidade.</p>
     {:else}
-      <label>
-        E-mail
-        <input
-          name="email"
-          type="email"
-          autocomplete="username"
-          required
-          bind:value={email}
-        />
-      </label>
+      {#if registering}
+        <label
+          >Token do convite<input
+            type="password"
+            required
+            autocomplete="off"
+            bind:value={invitationToken}
+          /></label
+        >
+        <label
+          >Seu nome<input
+            required
+            maxlength="120"
+            autocomplete="name"
+            bind:value={displayName}
+          /></label
+        >
+      {:else}
+        <label>
+          E-mail
+          <input
+            name="email"
+            type="email"
+            autocomplete="username"
+            required
+            bind:value={email}
+          />
+        </label>
+      {/if}
       <label>
         Senha
         <input
           name="password"
           type="password"
-          autocomplete="current-password"
+          autocomplete={registering ? 'new-password' : 'current-password'}
           required
           bind:value={password}
         />
       </label>
     {/if}
     <button type="submit" disabled={submitState.type === 'submitting'}>
-      {status.setup_required ? 'Continuar' : 'Entrar'}
+      {status.setup_required
+        ? 'Continuar'
+        : registering
+          ? 'Criar conta'
+          : 'Entrar'}
     </button>
   </form>
+  {#if !status.setup_required && status.login === 'puxiri'}
+    <button
+      disabled={submitState.type === 'submitting'}
+      onclick={() => {
+        registering = !registering;
+        password = '';
+        invitationToken = '';
+        submitState = { type: 'idle' };
+      }}>{registering ? 'Voltar ao login' : 'Tenho um convite'}</button
+    >
+  {/if}
   <p>Não use dados reais nesta versão.</p>
 </section>
 

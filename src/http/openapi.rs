@@ -1201,6 +1201,7 @@ fn insert_entry_contract(paths: &mut serde_json::Map<String, Value>) {
         "/api/v1/auth/puxiri/login".into(),
         json!({"post": anonymous_mutation("loginPuxiri", "CurrentSession", "Check the built-in password credential. Unknown email, a wrong password, and a password submitted to a Muira installation share one response. The message does not reveal which login source is configured.", object(json!({"email": {"type": "string"}, "password": {"type": "string"}}), &["email", "password"]))}),
     );
+    paths.insert("/api/v1/auth/puxiri/register".into(),json!({"post":anonymous_mutation("registerPuxiri","CurrentSession","Create an account and session using a pending invitation on a password installation.",object(json!({"display_name":{"type":"string","minLength":1,"maxLength":120},"token":{"type":"string","minLength":43,"maxLength":43},"password":{"type":"string","minLength":10}}),&["display_name","token","password"]))}));
     let mut callback = json!({
         "operationId": "completeMuiraLogin",
         "description": "Top-level return from Muira. The state query must match the __Host-puxiri_muira cookie. HEAD is rejected before the authorization code is exchanged. Success sets the Puxiri session cookie and redirects to /projects. A verified person without a membership or a matching invitation is redirected to /convite and no account or session is stored. A Muira token is not accepted on any other Puxiri route.",

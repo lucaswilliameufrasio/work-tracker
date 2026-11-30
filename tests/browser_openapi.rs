@@ -131,6 +131,7 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
         ("/api/v1/auth/muira/login", "post"),
         ("/api/v1/auth/muira/callback", "get"),
         ("/api/v1/auth/puxiri/login", "post"),
+        ("/api/v1/auth/puxiri/register", "post"),
         ("/api/v1/invitations", "post"),
         ("/api/v1/mail/sender", "get"),
         ("/api/v1/mail/sender", "head"),

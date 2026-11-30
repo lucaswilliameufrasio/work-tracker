@@ -334,7 +334,11 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
             let operation_id = operation["operationId"].as_str().unwrap();
             if matches!(
                 operation_id,
-                "completePuxiriSetup" | "beginMuiraSetup" | "beginMuiraLogin" | "loginPuxiri"
+                "completePuxiriSetup"
+                    | "beginMuiraSetup"
+                    | "beginMuiraLogin"
+                    | "loginPuxiri"
+                    | "registerPuxiri"
             ) {
                 continue;
             }
@@ -750,6 +754,47 @@ async fn assert_anonymous_entry(document: &Value) {
         &error,
     );
     let puxiri_login = &document["paths"]["/api/v1/auth/puxiri/login"]["post"];
+    let owner: String =
+        sqlx::query_scalar("SELECT user_id FROM organization_members WHERE role='owner'")
+            .fetch_one(database.pool())
+            .await
+            .unwrap();
+    use puxiri::invitations::{
+        InvitationPolicy, OrganizationInvitationStore, OrganizationInviteRole,
+    };
+    let invite =
+        OrganizationInvitationStore::new(database.pool().clone(), InvitationPolicy::initial())
+            .issue(
+                &owner,
+                "new@example.test",
+                OrganizationInviteRole::Member,
+                &[],
+                Utc::now(),
+            )
+            .await
+            .unwrap();
+    let path = "/api/v1/auth/puxiri/register";
+    let payload=serde_json::json!({"token":invite.token.expose(),"display_name":"New member","password":"new-member-passphrase"}).to_string();
+    let registered = router
+        .clone()
+        .oneshot(anonymous_json(path, payload.clone()))
+        .await
+        .unwrap();
+    assert!(registered.headers().contains_key(header::SET_COOKIE));
+    assert_operation_success(
+        document,
+        &document["paths"][path]["post"],
+        registered,
+        StatusCode::OK,
+        "post",
+    )
+    .await;
+    let replay = router
+        .clone()
+        .oneshot(anonymous_json(path, payload))
+        .await
+        .unwrap();
+    assert_eq!(replay.status(), StatusCode::UNAUTHORIZED);
     let session = router
         .clone()
         .oneshot(anonymous_json(

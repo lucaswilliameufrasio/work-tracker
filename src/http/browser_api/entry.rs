@@ -235,6 +235,60 @@ pub(super) async fn login_puxiri(
     session_response(&state, session, now).await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InviteRegistration {
+    token: String,
+    display_name: String,
+    password: String,
+}
+pub(super) async fn register_puxiri(
+    State(state): State<std::sync::Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    use crate::invitations::{
+        OrganizationInvitationError as InviteError, OrganizationInvitationToken,
+    };
+    let (parts, body) = request.into_parts();
+    authorize_anonymous(&state, &parts)?;
+    reject_query(&parts)?;
+    let input: InviteRegistration = read_json(body).await?;
+    let denied = || entry_error(EntryError::LoginUnavailable);
+    if state.entry.status().await.map_err(entry_error)?.login
+        != Some(crate::auth::entry::LoginSource::Puxiri)
+    {
+        return Err(denied());
+    }
+    let token = OrganizationInvitationToken::parse(&input.token).map_err(|_| denied())?;
+    if input.display_name.trim().is_empty() || input.display_name.chars().count() > 120 {
+        return Err(ApiError::invalid_field(
+            "display_name",
+            "Use a name up to 120 characters",
+        ));
+    }
+    let now = Utc::now();
+    let account = state
+        .invitations
+        .register(
+            &token,
+            &input.display_name,
+            input.password,
+            &crate::auth::PasswordService::default(),
+            &state.sessions,
+            now,
+        )
+        .await
+        .map_err(|error| match error {
+            InviteError::Password(e) => entry_error(EntryError::Password(e)),
+            InviteError::Database(_)
+            | InviteError::Audit(_)
+            | InviteError::Session(_)
+            | InviteError::CorruptState => storage_unavailable(),
+            _ => denied(),
+        })?;
+    session_response(&state, account.session, now).await
+}
+
 pub(super) async fn muira_callback(
     State(state): State<std::sync::Arc<BrowserState>>,
     request: Request,

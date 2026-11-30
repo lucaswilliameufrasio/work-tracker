@@ -707,6 +707,14 @@ impl OrganizationInvitationStore {
         let email_id = Uuid::now_v7().to_string();
         let now_text = format_timestamp(now);
         let mut transaction = crate::db::admitted_write(&self.pool).await?;
+        let external_login: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM installation_login WHERE source<>'puxiri')",
+        )
+        .fetch_one(&mut **transaction)
+        .await?;
+        if external_login {
+            return Err(OrganizationInvitationError::Disabled);
+        }
         let invitation = load_pending_invitation(&mut transaction, token, now).await?;
         ensure_invitation_email_is_unclaimed(&mut transaction, &invitation.email_key).await?;
 

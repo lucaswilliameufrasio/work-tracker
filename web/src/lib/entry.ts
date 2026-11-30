@@ -243,6 +243,19 @@ export async function loginPuxiri(
     throw new EntryRequestError(response.status);
   }
 }
+export async function registerPuxiri(
+  token: string,
+  display_name: string,
+  password: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await send('/api/v1/auth/puxiri/register', 'POST', signal, {
+    token,
+    display_name,
+    password,
+  });
+  if (response.status !== 200) throw new EntryRequestError(response.status);
+}
 
 export async function createProject(
   input: { project_key: string; name: string; description?: string },
