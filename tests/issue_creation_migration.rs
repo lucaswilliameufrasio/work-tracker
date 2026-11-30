@@ -25,7 +25,7 @@ async fn migration_preserves_existing_issues_and_history_without_fabricating_old
         .map(|entry| entry.unwrap().path())
         .collect::<Vec<_>>();
     paths.sort();
-    for path in paths {
+    for path in &paths {
         if path.file_name().unwrap() == "0031_issue_creation_receipts_and_outbox.sql" {
             break;
         }
@@ -112,6 +112,17 @@ async fn migration_preserves_existing_issues_and_history_without_fabricating_old
         .await
         .unwrap();
     assert_eq!(outbox, 0);
+    // The current writer runs only after startup applies the remaining migrations.
+    for path in paths
+        .iter()
+        .skip_while(|p| p.file_name().unwrap() != "0031_issue_creation_receipts_and_outbox.sql")
+        .skip(1)
+    {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(std::fs::read_to_string(path).unwrap()))
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
     let created = IssueStore::new(pool.clone())
         .create(
             &owner,

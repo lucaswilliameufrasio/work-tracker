@@ -1,12 +1,5 @@
 use chrono::{TimeDelta, Utc};
-use puxiri::{
-    auth::{
-        master_key::MasterKeyStore,
-        session::{SessionPolicy, SessionStore},
-    },
-    issues::{IssueStore, NewIssue, creation::SessionIssueWriter},
-    projects::ProjectStore,
-};
+use puxiri::{issues::IssueStore, projects::ProjectStore};
 use tempfile::TempDir;
 use uuid::Uuid;
 
@@ -73,27 +66,23 @@ async fn migration_preserves_existing_receipts_and_envelopes_and_supports_repeat
         .create(&actor, "EDIT", "History upgrade", None, Utc::now())
         .await
         .unwrap();
-    let policy = SessionPolicy::initial(TimeDelta::minutes(5)).unwrap();
-    let session = SessionStore::new(pool.clone(), policy)
-        .issue(&actor, Utc::now())
+    // Seed the output of the historical v31 writer using its own schema.
+    let issue = &Uuid::now_v7().to_string();
+    let time = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+    sqlx::query("INSERT INTO issues(id,project_id,issue_number,issue_type_id,status_id,title,description,creator_user_id,rank,created_at,updated_at)
+        SELECT ?,t.project_id,1,t.id,s.id,'Current private text','Current description',?,1024,?,? FROM issue_types t JOIN statuses s ON s.project_id=t.project_id WHERE t.project_id=? AND t.system_key='task' AND s.system_key='todo'")
+        .bind(issue).bind(&actor).bind(&time).bind(&time).bind(&project.id).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE projects SET next_issue_number=2 WHERE id=?")
+        .bind(&project.id)
+        .execute(&pool)
         .await
         .unwrap();
-    let master = MasterKeyStore::load_or_create(&directory.path().join("master.key")).unwrap();
-    let outcome = SessionIssueWriter::new(pool.clone(), policy, master)
-        .create(
-            &session.token,
-            &project.id,
-            &Uuid::now_v7().to_string(),
-            NewIssue {
-                title: "Current private text",
-                description: Some("Current description"),
-                assignee_user_id: None,
-            },
-            Utc::now(),
-        )
-        .await
-        .unwrap();
-    let issue = &outcome.receipt().issue_id;
+    sqlx::query("INSERT INTO issue_events(id,project_id,issue_id,actor_user_id,event_kind,occurred_at) VALUES (?,?,?,?,'issue.created',?)")
+        .bind(Uuid::now_v7().to_string()).bind(&project.id).bind(issue).bind(&actor).bind(&time).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO outbox_events(id,event_kind,payload_version,project_id,issue_id,actor_user_id,issue_version,occurred_at) VALUES (?,'issue.created',1,?,?,?,1,?)")
+        .bind(Uuid::now_v7().to_string()).bind(&project.id).bind(issue).bind(&actor).bind(&time).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO issue_creation_receipts(actor_user_id,operation,key_digest,request_fingerprint,master_key_id,project_id,issue_id,issue_number,created_at) VALUES (?,'issue.create',randomblob(32),randomblob(32),randomblob(16),?,?,1,?)")
+        .bind(&actor).bind(&project.id).bind(issue).bind(&time).execute(&pool).await.unwrap();
     let store = IssueStore::new(pool.clone());
     let outbox_sql = "SELECT id, event_kind, payload_version, project_id, issue_id, actor_user_id, issue_version, occurred_at FROM outbox_events ORDER BY id";
     let outbox_before: Vec<OutboxSnapshot> =
