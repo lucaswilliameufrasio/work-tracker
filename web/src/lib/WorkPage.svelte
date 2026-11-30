@@ -684,7 +684,7 @@
   }
 
   onMount(() => {
-    let stream: EventSource | undefined;
+    let stream: globalThis.EventSource | undefined;
     let pending = false;
     let updating = false;
     async function updateBoard() {
