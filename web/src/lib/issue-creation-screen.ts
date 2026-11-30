@@ -194,20 +194,14 @@ export class IssueCreationScreen {
     ) {
       return;
     }
-    serializeIssueCreationInput(input);
+    const snapshot: IssueCreationInput = JSON.parse(
+      serializeIssueCreationInput(input),
+    );
     const key = uuid(this.deps.key());
     this.command = {
       actor: this.actor,
       key,
-      input: {
-        title: input.title,
-        ...(input.description === undefined
-          ? {}
-          : { description: input.description }),
-        ...(input.assignee_user_id === undefined
-          ? {}
-          : { assignee_user_id: input.assignee_user_id }),
-      },
+      input: snapshot,
     };
     await this.send();
   }

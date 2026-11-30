@@ -109,19 +109,11 @@ async fn migration_backfills_search_documents_and_insert_update_delete_triggers_
     let pool = migration_38_database(&directory).await;
     let (owner, project_id) = seed_owner(&pool).await;
     let store = IssueStore::new(pool.clone());
-    let legacy = store
-        .create(
-            &owner,
-            &project_id,
-            NewIssue {
-                title: "Legacy migration phrase",
-                description: Some("backfilled description needle"),
-                assignee_user_id: None,
-            },
-            Utc::now(),
-        )
-        .await
-        .unwrap();
+    let legacy_id = Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO issues (id, project_id, issue_number, issue_type_id, status_id, title, description, creator_user_id, rank, created_at, updated_at)
+        SELECT ?, t.project_id, 1, t.id, s.id, 'Legacy migration phrase', 'backfilled description needle', ?, 1024, '2026-10-24T00:00:00Z', '2026-10-24T00:00:00Z'
+        FROM issue_types t JOIN statuses s ON s.project_id=t.project_id WHERE t.project_id=? AND t.system_key='task' AND s.system_key='todo'")
+        .bind(&legacy_id).bind(&owner).bind(&project_id).execute(&pool).await.unwrap();
     let original_documents: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM issues")
         .fetch_one(&pool)
         .await
@@ -157,10 +149,10 @@ async fn migration_backfills_search_documents_and_insert_update_delete_triggers_
         .search_project_issues(&owner, &project_id, "legacy phrase", None, 10)
         .await
         .unwrap();
-    assert_eq!(backfilled.items[0].id, legacy.id);
+    assert_eq!(backfilled.items[0].id, legacy_id);
 
     sqlx::query("UPDATE issues SET title = 'Replaced title', description = 'fresh search token' WHERE id = ?")
-        .bind(&legacy.id)
+        .bind(&legacy_id)
         .execute(&pool)
         .await
         .unwrap();

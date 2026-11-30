@@ -60,6 +60,7 @@ export async function editWork(page, origin, fixture, artifacts) {
     data: { title: 'Concurrent real change', expected_version: issue.version },
   });
   assert.equal(concurrent.status(), 200);
+  const updated = await concurrent.json();
   await page.getByRole('button', { name: 'Salvar texto', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'A issue mudou', exact: true }),
@@ -77,7 +78,9 @@ export async function editWork(page, origin, fixture, artifacts) {
     fullPage: true,
   });
   await page
-    .getByRole('button', { name: 'Usar meu rascunho na versão 2' })
+    .getByRole('button', {
+      name: `Usar meu rascunho na versão ${updated.result_version}`,
+    })
     .click();
   assert.equal(puts, 1);
   await expect(page.getByLabel('Título', { exact: false })).toHaveValue(draft);

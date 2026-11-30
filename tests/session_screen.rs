@@ -391,9 +391,17 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
     for (project, creator, session_id) in creation_projects {
         let counts: (i64, i64, i64, i64, i64) = sqlx::query_as("SELECT (SELECT COUNT(*) FROM issues WHERE project_id = ?), (SELECT COUNT(*) FROM issue_events WHERE project_id = ?), (SELECT COUNT(*) FROM outbox_events WHERE project_id = ?), (SELECT COUNT(*) FROM issue_creation_receipts WHERE project_id = ?), next_issue_number FROM projects WHERE id = ?")
             .bind(&project).bind(&project).bind(&project).bind(&project).bind(&project).fetch_one(database.pool()).await.unwrap();
-        assert_eq!(counts, (3, 6, 6, 3, 4));
+        assert_eq!(counts, (3, 6, 7, 3, 4));
+        let field_change: (String, String) = sqlx::query_as(
+            "SELECT before_json,after_json FROM custom_field_history WHERE project_id=?",
+        )
+        .bind(&project)
+        .fetch_one(database.pool())
+        .await
+        .unwrap();
+        assert_eq!(field_change, (r#""8""#.to_owned(), r#""13""#.to_owned()));
         let edits: (i64, String, i64) = sqlx::query_as("SELECT version, title, (SELECT COUNT(*) FROM issue_text_receipts WHERE project_id = ?) FROM issues WHERE project_id = ? AND issue_number = 1").bind(&project).bind(&project).fetch_one(database.pool()).await.unwrap();
-        assert_eq!(edits, (4, "Recovered edit".to_owned(), 3));
+        assert_eq!(edits, (5, "Recovered edit".to_owned(), 3));
         let revoked: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sessions WHERE id = ? AND user_id = ? AND revoked_at IS NOT NULL",
         )
