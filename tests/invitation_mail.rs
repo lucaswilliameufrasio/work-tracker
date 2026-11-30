@@ -209,7 +209,7 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
                         }
                         (
                             StatusCode::ACCEPTED,
-                            Json(json!({"delivery_id": "delivery-1", "status": "queued"})),
+                            Json(json!({"delivery_id": format!("delivery-{}",captures.len()), "status": "queued"})),
                         )
                             .into_response()
                     },
@@ -467,6 +467,15 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     .await
     .unwrap();
     assert_eq!(attempts, 2);
+    let receipts: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT sender_revision,address_key FROM mail_dispatch_receipts ORDER BY accepted_at DESC LIMIT 2",
+    )
+    .fetch_all(reopened.pool())
+    .await
+    .unwrap();
+    assert_eq!(receipts.len(), 2);
+    assert_eq!(receipts[0], receipts[1]);
+    assert_eq!(receipts[0].1, "member@example.test");
     let captures = captured.lock().unwrap();
     assert_eq!(captures.len(), before + 4);
     assert_eq!(

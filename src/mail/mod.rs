@@ -146,19 +146,20 @@ impl MailSenderStore {
             write.commit().await?;
             return Ok((state, None));
         }
-        let to = sqlx::query_scalar("SELECT email FROM organization_invites WHERE id = ?")
+        let to: String = sqlx::query_scalar("SELECT email FROM organization_invites WHERE id = ?")
             .bind(id)
             .fetch_one(&mut **write)
             .await?;
+        let revision:Option<i64>=sqlx::query_scalar("SELECT MAX(revision) FROM mail_sender_revisions WHERE EXISTS(SELECT 1 FROM mail_sender)").fetch_one(&mut **write).await?;
         write.commit().await?;
-        let result = match self
-            .send_invitation(&InvitationMail {
-                to,
-                invite_url: url,
-                idempotency_key: id.to_owned(),
-            })
-            .await
-        {
+        let outcome = match revision {
+            Some(revision) => {
+                self.send_message(Some(revision), &to, id, Content::invitation(&url))
+                    .await
+            }
+            None => Err(MailError::NotConfigured),
+        };
+        let result = match outcome {
             Ok(receipt) => ("queued", Some(receipt.provider_message_id)),
             Err(MailError::NotConfigured) => ("unconfigured", None),
             Err(MailError::Rejected) => ("rejected", None),
@@ -166,6 +167,9 @@ impl MailSenderStore {
             Err(_) => ("unknown", None),
         };
         let mut write = crate::db::admitted_write(&self.pool).await?;
+        if let (Some(revision), Some(message)) = (revision, &result.1) {
+            Self::record_receipt(&mut write, revision, message, &to).await?;
+        }
         sqlx::query(
             "UPDATE invitation_delivery SET state = ?, provider_message_id = ? WHERE invite_id = ?",
         )
@@ -185,6 +189,16 @@ impl MailSenderStore {
         for id in pending {
             self.dispatch_invitation(&id).await?;
         }
+        Ok(())
+    }
+    async fn record_receipt(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        revision: i64,
+        message: &str,
+        address: &str,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query("INSERT INTO mail_dispatch_receipts(sender_revision,message_id,address_key,accepted_at) VALUES(?,?,?,?)")
+            .bind(revision).bind(message).bind(address.to_ascii_lowercase()).bind(format_timestamp(chrono::Utc::now())).execute(&mut **tx).await?;
         Ok(())
     }
 
@@ -268,6 +282,15 @@ impl MailSenderStore {
         key: &str,
         content: Content,
     ) -> Result<MailReceipt, MailError> {
+        let blocked: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM blocked_mail_addresses WHERE address_key=?)",
+        )
+        .bind(to.to_ascii_lowercase())
+        .fetch_one(&self.pool)
+        .await?;
+        if blocked {
+            return Err(MailError::Rejected);
+        }
         let row = if let Some(revision) = revision {
             sqlx::query("SELECT * FROM mail_sender_revisions WHERE revision=?")
                 .bind(revision)

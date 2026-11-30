@@ -50,6 +50,7 @@ impl MailSenderStore {
             WHERE n.recipient_id=? AND n.event_id=? AND n.created_at>?
             AND (i.assignee_user_id=n.recipient_id OR (n.kind='comment' AND i.creator_user_id=n.recipient_id))
             AND NOT EXISTS(SELECT 1 FROM activity_email_opt_out o WHERE o.user_id=n.recipient_id AND o.category=n.kind)
+            AND NOT EXISTS(SELECT 1 FROM blocked_mail_addresses b WHERE b.address_key=e.address_key)
             AND EXISTS(SELECT 1 FROM mail_sender WHERE id=1)")
             .bind(user).bind(event).bind(format_timestamp(now-TimeDelta::hours(24))).fetch_optional(&mut **tx).await?;
         let mut allowed = false;
@@ -119,11 +120,15 @@ impl MailSenderStore {
         };
         let key = format!("activity-{event}-{user}");
         let mut next = now;
+        let mut message_id = None;
         let state = match self
             .send_message(revision, &activity.address, &key, content)
             .await
         {
-            Ok(_) => "accepted",
+            Ok(receipt) => {
+                message_id = Some(receipt.provider_message_id);
+                "accepted"
+            }
             Err(MailError::Temporary { retry_after }) if attempts < 4 => {
                 let delay = retry_after.max(60_u64 << attempts).min(86400);
                 next = Utc::now() + TimeDelta::seconds(delay as i64);
@@ -134,6 +139,9 @@ impl MailSenderStore {
             Err(_) => "unknown",
         };
         let mut tx = crate::db::admitted_write(&self.pool).await?;
+        if let (Some(revision), Some(message_id)) = (revision, message_id) {
+            Self::record_receipt(&mut tx, revision, &message_id, &activity.address).await?;
+        }
         sqlx::query("UPDATE activity_email_delivery SET state=?,next_attempt_at=? WHERE recipient_id=? AND event_id=? AND state='unknown'").bind(state).bind(format_timestamp(next)).bind(user).bind(event).execute(&mut **tx).await?;
         tx.commit().await?;
         Ok(())

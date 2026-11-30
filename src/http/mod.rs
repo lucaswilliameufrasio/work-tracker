@@ -20,6 +20,7 @@ pub mod browser_session;
 mod error;
 mod mcp;
 pub mod openapi;
+pub mod resend_feedback;
 
 #[derive(RustEmbed)]
 #[folder = "web/dist/"]
