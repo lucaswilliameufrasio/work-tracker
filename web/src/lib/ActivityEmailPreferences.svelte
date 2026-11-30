@@ -14,6 +14,11 @@
   };
   const endpoint = $derived(`/api/v1/${admin ? 'admin' : 'me'}/activity-email`);
   const controller = new AbortController();
+  let delivery = $state<{
+    unattempted: number;
+    retries: number;
+    unknown: number;
+  } | null>(null);
   onDestroy(() => controller.abort());
   let categories = $state<Category[] | null>(null),
     busy = $state(false),
@@ -29,10 +34,13 @@
         cache: 'no-store',
       });
       if (!res.ok) throw new Error();
-      categories = (await res.json()).categories;
+      const data = await res.json();
+      categories = data.categories;
+      delivery = data.delivery ?? null;
       if (change) message = 'Preferência salva.';
     } catch {
       categories = null;
+      delivery = null;
       message = 'Não foi possível verificar as preferências.';
     } finally {
       busy = false;
@@ -42,7 +50,7 @@
 
 <details
   ontoggle={(e) => {
-    if (e.currentTarget.open && !categories) void update();
+    if (e.currentTarget.open) void update();
   }}
 >
   <summary
@@ -57,6 +65,16 @@
     ativo.
   </p>
   {#if categories}
+    {#if admin && delivery}
+      <p>
+        Sem tentativa: {delivery.unattempted}. Aguardando nova tentativa com o
+        remetente original: {delivery.retries}. Sem confirmação do provedor
+        (inclui envios em andamento): {delivery.unknown}.
+      </p>
+      <button type="button" disabled={busy} onclick={() => update()}
+        >Atualizar contagens</button
+      >
+    {/if}
     {#each categories as item (item.category)}
       <label
         ><input

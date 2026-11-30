@@ -923,12 +923,23 @@ pub fn browser_document() -> Value {
         json!({"categories":{"type":"array","items":entry,"maxItems":3}}),
         &["categories"],
     );
+    let mut policy = document["components"]["schemas"]["ActivityEmailPreferences"].clone();
+    let count = json!({"type":"integer","minimum":0});
+    policy["properties"]["delivery"] = object(
+        json!({"unattempted":count,"retries":count,"unknown":count}),
+        &["unattempted", "retries", "unknown"],
+    );
+    policy["required"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("delivery"));
+    document["components"]["schemas"]["ActivityEmailPolicy"] = policy;
     for (scope, name) in [
         ("me", "ActivityEmailPreferences"),
         ("admin", "ActivityEmailPolicy"),
     ] {
         let path = format!("/api/v1/{scope}/activity-email");
-        document["paths"][path] = json!({"get":operation(&format!("read{name}"),Some("ActivityEmailPreferences"),vec![],"Read activity email settings."),"head":operation(&format!("read{name}Head"),None,vec![],"Headers only."),"put":authenticated_mutation(&format!("update{name}"),"ActivityEmailPreferences","200","Change one category; inbox notifications remain enabled.",object(json!({"category":category,"enabled":{"type":"boolean"}}),&["category","enabled"]),vec![])});
+        document["paths"][path] = json!({"get":operation(&format!("read{name}"),Some(name),vec![],"Read activity email settings."),"head":operation(&format!("read{name}Head"),None,vec![],"Headers only."),"put":authenticated_mutation(&format!("update{name}"),name,"200","Change one category; inbox notifications remain enabled.",object(json!({"category":category,"enabled":{"type":"boolean"}}),&["category","enabled"]),vec![])});
     }
     let notice = object(
         json!({"id":uuid,"project_id":uuid,"issue_key":{"type":"string"},"issue_number":decimal_i64(),"title":{"type":"string"},"kind":{"type":"string","enum":["assignment","comment"]},"read":{"type":"boolean"}}),

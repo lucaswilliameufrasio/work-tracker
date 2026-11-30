@@ -8,6 +8,11 @@ async fn installation_policy_bounds_user_choices_and_preserves_opt_out() {
     let me = "/api/v1/me/activity-email";
     let edit = |enabled| serde_json::json!({"category":"comment","enabled":enabled});
     let list = json(f.get(me, Some(token)).await, StatusCode::OK).await;
+    assert!(list.get("delivery").is_none());
+    assert_eq!(
+        f.get(admin, Some(token)).await.status(),
+        StatusCode::FORBIDDEN
+    );
     assert!(
         list["categories"]
             .as_array()
@@ -29,6 +34,11 @@ async fn installation_policy_bounds_user_choices_and_preserves_opt_out() {
         .await
         .unwrap();
     assert_eq!(write(&f, token, admin, edit(true)).await.0, StatusCode::OK);
+    let policy = json(f.get(admin, Some(token)).await, StatusCode::OK).await;
+    assert_eq!(
+        policy["delivery"],
+        serde_json::json!({"unattempted":0,"retries":0,"unknown":0})
+    );
     assert_eq!(write(&f, token, me, edit(false)).await.0, StatusCode::OK);
     assert_eq!(write(&f, token, admin, edit(false)).await.0, StatusCode::OK);
     assert_eq!(write(&f, token, admin, edit(true)).await.0, StatusCode::OK);

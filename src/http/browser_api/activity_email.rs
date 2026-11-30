@@ -52,9 +52,27 @@ async fn require_admin(tx: &mut Transaction<'_, Sqlite>, user: &str) -> Result<(
     }
     Ok(())
 }
-async fn categories(tx: &mut Transaction<'_, Sqlite>, user: &str) -> Result<Response, ApiError> {
+async fn categories(
+    tx: &mut Transaction<'_, Sqlite>,
+    user: &str,
+    admin: bool,
+) -> Result<Response, ApiError> {
     let values:Vec<Category>=sqlx::query_as("SELECT p.category,p.enabled AS allowed,p.enabled AND o.user_id IS NULL AS subscribed FROM activity_email_policy p LEFT JOIN activity_email_opt_out o ON o.category=p.category AND o.user_id=? ORDER BY p.category").bind(user).fetch_all(&mut **tx).await.map_err(|_|storage_unavailable())?;
-    Ok(no_store(serde_json::json!({"categories":values})))
+    let mut result = serde_json::json!({"categories":values});
+    if admin {
+        let (unattempted, retries, unknown): (i64, i64, i64) = sqlx::query_as(
+            "SELECT count(*) FILTER(WHERE state='pending' AND attempts=0),
+                    count(*) FILTER(WHERE state='pending' AND attempts>0),
+                    count(*) FILTER(WHERE state='unknown')
+             FROM activity_email_delivery WHERE state IN ('pending','unknown')",
+        )
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(|_| storage_unavailable())?;
+        result["delivery"] =
+            serde_json::json!({"unattempted":unattempted,"retries":retries,"unknown":unknown});
+    }
+    Ok(no_store(result))
 }
 async fn read(
     state: Arc<BrowserState>,
@@ -72,7 +90,7 @@ async fn read(
     if admin {
         require_admin(&mut tx, &user).await?;
     }
-    categories(&mut tx, &user).await
+    categories(&mut tx, &user, admin).await
 }
 async fn edit(
     state: Arc<BrowserState>,
@@ -118,7 +136,7 @@ async fn edit(
     } else {
         sqlx::query("INSERT INTO activity_email_opt_out(user_id,category) VALUES(?,?) ON CONFLICT DO NOTHING").bind(&user).bind(&change.category).execute(&mut **tx).await.map_err(|_|storage_unavailable())?;
     }
-    let response = categories(&mut tx, &user).await?;
+    let response = categories(&mut tx, &user, admin).await?;
     tx.commit().await.map_err(|_| storage_unavailable())?;
     Ok(response)
 }
