@@ -655,13 +655,7 @@ async fn method_not_allowed(request: Request) -> Response {
             } else if request
                 .extensions()
                 .get::<axum::extract::MatchedPath>()
-                .is_some_and(|path| path.as_str() == "/api/v1/projects")
-            {
-                "GET, HEAD, POST"
-            } else if request
-                .extensions()
-                .get::<axum::extract::MatchedPath>()
-                .is_some_and(|path| path.as_str() == "/api/v1/invitations")
+                .is_some_and(|path| matches!(path.as_str(),"/api/v1/projects"|"/api/v1/invitations"))
             {
                 "GET, HEAD, POST"
             } else if request
