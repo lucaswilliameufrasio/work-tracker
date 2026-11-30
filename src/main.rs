@@ -51,6 +51,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 None => MasterKeyStore::load_or_create(&master_key_path)?,
             };
             let browser_entry = browser_origin.is_some();
+            let activity_origin = browser_origin.clone();
             let mail =
                 puxiri::mail::MailSenderStore::new(database.pool().clone(), master_key.clone());
             let router = match browser_origin {
@@ -93,10 +94,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 }
             });
             let mail_worker = tokio::spawn(async move {
-                if browser_entry {
+                if let Some(origin) = activity_origin {
                     loop {
                         if let Err(error) = mail.resume_invitations().await {
                             tracing::warn!(%error, "invitation delivery recovery failed");
+                        }
+                        if let Err(error) = mail.resume_activity(&origin).await {
+                            tracing::warn!(%error,"activity email dispatch failed");
                         }
                         tokio::select! {
                             _ = mail_shutdown.changed() => break,
@@ -133,6 +137,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
             tx.commit().await?;
             database.close().await;
             println!("Issue trash retention: {days} days");
+            Ok(())
+        }
+        Command::ActivityEmailBudget { data_dir, limit } => {
+            let database = Database::open(&data_dir).await?;
+            let mut tx = puxiri::db::admitted_write(database.pool()).await?;
+            sqlx::query("UPDATE activity_email_budget SET daily_limit=? WHERE id=1")
+                .bind(limit)
+                .execute(&mut **tx)
+                .await?;
+            tx.commit().await?;
+            database.close().await;
+            println!("Daily activity email attempt limit: {limit}");
             Ok(())
         }
         Command::RestoreRemote {

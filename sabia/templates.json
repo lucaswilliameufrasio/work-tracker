@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "puxiri-activity",
+      "application_id": null,
+      "template_key": "puxiri.activity",
+      "name": "Atividade em uma issue",
+      "channel": "email",
+      "locale": "pt-BR",
+      "editor_mode": "text",
+      "subject_template": "{{kind}} · {{issue_key}}",
+      "text_source": "{{project_name}}\n{{kind}} · {{issue_key}}: {{title}}\n{{issue_url}}",
+      "variables": [
+        {"key":"project_name","label":"Projeto","type":"string","required":true},
+        {"key":"issue_key","label":"Chave da issue","type":"string","required":true},
+        {"key":"title","label":"Título","type":"string","required":true},
+        {"key":"kind","label":"Tipo do aviso","type":"string","required":true},
+        {"key":"issue_url","label":"Link da issue","type":"url","required":true}
+      ],
+      "preview_data": {
+        "project_name":"Exemplo",
+        "issue_key":"EX-1",
+        "title":"Conferir a entrega",
+        "kind":"Atribuição",
+        "issue_url":"https://example.test/projects/00000000-0000-4000-8000-000000000001/issues/1"
+      }
+    }
+  ]
+}

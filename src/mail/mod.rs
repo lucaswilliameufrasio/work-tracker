@@ -11,6 +11,26 @@ use crate::auth::{master_key::MasterKey, time::format_timestamp};
 
 const BODY_LIMIT: usize = 65_536;
 const KEY_LIMIT: usize = 512;
+mod activity;
+
+struct Content {
+    subject: String,
+    text: String,
+    template: Option<&'static str>,
+    variables: Value,
+}
+impl Content {
+    fn invitation(url: &str) -> Self {
+        Self {
+            subject: "Convite para o Puxiri".into(),
+            text: format!(
+                "Você recebeu um convite para o Puxiri. Abra {url} e entre com o mesmo email. Um login sem convite não abre o trabalho."
+            ),
+            template: None,
+            variables: json!({"invite_url":url}),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MailProvider {
@@ -230,6 +250,19 @@ impl MailSenderStore {
         &self,
         message: &InvitationMail,
     ) -> Result<MailReceipt, MailError> {
+        self.send_message(
+            &message.to,
+            &message.idempotency_key,
+            Content::invitation(&message.invite_url),
+        )
+        .await
+    }
+    async fn send_message(
+        &self,
+        to: &str,
+        key: &str,
+        content: Content,
+    ) -> Result<MailReceipt, MailError> {
         let row = sqlx::query(
             "SELECT provider, api_key_envelope, from_address, from_name, template_key, sabia_origin \
              FROM mail_sender WHERE id = 1",
@@ -255,10 +288,13 @@ impl MailSenderStore {
                         .as_deref()
                         .ok_or(MailError::InvalidConfiguration)?,
                     &api_key,
-                    template_key
-                        .as_deref()
+                    content
+                        .template
+                        .or(template_key.as_deref())
                         .ok_or(MailError::InvalidConfiguration)?,
-                    message,
+                    to,
+                    key,
+                    &content.variables,
                 )
                 .await
             }
@@ -270,7 +306,9 @@ impl MailSenderStore {
                         .as_deref()
                         .ok_or(MailError::InvalidConfiguration)?,
                     from_name.as_deref().unwrap_or("Puxiri"),
-                    message,
+                    to,
+                    key,
+                    &content,
                 )
                 .await
             }
@@ -282,7 +320,9 @@ impl MailSenderStore {
                         .as_deref()
                         .ok_or(MailError::InvalidConfiguration)?,
                     from_name.as_deref().unwrap_or("Puxiri"),
-                    message,
+                    to,
+                    key,
+                    &content,
                 )
                 .await
             }
@@ -345,19 +385,21 @@ async fn send_sabia(
     origin: &str,
     api_key: &str,
     template: &str,
-    message: &InvitationMail,
+    to: &str,
+    key: &str,
+    variables: &Value,
 ) -> Result<MailReceipt, MailError> {
     let origin = allowed_origin(origin).ok_or(MailError::InvalidConfiguration)?;
     let url = format!("{origin}/v1/messages");
     let body = json!({
         "channel": "email",
-        "to": message.to,
+        "to": to,
         "template": template,
         "locale": "pt-BR",
         "message_type": "transactional",
-        "data": {"invite_url": message.invite_url}
+        "data": variables
     });
-    let (status, payload) = post_json(&url, api_key, &message.idempotency_key, &body).await?;
+    let (status, payload) = post_json(&url, api_key, key, &body).await?;
     if status != 202 {
         return Err(if (400..500).contains(&status) {
             MailError::Rejected
@@ -383,7 +425,9 @@ async fn send_direct(
     api_key: &str,
     from_address: &str,
     from_name: &str,
-    message: &InvitationMail,
+    to: &str,
+    key: &str,
+    content: &Content,
 ) -> Result<MailReceipt, MailError> {
     let from = if from_name.is_empty() {
         from_address.to_owned()
@@ -392,14 +436,11 @@ async fn send_direct(
     };
     let body = json!({
         "from": from,
-        "to": [message.to],
-        "subject": "Convite para o Puxiri",
-        "text": format!(
-            "Você recebeu um convite para o Puxiri. Abra {} e entre com o mesmo email. Um login sem convite não abre o trabalho.",
-            message.invite_url
-        )
+        "to": [to],
+        "subject":content.subject,
+        "text":content.text
     });
-    let (status, payload) = post_json(url, api_key, &message.idempotency_key, &body).await?;
+    let (status, payload) = post_json(url, api_key, key, &body).await?;
     if status != 200 {
         return Err(if (400..500).contains(&status) {
             MailError::Rejected
@@ -598,13 +639,16 @@ mod tests {
             idempotency_key: "01890f3e-7b1c-7cc4-98a7-123456789abc".to_owned(),
         };
         let resend = format!("http://{address}/emails");
+        let content = Content::invitation(&message.invite_url);
         let millionsend = format!("http://{address}/emails");
         let first = send_direct(
             &resend,
             "resend-key",
             "puxiri@example.test",
             "Puxiri",
-            &message,
+            &message.to,
+            &message.idempotency_key,
+            &content,
         )
         .await
         .unwrap();
@@ -613,7 +657,9 @@ mod tests {
             "millionsend-key",
             "puxiri@example.test",
             "Puxiri",
-            &message,
+            &message.to,
+            &message.idempotency_key,
+            &content,
         )
         .await
         .unwrap();

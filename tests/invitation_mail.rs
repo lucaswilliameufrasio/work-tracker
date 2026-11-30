@@ -314,10 +314,83 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     let (first, second) = tokio::join!(mail.resume_invitations(), mail.resume_invitations());
     first.unwrap();
     second.unwrap();
-    let calls = captured.lock().unwrap();
-    assert_eq!(calls.len(), before + 1);
+    {
+        let calls = captured.lock().unwrap();
+        assert_eq!(calls.len(), before + 1);
+        assert_eq!(
+            calls.last().unwrap().idempotency_key,
+            plain["id"].as_str().unwrap()
+        );
+    }
+    let project = puxiri::projects::ProjectStore::new(reopened.pool().clone())
+        .create(&owner, "MAIL", "Project mail", None, Utc::now())
+        .await
+        .unwrap();
+    let member = Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO users(id,display_name,state,created_at,updated_at) VALUES(?,'Member','active','now','now')").bind(&member).execute(reopened.pool()).await.unwrap();
+    sqlx::query("INSERT INTO organization_members(organization_id,user_id,role,created_at) VALUES(1,?,'member','now')").bind(&member).execute(reopened.pool()).await.unwrap();
+    sqlx::query("INSERT INTO project_members(project_id,organization_id,user_id,role,created_at) VALUES(?,1,?,'member','now')").bind(&project.id).bind(&member).execute(reopened.pool()).await.unwrap();
+    sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,confirmed_at,created_at) VALUES(?,?,'member@example.test','member@example.test',1,'now','now')").bind(Uuid::now_v7().to_string()).bind(&member).execute(reopened.pool()).await.unwrap();
+    let store = puxiri::issues::IssueStore::new(reopened.pool().clone());
+    for title in ["Default off", "Relevant notice", "Budget exhausted"] {
+        store
+            .create(
+                &owner,
+                &project.id,
+                puxiri::issues::NewIssue {
+                    title,
+                    description: Some("Private description must not be sent"),
+                    assignee_user_id: Some(&member),
+                },
+                Utc::now(),
+            )
+            .await
+            .unwrap();
+        if title == "Default off" {
+            sqlx::query("UPDATE activity_email_policy SET enabled=1 WHERE category='assignment'")
+                .execute(reopened.pool())
+                .await
+                .unwrap();
+        }
+    }
+    sqlx::query("UPDATE activity_email_budget SET daily_limit=1")
+        .execute(reopened.pool())
+        .await
+        .unwrap();
+    let origin = "https://tracker.example.test".parse().unwrap();
+    let (first, second) =
+        tokio::join!(mail.resume_activity(&origin), mail.resume_activity(&origin));
+    first.unwrap();
+    second.unwrap();
+    let states: Vec<String> =
+        sqlx::query_scalar("SELECT state FROM activity_email_delivery ORDER BY event_id")
+            .fetch_all(reopened.pool())
+            .await
+            .unwrap();
+    assert_eq!(states, ["accepted", "over_budget"]);
+    let captures = captured.lock().unwrap();
+    assert_eq!(captures.len(), before + 2);
+    let body: Value = serde_json::from_str(&captures.last().unwrap().body).unwrap();
+    assert_eq!(body["template"], "puxiri.activity");
+    let manifest: Value = serde_json::from_str(include_str!("../sabia/templates.json")).unwrap();
+    let template = &manifest["templates"][0];
+    assert_eq!(template["template_key"], body["template"]);
+    let declared: std::collections::BTreeSet<_> = template["variables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["key"].as_str().unwrap())
+        .collect();
     assert_eq!(
-        calls.last().unwrap().idempotency_key,
-        plain["id"].as_str().unwrap()
+        declared,
+        body["data"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect()
     );
+    assert_eq!(body["data"]["issue_key"], "MAIL-2");
+    assert_eq!(body["data"]["title"], "Relevant notice");
+    assert!(!body.to_string().contains("Private description"));
 }
