@@ -16,7 +16,7 @@ No quadro, abra **Labels do projeto** para criar, renomear, arquivar ou filtrar 
 
 Em **Campos customizados**, gerentes configuram campos de texto, inteiro, data, sim/não, opção única ou múltipla escolha. Os valores são preenchidos na criação ou no detalhe da issue. Até dois campos podem aparecer nos cards. Para tornar um campo obrigatório, primeiro preencha as issues abertas fora da lixeira.
 
-O quadro e a página de coluna consultam os dados novamente a cada 30 segundos enquanto a tela está visível e ativa. Uma atualização bem-sucedida mantém abertos os formulários do quadro. A notificação imediata por SSE, os anexos e as automações continuam pendentes.
+O quadro e a página de coluna recebem avisos SSE quando uma alteração do projeto é confirmada pela API. Cada aviso revalida o acesso e contém apenas o ID do projeto, uma versão e o tipo de mudança. A tela consulta os dados novamente e mantém os formulários abertos. Há também uma consulta a cada 30 segundos para recuperar mudanças após interrupções; a tela suspensa desconecta o stream. Anexos e automações continuam pendentes.
 
 No quadro, **Tipos de issue** permite ao gerente criar, renomear, arquivar e reativar tipos. O formulário de criação oferece apenas tipos ativos do projeto. Arquivar um tipo preserva as issues existentes; o tipo padrão de criação permanece ativo.
 

@@ -628,6 +628,35 @@ async fn assert_operation_success(
         );
         return;
     }
+    if operation["operationId"] == "boardChanges" {
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "text/event-stream"
+        );
+        let frame = response
+            .into_body()
+            .frame()
+            .await
+            .unwrap()
+            .unwrap()
+            .into_data()
+            .unwrap();
+        let event = std::str::from_utf8(&frame).unwrap();
+        let payload: Value = serde_json::from_str(
+            event
+                .lines()
+                .find_map(|s| s.strip_prefix("data:"))
+                .unwrap()
+                .trim(),
+        )
+        .unwrap();
+        assert_eq!(payload.as_object().unwrap().len(), 3);
+        assert_eq!(payload["kind"], "board.changed");
+        for field in ["id", "version"] {
+            Uuid::parse_str(payload[field].as_str().unwrap()).unwrap();
+        }
+        return;
+    }
     let body = json(response, status).await;
     assert_contract_shape(
         document,

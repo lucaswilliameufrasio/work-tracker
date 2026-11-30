@@ -49,7 +49,6 @@ export async function createWork(context, origin, fixture, artifacts) {
   await page.getByRole('button', { name: 'Criar status' }).click();
   await expect(page.getByText('Status salvo.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Editar status Em revisão' }).click();
-  await page.clock.fastForward(31_000);
   await expect(
     page.getByRole('heading', { name: 'Em revisão', exact: true }),
   ).toBeVisible();

@@ -684,6 +684,51 @@
   }
 
   onMount(() => {
+    let stream: EventSource | undefined;
+    let pending = false;
+    let updating = false;
+    async function updateBoard() {
+      if (updating) return;
+      updating = true;
+      try {
+        while (
+          pending &&
+          document.visibilityState === 'visible' &&
+          screen.state.type === 'ready' &&
+          moveState.type !== 'pending'
+        ) {
+          pending = false;
+          await screen.refresh(true);
+        }
+      } finally {
+        updating = false;
+        if (
+          screen.state.type === 'signed-out' ||
+          screen.state.type === 'unavailable'
+        )
+          disconnect();
+      }
+    }
+    function subscribe() {
+      if (
+        stream ||
+        (route.type !== 'board' && route.type !== 'column') ||
+        !globalThis.EventSource
+      )
+        return;
+      stream = new globalThis.EventSource(
+        `/api/v1/projects/${route.projectId}/board/events`,
+      );
+      stream.addEventListener('board', () => {
+        pending = true;
+        void updateBoard();
+      });
+    }
+    function disconnect() {
+      stream?.close();
+      stream = undefined;
+      pending = false;
+    }
     const boardTimer =
       route.type === 'board' || route.type === 'column'
         ? globalThis.setInterval(() => {
@@ -692,11 +737,13 @@
               screen.state.type === 'ready' &&
               moveState.type !== 'pending'
             ) {
-              void screen.refresh(true);
+              pending = true;
+              void updateBoard();
             }
           }, 30_000)
         : undefined;
     const unsubscribeSession = onSessionEnded(() => {
+      disconnect();
       assigneeNotice = undefined;
       moveGeneration += 1;
       moveOperation.abort();
@@ -715,6 +762,7 @@
       flushSync(() => screen.sessionEnded());
     });
     const conceal = () => {
+      disconnect();
       assigneeNotice = undefined;
       moveOperation.abort();
       moveOperation = new AbortController();
@@ -726,6 +774,7 @@
     };
     const restore = () => {
       if (document.visibilityState === 'visible') {
+        subscribe();
         void screen.start();
       }
     };
@@ -747,12 +796,14 @@
     globalThis.addEventListener('pageshow', pageShow);
     document.addEventListener('visibilitychange', visibility);
     if (document.visibilityState === 'visible') {
+      subscribe();
       void screen.start();
     } else {
       screen.suspend();
     }
     return () => {
       globalThis.clearInterval(boardTimer);
+      disconnect();
       globalThis.removeEventListener('pagehide', conceal);
       globalThis.removeEventListener('blur', conceal);
       globalThis.removeEventListener('focus', restore);

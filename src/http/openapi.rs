@@ -980,6 +980,15 @@ pub fn browser_document() -> Value {
     document["paths"]["/api/v1/projects/{project_id}/issues"]["post"]["requestBody"]["content"]["application/json"]
         ["schema"]["properties"]["issue_type_id"] = uuid.clone();
     let project_param = json!({"name":"project_id","in":"path","required":true,"schema":uuid});
+    let mut events = operation(
+        "boardChanges",
+        Some("Error"),
+        vec![project_param.clone()],
+        "Live board invalidations; re-read board data after a notice. No issue content is streamed.",
+    );
+    events["responses"]["200"]["content"] =
+        json!({"text/event-stream":{"schema":{"type":"string"}}});
+    document["paths"]["/api/v1/projects/{project_id}/board/events"] = json!({"get":events,"head":operation("boardChangesHead",None,vec![project_param.clone()],"Board event stream headers.")});
     let trash_item = object(
         json!({"issue_number":decimal_i64(),"title":{"type":"string"},"trashed_at":timestamp}),
         &["issue_number", "title", "trashed_at"],

@@ -1,6 +1,41 @@
 use super::{views::write, *};
 
 #[tokio::test]
+async fn board_changes_recheck_membership_before_notifying_a_subscriber() {
+    let f = Fixture::new().await;
+    let viewer = user(&f.db, "guest").await;
+    member(&f.db, &f.project, &viewer, "viewer").await;
+    let session = SessionStore::new(f.db.pool().clone(), policy())
+        .issue(&viewer, Utc::now())
+        .await
+        .unwrap();
+    let base = format!("/api/v1/projects/{}", f.project);
+    let mut body = f
+        .get(&format!("{base}/board/events"), Some(&session.token))
+        .await
+        .into_body();
+    assert!(body.frame().await.unwrap().unwrap().is_data());
+    sqlx::query("DELETE FROM project_members WHERE project_id=? AND user_id=?")
+        .bind(&f.project)
+        .bind(viewer)
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    let edit = serde_json::json!({"name":"Private status","category":"active","position":5,"board_visible":true,"archived":false});
+    let path = format!("{base}/statuses/{}", Uuid::now_v7());
+    assert_eq!(
+        write(&f, &f.token.token, &path, edit).await.0,
+        StatusCode::OK
+    );
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(2), body.frame())
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
 async fn archive_requires_reviewed_impact_and_migrates_trash_without_activity() {
     let f = Fixture::new().await;
     let first = f.create("Live").await;

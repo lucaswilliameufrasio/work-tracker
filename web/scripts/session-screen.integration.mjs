@@ -67,6 +67,7 @@ const proxy = https.createServer(
       response.destroy();
     });
     request.on('error', () => upstream.destroy());
+    response.on('close', () => upstream.destroy());
     if (
       request.method === 'DELETE' &&
       request.url?.startsWith('/api/v1/auth/')

@@ -33,6 +33,8 @@ use super::{
 };
 
 struct BrowserState {
+    board_events: board_events::BoardEvents,
+    board_stream_slots: Arc<tokio::sync::Semaphore>,
     database: Arc<Database>,
     security: BrowserSessionSecurity,
     sessions: SessionStore,
@@ -52,6 +54,7 @@ struct BrowserState {
 }
 
 mod admin;
+mod board_events;
 mod catalogs;
 mod custom_fields;
 mod entry;
@@ -88,6 +91,8 @@ pub(super) fn routes(
     );
     let mail = crate::mail::MailSenderStore::new(database.pool().clone(), security.master_key());
     let state = Arc::new(BrowserState {
+        board_events: Default::default(),
+        board_stream_slots: board_events::slots(),
         field_writer: crate::issues::fields::SessionIssueFieldWriter::new(
             database.pool().clone(),
             policy,
@@ -157,6 +162,10 @@ pub(super) fn routes(
                 .delete(mcp_grant::revoke),
         )
         .merge(project_members::routes())
+        .route(
+            "/api/v1/projects/{project_id}/board/events",
+            get(board_events::stream),
+        )
         .merge(labels::routes())
         .merge(custom_fields::routes())
         .merge(views::routes())
@@ -165,6 +174,10 @@ pub(super) fn routes(
         .merge(catalogs::routes())
         .merge(admin::routes())
         .method_not_allowed_fallback(method_not_allowed)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            board_events::observe,
+        ))
         .with_state(state)
         .layer(middleware::from_fn_with_state(
             budget,
