@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { SvelteURLSearchParams } from 'svelte/reactivity';
   let {
     project,
     priorities,
@@ -25,7 +26,7 @@
     busy = true;
     error = false;
     try {
-      const params = new globalThis.URLSearchParams(globalThis.location.search);
+      const params = new SvelteURLSearchParams(globalThis.location.search);
       params.delete('cursor');
       params.set('facets', 'true');
       params.set('page_size', '1');
