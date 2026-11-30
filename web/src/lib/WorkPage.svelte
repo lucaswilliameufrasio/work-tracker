@@ -104,8 +104,24 @@
   let selectedSearchPriority = $state<IssuePriority | ''>(
     route.type === 'search' ? (route.priority ?? '') : '',
   );
+  const initialDeadline = route.type === 'search' ? (route.dueDate ?? '') : '';
+  let deadlineMode = $state(
+    initialDeadline.includes('/')
+      ? 'range'
+      : ['missing', 'overdue'].includes(initialDeadline)
+        ? initialDeadline
+        : 'exact',
+  );
   let selectedSearchDueDate = $state(
-    route.type === 'search' ? (route.dueDate ?? '') : '',
+    /^\d/.test(initialDeadline) ? initialDeadline.split('/')[0] : '',
+  );
+  let deadlineEnd = $state(initialDeadline.split('/')[1] ?? '');
+  let deadlineFilter = $derived(
+    deadlineMode === 'range'
+      ? `${selectedSearchDueDate}/${deadlineEnd}`
+      : deadlineMode === 'exact'
+        ? selectedSearchDueDate
+        : deadlineMode,
   );
   let selectedSearchIssueType = $state(
     route.type === 'search' ? (route.issueTypeId ?? '') : '',
@@ -843,15 +859,41 @@
             <option value="high">Alta</option>
             <option value="urgent">Urgente</option>
           </select>
-          <label for="issue-search-due-date"
-            >Filtrar por data de prazo exata</label
-          >
+          <label for="deadline-mode">Critério de prazo</label>
+          <select id="deadline-mode" bind:value={deadlineMode}>
+            <option value="exact">Data exata</option>
+            <option value="range">Intervalo de datas</option>
+            <option value="overdue">Somente atrasadas</option>
+            <option value="missing">Sem prazo</option>
+          </select>
           <input
-            id="issue-search-due-date"
-            type="date"
-            name={selectedSearchDueDate === '' ? undefined : 'due_date'}
-            bind:value={selectedSearchDueDate}
+            type="hidden"
+            name={deadlineFilter ? 'due_date' : undefined}
+            value={deadlineFilter}
           />
+          {#if deadlineMode === 'exact' || deadlineMode === 'range'}
+            <label for="issue-search-due-date"
+              >{deadlineMode === 'range'
+                ? 'Prazo inicial'
+                : 'Filtrar por data de prazo exata'}</label
+            >
+            <input
+              id="issue-search-due-date"
+              type="date"
+              required={deadlineMode === 'range'}
+              bind:value={selectedSearchDueDate}
+            />
+          {/if}
+          {#if deadlineMode === 'range'}
+            <label
+              >Prazo final <input
+                type="date"
+                min={selectedSearchDueDate}
+                required
+                bind:value={deadlineEnd}
+              /></label
+            >
+          {/if}
           <label for="issue-search-type">Filtrar por tipo</label>
           <select
             id="issue-search-type"
@@ -899,6 +941,7 @@
             bind:value={selectedSearchAssignee}
           >
             <option value="">Todos os responsáveis</option>
+            <option value="unassigned">Sem responsável</option>
             {#each data.assignees as assignee (assignee.user_id)}
               <option value={assignee.user_id}>
                 {assignee.eligible

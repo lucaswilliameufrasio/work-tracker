@@ -57,10 +57,18 @@ impl IssueSearchCursor {
 }
 
 #[derive(Clone, Copy)]
+pub enum DueDateFilter {
+    Exact(NaiveDate),
+    Between(NaiveDate, NaiveDate),
+    Overdue,
+    Missing,
+}
+
+#[derive(Clone, Copy)]
 pub struct IssueSearchOptions<'a> {
     pub query: Option<&'a str>,
     pub priority: Option<IssuePriority>,
-    pub due_date: Option<NaiveDate>,
+    pub due_date: Option<DueDateFilter>,
     pub issue_type_id: Option<&'a str>,
     pub status_id: Option<&'a str>,
     pub assignee_user_id: Option<&'a str>,
@@ -148,6 +156,7 @@ impl IssueStore {
             return Err(IssueReadError::InvalidIssueStatus);
         }
         if let Some(assignee_user_id) = options.assignee_user_id
+            && assignee_user_id != "unassigned"
             && !canonical_id(assignee_user_id)
         {
             return Err(IssueReadError::InvalidIssueAssignee);
@@ -159,7 +168,7 @@ impl IssueStore {
         if let Some(status_id) = options.status_id {
             require_project_status(transaction, project_id, status_id).await?;
         }
-        if let Some(assignee_user_id) = options.assignee_user_id {
+        if let Some(assignee_user_id) = options.assignee_user_id.filter(|id| *id != "unassigned") {
             require_project_assignee(transaction, project_id, assignee_user_id).await?;
         }
         let local_today = organization_local_today(transaction, now).await?;
@@ -225,9 +234,33 @@ impl IssueStore {
                 .push_bind(priority_name(priority));
         }
         if let Some(due_date) = options.due_date {
-            statement
-                .push(" AND issues.due_date = ")
-                .push_bind(due_date.format("%Y-%m-%d").to_string());
+            match due_date {
+                DueDateFilter::Exact(date) => {
+                    statement
+                        .push(" AND issues.due_date = ")
+                        .push_bind(date.to_string());
+                }
+                DueDateFilter::Between(start, end) => {
+                    if start > end {
+                        return Err(IssueReadError::InvalidSearchQuery);
+                    }
+                    statement
+                        .push(" AND issues.due_date BETWEEN ")
+                        .push_bind(start.to_string())
+                        .push(" AND ")
+                        .push_bind(end.to_string());
+                }
+                DueDateFilter::Overdue => {
+                    statement
+                        .push(
+                            " AND statuses.category IN ('backlog','active') AND issues.due_date < ",
+                        )
+                        .push_bind(local_today.to_string());
+                }
+                DueDateFilter::Missing => {
+                    statement.push(" AND issues.due_date IS NULL");
+                }
+            }
         }
         if let Some(issue_type_id) = options.issue_type_id {
             statement
@@ -239,7 +272,9 @@ impl IssueStore {
                 .push(" AND issues.status_id = ")
                 .push_bind(status_id);
         }
-        if let Some(assignee_user_id) = options.assignee_user_id {
+        if options.assignee_user_id == Some("unassigned") {
+            statement.push(" AND issues.assignee_user_id IS NULL");
+        } else if let Some(assignee_user_id) = options.assignee_user_id {
             statement
                 .push(" AND issues.assignee_user_id = ")
                 .push_bind(assignee_user_id);
@@ -278,7 +313,7 @@ impl IssueStore {
 fn search_terms<'a>(
     query: Option<&'a str>,
     priority: Option<IssuePriority>,
-    due_date: Option<NaiveDate>,
+    due_date: Option<DueDateFilter>,
     issue_type_id: Option<&str>,
     status_id: Option<&str>,
     assignee_user_id: Option<&str>,

@@ -6,7 +6,7 @@ use axum::{
     response::Response,
     routing::get,
 };
-use chrono::{NaiveDate, Utc};
+use chrono::Utc;
 use serde::Deserialize;
 
 use super::{
@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     http::error::ApiError,
-    issues::{IssuePriority, IssueSearchCursor, IssueSearchOptions},
+    issues::{DueDateFilter, IssuePriority, IssueSearchCursor, IssueSearchOptions},
 };
 
 pub(super) fn routes() -> Router<Arc<BrowserState>> {
@@ -118,7 +118,7 @@ async fn search(
     }))
 }
 
-fn parse_priority(value: &str) -> Result<IssuePriority, ApiError> {
+pub(super) fn parse_priority(value: &str) -> Result<IssuePriority, ApiError> {
     match value {
         "none" => Ok(IssuePriority::None),
         "low" => Ok(IssuePriority::Low),
@@ -143,10 +143,10 @@ fn parse_issue_type_id(value: &str) -> Result<&str, ApiError> {
 }
 
 fn parse_assignee_user_id(value: &str) -> Result<&str, ApiError> {
-    if !canonical_uuid(value) {
+    if value != "unassigned" && !canonical_uuid(value) {
         return Err(ApiError::invalid_field(
             "assignee_user_id",
-            "Use a canonical UUID of a project member",
+            "Use unassigned or a canonical UUID of a project member",
         ));
     }
     Ok(value)
@@ -162,14 +162,29 @@ fn parse_status_id(value: &str) -> Result<&str, ApiError> {
     Ok(value)
 }
 
-fn parse_due_date(value: &str) -> Result<NaiveDate, ApiError> {
-    if value.len() != 10 {
-        return Err(ApiError::invalid_field(
+pub(super) fn parse_due_date(value: &str) -> Result<DueDateFilter, ApiError> {
+    let invalid = || {
+        ApiError::invalid_field(
             "due_date",
-            "Use a valid calendar date in YYYY-MM-DD format",
-        ));
+            "Use missing, overdue, YYYY-MM-DD, or an inclusive start/end date range",
+        )
+    };
+    let date = |s: &str| {
+        crate::issues::deadlines::parse_date(s)
+            .filter(|_| s.len() == 10)
+            .ok_or_else(invalid)
+    };
+    match value {
+        "missing" => Ok(DueDateFilter::Missing),
+        "overdue" => Ok(DueDateFilter::Overdue),
+        range if range.contains('/') => {
+            let (start, end) = range.split_once('/').ok_or_else(invalid)?;
+            let (start, end) = (date(start)?, date(end)?);
+            if start > end {
+                return Err(invalid());
+            }
+            Ok(DueDateFilter::Between(start, end))
+        }
+        exact => Ok(DueDateFilter::Exact(date(exact)?)),
     }
-    crate::issues::deadlines::parse_date(value).ok_or_else(|| {
-        ApiError::invalid_field("due_date", "Use a valid calendar date in YYYY-MM-DD format")
-    })
 }

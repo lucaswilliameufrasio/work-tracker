@@ -283,6 +283,33 @@ async fn project_search_filters_an_exact_due_date_and_preserves_keyset_pages() {
     assert_eq!(second_page["has_more"], false);
     assert_ne!(first_page["data"][0]["id"], no_date.as_str());
     assert_ne!(second_page["data"][0]["id"], no_date.as_str());
+    for (filter, expected) in [
+        ("missing", vec![&no_date]),
+        ("2026-10-30/2026-10-31", vec![&first, &second, &later]),
+    ] {
+        let page = json(
+            f.get(&format!("{path}?due_date={filter}"), Some(&f.token.token))
+                .await,
+            StatusCode::OK,
+        )
+        .await;
+        let ids: Vec<_> = page["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, expected);
+    }
+    assert_eq!(
+        f.get(
+            &format!("{path}?due_date=2026-10-31/2026-10-30"),
+            Some(&f.token.token)
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
 
     let combined = json(
         f.get(
@@ -609,6 +636,18 @@ async fn project_search_filters_an_exact_assignee_including_ineligible_members()
     let foreign = user(&f.db, "member").await;
     member(&f.db, &other.id, &foreign, "member").await;
     let path = format!("/api/v1/projects/{}/issues/search", f.project);
+    let pending = f.create("Triage needed").await;
+    let unassigned = json(
+        f.get(
+            &format!("{path}?assignee_user_id=unassigned"),
+            Some(&f.token.token),
+        )
+        .await,
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(unassigned["data"].as_array().unwrap().len(), 1);
+    assert_eq!(unassigned["data"][0]["id"], pending);
     let first_page = json(
         f.get(
             &format!("{path}?assignee_user_id={assignee}&page_size=1"),

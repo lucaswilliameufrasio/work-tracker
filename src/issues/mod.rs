@@ -29,7 +29,7 @@ pub use queries::{
     IssueDetails, IssueEvent, IssueEventKind, IssueFieldChange, IssueHistoryCursor,
     IssueHistoryPage, IssueListPage, IssueReadError, IssueSummary,
 };
-pub use search::{IssueSearchCursor, IssueSearchOptions, IssueSearchPage};
+pub use search::{DueDateFilter, IssueSearchCursor, IssueSearchOptions, IssueSearchPage};
 
 #[derive(Debug, Error)]
 pub enum IssueCreationError {

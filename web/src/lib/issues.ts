@@ -130,7 +130,28 @@ export function validateIssueSearchPriority(value: unknown): IssuePriority {
 }
 
 export function validateIssueSearchDueDate(value: unknown): string {
+  if (value === 'missing' || value === 'overdue') return value;
+  if (typeof value === 'string' && value.includes('/')) {
+    const bounds = value.split('/');
+    if (bounds.length !== 2 || date(bounds[0]) > date(bounds[1]))
+      return invalid();
+    return value;
+  }
   return date(value);
+}
+
+function matchesDeadline(issue: IssueSummary, filter: string): boolean {
+  if (filter === 'missing') return issue.due_date === undefined;
+  if (filter === 'overdue') return issue.is_overdue;
+  if (filter.includes('/')) {
+    const [start, end] = filter.split('/');
+    return (
+      issue.due_date !== undefined &&
+      issue.due_date >= start &&
+      issue.due_date <= end
+    );
+  }
+  return issue.due_date === filter;
 }
 
 export function validateIssueSearchIssueType(value: unknown): string {
@@ -142,7 +163,7 @@ export function validateIssueSearchStatus(value: unknown): string {
 }
 
 export function validateIssueSearchAssignee(value: unknown): string {
-  return uuid(value);
+  return value === 'unassigned' ? value : uuid(value);
 }
 
 function text(value: unknown): string {
@@ -387,7 +408,7 @@ export function parseIssueSearchPage(
     priority(priorityFilter);
   }
   if (dueDateFilter !== undefined) {
-    date(dueDateFilter);
+    validateIssueSearchDueDate(dueDateFilter);
   }
   if (issueTypeFilter !== undefined) {
     uuid(issueTypeFilter);
@@ -396,7 +417,7 @@ export function parseIssueSearchPage(
     uuid(statusFilter);
   }
   if (assigneeFilter !== undefined) {
-    uuid(assigneeFilter);
+    validateIssueSearchAssignee(assigneeFilter);
   }
   if (
     query === undefined &&
@@ -420,7 +441,7 @@ export function parseIssueSearchPage(
     if (priorityFilter !== undefined && issue.priority !== priorityFilter) {
       return invalid();
     }
-    if (dueDateFilter !== undefined && issue.due_date !== dueDateFilter) {
+    if (dueDateFilter !== undefined && !matchesDeadline(issue, dueDateFilter)) {
       return invalid();
     }
     if (
@@ -434,7 +455,7 @@ export function parseIssueSearchPage(
     }
     if (
       assigneeFilter !== undefined &&
-      issue.assignee_user_id !== assigneeFilter
+      (issue.assignee_user_id ?? 'unassigned') !== assigneeFilter
     ) {
       return invalid();
     }
@@ -629,13 +650,17 @@ export async function getIssueSearchPage(
   const selectedPriority =
     priorityFilter === undefined ? undefined : priority(priorityFilter);
   const selectedDueDate =
-    dueDateFilter === undefined ? undefined : date(dueDateFilter);
+    dueDateFilter === undefined
+      ? undefined
+      : validateIssueSearchDueDate(dueDateFilter);
   const selectedIssueType =
     issueTypeFilter === undefined ? undefined : uuid(issueTypeFilter);
   const selectedStatus =
     statusFilter === undefined ? undefined : uuid(statusFilter);
   const selectedAssignee =
-    assigneeFilter === undefined ? undefined : uuid(assigneeFilter);
+    assigneeFilter === undefined
+      ? undefined
+      : validateIssueSearchAssignee(assigneeFilter);
   if (
     search === undefined &&
     selectedPriority === undefined &&

@@ -66,6 +66,18 @@ export async function readWork(context, origin, fixture, artifacts) {
     )
     .click();
   await expect(page.locator('[data-issue-id]')).toHaveCount(20);
+  await page.getByLabel('Critério de prazo').selectOption('missing');
+  await page.getByLabel('Filtrar por responsável').selectOption('unassigned');
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await expect(
+    page.getByRole('link', { name: 'Limpar busca e filtros' }),
+  ).toBeVisible();
+  assert.equal(new URL(page.url()).searchParams.get('due_date'), 'missing');
+  assert.equal(
+    new URL(page.url()).searchParams.get('assignee_user_id'),
+    'unassigned',
+  );
+  await page.getByRole('link', { name: 'Limpar busca e filtros' }).click();
   await page.getByRole('link', { name: 'Ver board', exact: true }).click();
   await expect(page.locator('[data-board-column]')).toHaveCount(3);
   await page.getByText('Labels do projeto', { exact: true }).click();

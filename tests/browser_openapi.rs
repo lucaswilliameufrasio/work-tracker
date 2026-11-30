@@ -245,7 +245,7 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
         .find(|parameter| parameter["name"] == "due_date")
         .unwrap();
     assert_eq!(due_date_parameter["required"], false);
-    assert_eq!(due_date_parameter["schema"]["format"], "date");
+    assert_eq!(due_date_parameter["schema"]["oneOf"][0]["format"], "date");
     let issue_type_parameter = search_parameters
         .iter()
         .find(|parameter| parameter["name"] == "issue_type_id")
@@ -263,7 +263,11 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
         .find(|parameter| parameter["name"] == "assignee_user_id")
         .unwrap();
     assert_eq!(assignee_parameter["required"], false);
-    assert_eq!(assignee_parameter["schema"]["format"], "uuid");
+    assert_eq!(assignee_parameter["schema"]["oneOf"][0]["format"], "uuid");
+    assert_eq!(
+        assignee_parameter["schema"]["oneOf"][1]["enum"][0],
+        "unassigned"
+    );
     assert!(
         search["description"]
             .as_str()

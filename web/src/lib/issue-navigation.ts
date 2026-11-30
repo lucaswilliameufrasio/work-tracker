@@ -500,7 +500,7 @@ async function loadAssigneeChoices(
       });
     }
   }
-  if (selectedId !== undefined) {
+  if (selectedId !== undefined && selectedId !== 'unassigned') {
     let selected: AssigneeChoice | undefined;
     for (const member of page.data) {
       if (member.user_id === selectedId) {
