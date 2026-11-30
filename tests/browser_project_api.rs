@@ -491,6 +491,8 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                         .to_string()
                 } else if operation_id == "saveProjectStatus" {
                     r#"{"name":"Review","category":"active","archived":false,"position":80,"board_visible":true}"#.to_owned()
+                } else if operation_id == "markActivityRead" {
+                    r#"{"scope":"all"}"#.to_owned()
                 } else if operation_id == "saveIssueType" {
                     r#"{"name":"Incident","archived":false}"#.to_owned()
                 } else if operation_id == "saveView" {

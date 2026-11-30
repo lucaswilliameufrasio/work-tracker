@@ -58,6 +58,7 @@ mod board_events;
 mod catalogs;
 mod custom_fields;
 mod entry;
+mod inbox;
 mod invitations;
 mod issues;
 mod labels;
@@ -167,6 +168,7 @@ pub(super) fn routes(
             get(board_events::stream),
         )
         .merge(labels::routes())
+        .merge(inbox::routes())
         .merge(custom_fields::routes())
         .merge(views::routes())
         .merge(trash::routes())

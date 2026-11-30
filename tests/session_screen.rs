@@ -218,6 +218,24 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
             assignee_user_id: None,
         }, Utc::now()).await.unwrap();
     }
+    sqlx::query("INSERT INTO project_members(project_id,organization_id,user_id,role,created_at) VALUES(?,1,?,'member','now')").bind(&project.id).bind(&stranger).execute(database.pool()).await.unwrap();
+    puxiri::issues::comments::CommentStore::new(database.pool().clone())
+        .create(
+            &stranger,
+            &project.id,
+            3,
+            &Uuid::now_v7().to_string(),
+            "Fixture inbox comment",
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM project_members WHERE project_id=? AND user_id=?")
+        .bind(&project.id)
+        .bind(&stranger)
+        .execute(database.pool())
+        .await
+        .unwrap();
     sqlx::query("UPDATE issues SET trashed_at = ? WHERE project_id = ? AND issue_number = 2")
         .bind(Utc::now().to_rfc3339())
         .bind(&project.id)

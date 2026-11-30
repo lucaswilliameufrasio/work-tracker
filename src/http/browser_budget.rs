@@ -229,6 +229,7 @@ fn json_admission(method: &axum::http::Method, path: &str) -> JsonAdmission {
     if matches!(
         (method, path),
         (&axum::http::Method::POST, "/api/v1/projects")
+            | (&axum::http::Method::PUT, "/api/v1/me/notifications/read")
             | (
                 &axum::http::Method::PUT,
                 "/api/v1/projects/{project_id}/statuses/{record_id}"

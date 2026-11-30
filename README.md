@@ -26,6 +26,8 @@ Abra **Contagens dos resultados** para ver o total da busca no projeto e a distr
 
 Na lista de projetos, **Buscar issues nos meus projetos** aceita texto do título ou da descrição e a chave exata da issue. Inclui projetos arquivados dos quais você participa; resultados e contagens excluem a lixeira. Perder acesso a um projeto também remove suas issues da próxima consulta.
 
+Em **Notificações**, novas atribuições avisam o responsável, e novos comentários avisam o criador e o responsável. Quem fez a alteração não recebe aviso. Abrir um aviso marca-o como lido e leva à issue; também é possível marcar todos como lidos. Avisos lidos expiram após 30 dias, não lidos após 90. Remover a participação no projeto apaga os respectivos avisos.
+
 Em **Status do projeto**, o gerente define nome, categoria, ordem e visibilidade no quadro. Para arquivar um status em uso, confira quantas issues estão fora e dentro da lixeira e escolha um status de destino. A migração atualiza a conclusão e o histórico de cada issue sem restaurar itens da lixeira nem emitir eventos de atividade. A categoria de um status em uso não pode ser alterada.
 
 A **Lixeira do projeto** fica na lista de issues. Membros podem enviar e restaurar issues pelo detalhe; gerentes também podem excluí-las permanentemente. O servidor verifica a retenção a cada cinco minutos, em lotes de até 32. O prazo padrão é de 30 dias. Para alterá-lo com o servidor parado, execute `puxiri trash-retention --data-dir /caminho/dos/dados --days 60`. Projetos arquivados e issues com eventos ainda referenciados por jobs não são expurgados automaticamente.

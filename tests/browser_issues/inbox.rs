@@ -1,0 +1,82 @@
+use super::{views::write, *};
+
+#[tokio::test]
+async fn assignments_and_comments_have_private_deduplicated_read_state_and_retention() {
+    let f = Fixture::new().await;
+    let other = user(&f.db, "member").await;
+    member(&f.db, &f.project, &other, "member").await;
+    let now = Utc::now();
+    let token = SessionStore::new(f.db.pool().clone(), policy())
+        .issue(&other, now)
+        .await
+        .unwrap()
+        .token;
+    let issue = IssueStore::new(f.db.pool().clone())
+        .create(
+            &f.owner,
+            &f.project,
+            NewIssue {
+                title: "Inbox example",
+                description: None,
+                assignee_user_id: Some(&other),
+            },
+            now,
+        )
+        .await
+        .unwrap();
+    let comments = puxiri::issues::comments::CommentStore::new(f.db.pool().clone());
+    let key = Uuid::now_v7().to_string();
+    for _ in 0..2 {
+        comments
+            .create(
+                &f.owner,
+                &f.project,
+                issue.issue_number,
+                &key,
+                "Private content",
+                now,
+            )
+            .await
+            .unwrap();
+    }
+    let path = "/api/v1/me/notifications";
+    let list = json(f.get(path, Some(&token)).await, StatusCode::OK).await;
+    assert_eq!(list["unread"], 2);
+    assert_eq!(list["items"][0]["kind"], "comment");
+    assert_eq!(list["items"][1]["kind"], "assignment");
+    assert!(!list.to_string().contains("Private content"));
+    let cmd = serde_json::json!({"scope":"one","id":list["items"][0]["id"]});
+    let read = "/api/v1/me/notifications/read";
+    assert_eq!(
+        write(&f, &f.token.token, read, cmd.clone()).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(write(&f, &token, read, cmd).await.0, StatusCode::OK);
+    let later = now + TimeDelta::days(31);
+    puxiri::issues::notifications::expire(f.db.pool(), later)
+        .await
+        .unwrap();
+    let list = json(f.get(path, Some(&token)).await, StatusCode::OK).await;
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+    assert_eq!(list["unread"], 1);
+    assert_eq!(
+        json(f.get(path, Some(&f.token.token)).await, StatusCode::OK).await["unread"],
+        0
+    );
+    sqlx::query("UPDATE issues SET assignee_user_id=NULL WHERE id=?")
+        .bind(&issue.id)
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM project_members WHERE project_id=? AND user_id=?")
+        .bind(&f.project)
+        .bind(&other)
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    member(&f.db, &f.project, &other, "member").await;
+    assert_eq!(
+        json(f.get(path, Some(&token)).await, StatusCode::OK).await["items"],
+        serde_json::json!([])
+    );
+}

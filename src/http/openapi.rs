@@ -914,6 +914,27 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    let notice = object(
+        json!({"id":uuid,"project_id":uuid,"issue_key":{"type":"string"},"issue_number":decimal_i64(),"title":{"type":"string"},"kind":{"type":"string","enum":["assignment","comment"]},"read":{"type":"boolean"}}),
+        &[
+            "id",
+            "project_id",
+            "issue_key",
+            "issue_number",
+            "title",
+            "kind",
+            "read",
+        ],
+    );
+    document["components"]["schemas"]["ActivityInbox"] = object(
+        json!({"items":{"type":"array","maxItems":20,"items":notice},"unread":{"type":"integer","minimum":0,"maximum":100},"next":{"anyOf":[uuid,{"type":"null"}]}}),
+        &["items", "unread", "next"],
+    );
+    let before = vec![json!({"in":"query","name":"before","schema":uuid})];
+    document["paths"]["/api/v1/me/notifications"] = json!({"get":operation("activityInbox",Some("ActivityInbox"),before.clone(),"Own notifications; unread count caps at 100."),"head":operation("activityInboxHead",None,before,"Headers only.")});
+    document["components"]["schemas"]["NotificationRead"] =
+        object(json!({"read":{"type":"boolean"}}), &["read"]);
+    document["paths"]["/api/v1/me/notifications/read"] = json!({"put":authenticated_mutation("markActivityRead","NotificationRead","200","Mark one owned notice or all visible notices as read.",json!({"oneOf":[object(json!({"scope":{"type":"string","const":"all"}}),&["scope"]),object(json!({"scope":{"type":"string","const":"one"},"id":uuid}),&["scope","id"])]}),vec![])});
     let mut search_page = page("Issue");
     let counts = json!({"type":"object","additionalProperties":{"type":"integer","minimum":0}});
     search_page["properties"]["facets"] = object(

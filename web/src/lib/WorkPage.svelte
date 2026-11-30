@@ -11,6 +11,7 @@
   import CustomSearchFilter from './CustomSearchFilter.svelte';
   import SearchFacets from './SearchFacets.svelte';
   import AcrossProjectsSearch from './AcrossProjectsSearch.svelte';
+  import ActivityInbox from './ActivityInbox.svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
     WorkScreen,
@@ -909,6 +910,7 @@
   {:else if view.type === 'ready'}
     {@const data = view.data}
     <div data-private-work>
+      <ActivityInbox />
       {#if data.type === 'projects'}
         <AcrossProjectsSearch />
         <p class="hint">

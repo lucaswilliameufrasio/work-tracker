@@ -52,6 +52,16 @@ export async function readWork(context, origin, fixture, artifacts) {
   page.on('pageerror', (error) => errors.push(error.message));
   const response = await page.goto(`${origin}/projects`);
   assert.equal(response.headers()['cache-control'], 'no-store');
+  await page.locator('summary').filter({ hasText: 'Notificações' }).click();
+  await page.getByRole('button', { name: /Comentário · READ-3/ }).click();
+  await expect(page.locator('[data-issue-detail] h2')).toHaveText(
+    'Synthetic work issue 3',
+  );
+  await page.goto(`${origin}/projects`);
+  await page.locator('summary').filter({ hasText: 'Notificações' }).click();
+  await expect(
+    page.getByRole('button', { name: /^Lida · Comentário · READ-3/ }),
+  ).toBeVisible();
   await expect(page.locator('[data-project-id]')).toHaveCount(1);
   await expect(
     page.getByText('Private outsider project', { exact: true }),

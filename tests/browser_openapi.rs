@@ -41,6 +41,9 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
     );
     check_references(&document, &document);
     let expected = BTreeSet::from([
+        ("/api/v1/me/notifications", "head"),
+        ("/api/v1/me/notifications", "get"),
+        ("/api/v1/me/notifications/read", "put"),
         ("/api/v1/projects/{project_id}/board/events", "get"),
         ("/api/v1/projects/{project_id}/board/events", "head"),
         ("/api/v1/issues/search", "get"),

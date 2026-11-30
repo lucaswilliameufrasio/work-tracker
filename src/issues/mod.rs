@@ -24,6 +24,7 @@ pub mod creation;
 pub mod custom_fields;
 pub mod fields;
 pub mod movement;
+pub mod notifications;
 pub mod session;
 pub mod text;
 pub mod trash;

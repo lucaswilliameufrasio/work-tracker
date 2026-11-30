@@ -35,6 +35,8 @@ mod capabilities;
 
 #[path = "browser_issues/custom_fields.rs"]
 mod custom_fields;
+#[path = "browser_issues/inbox.rs"]
+mod inbox;
 #[path = "browser_issues/labels.rs"]
 mod labels;
 #[path = "browser_issues/status_editor.rs"]

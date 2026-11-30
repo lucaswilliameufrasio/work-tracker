@@ -80,6 +80,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     {
                         tracing::warn!(%error,"trash retention failed");
                     }
+                    if let Err(error) =
+                        puxiri::issues::notifications::expire(trash_db.pool(), chrono::Utc::now())
+                            .await
+                    {
+                        tracing::warn!(%error,"notification retention failed");
+                    }
                     tokio::select! {
                         _=trash_shutdown.changed()=>break,
                         _=tokio::time::sleep(std::time::Duration::from_secs(300))=>{}
