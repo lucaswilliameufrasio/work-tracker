@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 
@@ -50,6 +51,26 @@ export async function readWork(context, origin, fixture, artifacts) {
     }
   });
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${origin}/convites`);
+  const inviteEmail = `cancel-${randomUUID()}@example.test`;
+  await page.getByLabel('Email', { exact: true }).fill(inviteEmail);
+  await page.getByRole('button', { name: 'Emitir convite' }).click();
+  await expect(
+    page.getByText('Token de uso único:', { exact: false }),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Consultar convites recentes' })
+    .click();
+  const invite = page.getByRole('listitem').filter({ hasText: inviteEmail });
+  await expect(invite).toContainText('Pendente');
+  await invite.getByRole('button', { name: 'Cancelar convite' }).click();
+  await invite.getByRole('button', { name: 'Confirmar cancelamento' }).click();
+  await expect(invite).toContainText('Cancelado');
+  await page.reload();
+  await page
+    .getByRole('button', { name: 'Consultar convites recentes' })
+    .click();
+  await expect(invite).toContainText('Cancelado');
   const response = await page.goto(`${origin}/projects`);
   assert.equal(response.headers()['cache-control'], 'no-store');
   await page.locator('summary').filter({ hasText: 'Notificações' }).click();

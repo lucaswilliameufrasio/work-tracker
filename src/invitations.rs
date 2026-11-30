@@ -567,7 +567,17 @@ impl OrganizationInvitationStore {
         now: DateTime<Utc>,
     ) -> Result<(), OrganizationInvitationError> {
         let mut transaction = crate::db::admitted_write(&self.pool).await?;
-        let context = load_organization_context(&mut transaction, actor_user_id).await?;
+        Self::cancel_in_transaction(&mut transaction, actor_user_id, invitation_id, now).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+    pub(crate) async fn cancel_in_transaction(
+        transaction: &mut Transaction<'_, sqlx::Sqlite>,
+        actor_user_id: &str,
+        invitation_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<(), OrganizationInvitationError> {
+        let context = load_organization_context(transaction, actor_user_id).await?;
         if !is_organization_admin(&context) {
             return Err(OrganizationInvitationError::Forbidden);
         }
@@ -608,14 +618,13 @@ impl OrganizationInvitationStore {
             return Err(OrganizationInvitationError::CorruptState);
         }
         append_invite_event(
-            &mut transaction,
+            transaction,
             actor_user_id,
             AuditEventKind::OrganizationInviteCanceled,
             invitation_id,
             now,
         )
         .await?;
-        transaction.commit().await?;
         Ok(())
     }
 

@@ -41,6 +41,30 @@
   );
   let readingHistory = $state(false);
   let historyError = $state('');
+  let confirmId = $state<string | null>(null);
+  async function cancelInvite(id: string) {
+    if (!csrf || readingHistory) return;
+    readingHistory = true;
+    confirmId = null;
+    historyError = '';
+    try {
+      const res = await fetch('/api/v1/invitations/cancel', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrf },
+        body: JSON.stringify({ id }),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error();
+      const invite = history?.items.find((item) => item.id === id);
+      if (invite) invite.status = 'canceled';
+    } catch {
+      history = null;
+      historyError =
+        'Não foi possível confirmar o cancelamento. Consulte o histórico novamente.';
+    } finally {
+      readingHistory = false;
+    }
+  }
   async function readHistory(before?: string) {
     if (readingHistory) return;
     readingHistory = true;
@@ -393,6 +417,25 @@
               Vencimento: {new Date(invite.expires_at).toLocaleDateString(
                 'pt-BR',
               )}
+              {#if invite.status === 'pending' || invite.status === 'expired'}
+                {#if confirmId === invite.id}
+                  <button
+                    disabled={readingHistory}
+                    onclick={() => cancelInvite(invite.id)}
+                    >Confirmar cancelamento</button
+                  >
+                  <button
+                    disabled={readingHistory}
+                    onclick={() => (confirmId = null)}>Manter convite</button
+                  >
+                {:else}
+                  <button
+                    disabled={readingHistory}
+                    onclick={() => (confirmId = invite.id)}
+                    >Cancelar convite</button
+                  >
+                {/if}
+              {/if}
             </li>{/each}
         </ul>
         {#if history.next}<button

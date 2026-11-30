@@ -508,6 +508,24 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     r#"{"applied":true}"#.to_owned()
                 } else if operation_id == "createProject" {
                     r#"{"project_key":"ZXCV","name":"Contract project"}"#.to_owned()
+                } else if operation_id == "cancelInvitation" {
+                    use puxiri::invitations::{
+                        InvitationPolicy, OrganizationInvitationStore, OrganizationInviteRole,
+                    };
+                    let invite = OrganizationInvitationStore::new(
+                        database.pool().clone(),
+                        InvitationPolicy::initial(),
+                    )
+                    .issue(
+                        &actor,
+                        "cancel@example.test",
+                        OrganizationInviteRole::Member,
+                        &[],
+                        Utc::now(),
+                    )
+                    .await
+                    .unwrap();
+                    serde_json::json!({"id":invite.id}).to_string()
                 } else if operation_id == "createInvitation" {
                     r#"{"email":"invitee@example.test","role":"member","projects":[]}"#.to_owned()
                 } else if operation_id == "replaceMailSender" {

@@ -156,6 +156,7 @@ pub(super) fn routes(
             "/api/v1/invitations",
             get(invitations::list).post(invitations::issue),
         )
+        .route("/api/v1/invitations/cancel", post(invitations::cancel))
         .route(
             "/api/v1/mail/sender",
             get(invitations::mail_status).put(invitations::configure_mail),
@@ -677,6 +678,7 @@ async fn method_not_allowed(request: Request) -> Response {
                     matches!(
                         path.as_str(),
                         "/api/v1/admin/people/{person_id}/ban"
+                            | "/api/v1/invitations/cancel"
                             | "/api/v1/admin/people/{person_id}/unban"
                             | "/api/v1/admin/replication/capture"
                             | "/api/v1/admin/replication/restore"

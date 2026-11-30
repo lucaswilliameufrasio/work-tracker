@@ -35,6 +35,36 @@ struct ProjectInput {
 struct Page {
     before: Option<uuid::Uuid>,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cancellation {
+    id: uuid::Uuid,
+}
+pub(super) async fn cancel(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiErrorAlias> {
+    let (parts, body) = request.into_parts();
+    let token = authenticated_token(&state, &parts).await?;
+    if parts.uri.query().is_some() {
+        return Err(malformed_query());
+    }
+    let input: Cancellation = read_json(body).await?;
+    let mut tx = crate::db::admitted_write(state.database.pool())
+        .await
+        .map_err(|_| storage_unavailable())?;
+    let actor = super::inbox::recipient(&state, &mut tx, &token).await?;
+    crate::invitations::OrganizationInvitationStore::cancel_in_transaction(
+        &mut tx,
+        &actor,
+        &input.id.to_string(),
+        Utc::now(),
+    )
+    .await
+    .map_err(invitation_error)?;
+    tx.commit().await.map_err(|_| storage_unavailable())?;
+    Ok(super::no_store(serde_json::json!({"canceled":true})))
+}
 pub(super) async fn list(
     State(state): State<Arc<BrowserState>>,
     request: Request,
@@ -342,6 +372,13 @@ async fn read_json<T: for<'de> Deserialize<'de>>(body: Body) -> Result<T, ApiErr
 fn invitation_error(error: OrganizationInvitationError) -> ApiErrorAlias {
     use OrganizationInvitationError::*;
     match error {
+        InvitationNotFound => super::labels::missing(),
+        InvitationAlreadyAccepted | InvitationNotPending => crate::http::error::ApiError::new(
+            StatusCode::CONFLICT,
+            "invitation_conflict",
+            "Invitation is no longer pending",
+            false,
+        ),
         Forbidden => crate::http::error::ApiError::new(
             StatusCode::FORBIDDEN,
             "permission_denied",

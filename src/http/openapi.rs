@@ -914,6 +914,9 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    document["components"]["schemas"]["CanceledInvitation"] =
+        object(json!({"canceled":{"type":"boolean"}}), &["canceled"]);
+    document["paths"]["/api/v1/invitations/cancel"] = json!({"post":authenticated_mutation("cancelInvitation","CanceledInvitation","200","Cancel a pending or expired organization invitation.",object(json!({"id":uuid}),&["id"]),vec![])});
     let row = object(
         json!({"id":uuid,"email":{"type":["string","null"]},"role":{"type":"string","enum":["member","guest"]},"status":{"type":"string","enum":["pending","accepted","expired","canceled"]},"expires_at":{"type":"string","format":"date-time"}}),
         &["id", "email", "role", "status", "expires_at"],
