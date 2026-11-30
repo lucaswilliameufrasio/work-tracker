@@ -14,7 +14,9 @@ Gestor de trabalho self-hosted: uma instalação, uma organização, SQLite loca
 
 No quadro, abra **Labels do projeto** para criar, renomear, arquivar ou filtrar por label. No detalhe da issue, membros podem aplicar ou remover labels. O filtro é aplicado antes da paginação e inclui usos de labels arquivadas.
 
-Em **Campos customizados**, gerentes configuram campos de texto, inteiro, data, sim/não, opção única ou múltipla escolha. Os valores são preenchidos na criação ou no detalhe da issue. Até dois campos podem aparecer nos cards. Para tornar um campo obrigatório, primeiro preencha as issues abertas fora da lixeira. Ainda não há atualização ao vivo, anexos nem automações.
+Em **Campos customizados**, gerentes configuram campos de texto, inteiro, data, sim/não, opção única ou múltipla escolha. Os valores são preenchidos na criação ou no detalhe da issue. Até dois campos podem aparecer nos cards. Para tornar um campo obrigatório, primeiro preencha as issues abertas fora da lixeira.
+
+O quadro e a página de coluna consultam os dados novamente a cada 30 segundos enquanto a tela está visível e ativa. Uma atualização bem-sucedida mantém abertos os formulários do quadro. A notificação imediata por SSE, os anexos e as automações continuam pendentes.
 
 No quadro, **Tipos de issue** permite ao gerente criar, renomear, arquivar e reativar tipos. O formulário de criação oferece apenas tipos ativos do projeto. Arquivar um tipo preserva as issues existentes; o tipo padrão de criação permanece ativo.
 

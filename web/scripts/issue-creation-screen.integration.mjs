@@ -42,12 +42,17 @@ export async function createWork(context, origin, fixture, artifacts) {
   );
   const url = `${origin}/projects/${fixture.project_id}/issues/new`;
   const fieldName = `Esforço ${fixture.kind}`;
+  await page.clock.install();
   await page.goto(`${origin}/projects/${fixture.project_id}/board`);
   await page.getByText('Status do projeto', { exact: true }).click();
   await page.getByLabel('Nome do status').fill('Em revisão');
   await page.getByRole('button', { name: 'Criar status' }).click();
   await expect(page.getByText('Status salvo.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Editar status Em revisão' }).click();
+  await page.clock.fastForward(31_000);
+  await expect(
+    page.getByRole('heading', { name: 'Em revisão', exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByText('Issues fora da lixeira: 0. Na lixeira: 0.'),
   ).toBeVisible();

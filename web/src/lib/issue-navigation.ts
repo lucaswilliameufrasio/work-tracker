@@ -786,7 +786,7 @@ export class WorkScreen {
     }
   }
 
-  async refresh(): Promise<void> {
+  async refresh(keepCurrentView = false): Promise<void> {
     if (this.lifetime.signal.aborted || this.current.type === 'loading') {
       return;
     }
@@ -803,7 +803,9 @@ export class WorkScreen {
       operation.signal,
       AbortSignal.timeout(8000),
     ]);
-    this.set({ type: 'loading' });
+    if (!keepCurrentView || this.current.type !== 'ready') {
+      this.set({ type: 'loading' });
+    }
     try {
       const data = await this.load(this.route, signal);
       if (

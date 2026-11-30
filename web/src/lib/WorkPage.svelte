@@ -684,6 +684,18 @@
   }
 
   onMount(() => {
+    const boardTimer =
+      route.type === 'board' || route.type === 'column'
+        ? globalThis.setInterval(() => {
+            if (
+              document.visibilityState === 'visible' &&
+              screen.state.type === 'ready' &&
+              moveState.type !== 'pending'
+            ) {
+              void screen.refresh(true);
+            }
+          }, 30_000)
+        : undefined;
     const unsubscribeSession = onSessionEnded(() => {
       assigneeNotice = undefined;
       moveGeneration += 1;
@@ -740,6 +752,7 @@
       screen.suspend();
     }
     return () => {
+      globalThis.clearInterval(boardTimer);
       globalThis.removeEventListener('pagehide', conceal);
       globalThis.removeEventListener('blur', conceal);
       globalThis.removeEventListener('focus', restore);
