@@ -1,0 +1,79 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { putFields } from './custom-fields';
+  let { admin = false }: { admin?: boolean } = $props();
+  const names = {
+    assignment: 'Atribuições',
+    comment: 'Comentários',
+    automation: 'Automações',
+  };
+  type Category = {
+    category: keyof typeof names;
+    allowed: boolean;
+    subscribed: boolean;
+  };
+  const endpoint = $derived(`/api/v1/${admin ? 'admin' : 'me'}/activity-email`);
+  const controller = new AbortController();
+  onDestroy(() => controller.abort());
+  let categories = $state<Category[] | null>(null),
+    busy = $state(false),
+    message = $state('');
+  async function update(change?: { category: string; enabled: boolean }) {
+    if (busy) return;
+    busy = true;
+    message = '';
+    try {
+      if (change) await putFields(endpoint, change, controller.signal);
+      const res = await fetch(endpoint, {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (!res.ok) throw new Error();
+      categories = (await res.json()).categories;
+      if (change) message = 'Preferência salva.';
+    } catch {
+      categories = null;
+      message = 'Não foi possível verificar as preferências.';
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<details
+  ontoggle={(e) => {
+    if (e.currentTarget.open && !categories) void update();
+  }}
+>
+  <summary
+    >{admin
+      ? 'Categorias de email da instalação'
+      : 'Minhas preferências de email'}</summary
+  >
+  <p>
+    {admin
+      ? 'Permita emails de atividade por categoria.'
+      : 'Você pode desligar os emails permitidos pela instalação.'} O sino continua
+    ativo.
+  </p>
+  {#if categories}
+    {#each categories as item (item.category)}
+      <label
+        ><input
+          type="checkbox"
+          checked={admin ? item.allowed : item.subscribed}
+          disabled={busy || (!admin && !item.allowed)}
+          onchange={(e) =>
+            update({
+              category: item.category,
+              enabled: e.currentTarget.checked,
+            })}
+        />{names[item.category]}</label
+      >
+    {/each}
+  {/if}
+  {#if message}<p role="status">{message}</p>{/if}
+  {#if !categories && !busy}<button onclick={() => update()}
+      >Consultar preferências</button
+    >{/if}
+</details>

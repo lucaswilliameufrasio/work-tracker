@@ -1,0 +1,148 @@
+use super::{
+    ApiError, BrowserState,
+    inbox::recipient,
+    labels::{credentials, input},
+    no_store, storage_unavailable,
+};
+use axum::{
+    Router,
+    extract::{Request, State},
+    http::StatusCode,
+    response::Response,
+    routing::get,
+};
+use serde::{Deserialize, Serialize};
+use sqlx::{Sqlite, Transaction};
+use std::sync::Arc;
+
+pub(super) fn routes() -> Router<Arc<BrowserState>> {
+    Router::new()
+        .route(
+            "/api/v1/me/activity-email",
+            get(preferences).put(edit_preferences),
+        )
+        .route("/api/v1/admin/activity-email", get(policy).put(edit_policy))
+}
+#[derive(Serialize, sqlx::FromRow)]
+struct Category {
+    category: String,
+    allowed: bool,
+    subscribed: bool,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Change {
+    category: String,
+    enabled: bool,
+}
+async fn require_admin(tx: &mut Transaction<'_, Sqlite>, user: &str) -> Result<(), ApiError> {
+    let admin: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM installation_admins WHERE user_id=?)")
+            .bind(user)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(|_| storage_unavailable())?;
+    if !admin {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "Installation administrator required",
+            false,
+        ));
+    }
+    Ok(())
+}
+async fn categories(tx: &mut Transaction<'_, Sqlite>, user: &str) -> Result<Response, ApiError> {
+    let values:Vec<Category>=sqlx::query_as("SELECT p.category,p.enabled AS allowed,p.enabled AND o.user_id IS NULL AS subscribed FROM activity_email_policy p LEFT JOIN activity_email_opt_out o ON o.category=p.category AND o.user_id=? ORDER BY p.category").bind(user).fetch_all(&mut **tx).await.map_err(|_|storage_unavailable())?;
+    Ok(no_store(serde_json::json!({"categories":values})))
+}
+async fn read(
+    state: Arc<BrowserState>,
+    mut request: Request,
+    admin: bool,
+) -> Result<Response, ApiError> {
+    let token = credentials(&state, &mut request).await?;
+    let mut tx = state
+        .database
+        .pool()
+        .begin()
+        .await
+        .map_err(|_| storage_unavailable())?;
+    let user = recipient(&state, &mut tx, &token).await?;
+    if admin {
+        require_admin(&mut tx, &user).await?;
+    }
+    categories(&mut tx, &user).await
+}
+async fn edit(
+    state: Arc<BrowserState>,
+    mut request: Request,
+    admin: bool,
+) -> Result<Response, ApiError> {
+    let token = credentials(&state, &mut request).await?;
+    let change: Change = input(request).await?;
+    let mut tx = crate::db::admitted_write(state.database.pool())
+        .await
+        .map_err(|_| storage_unavailable())?;
+    let user = recipient(&state, &mut tx, &token).await?;
+    if admin {
+        require_admin(&mut tx, &user).await?;
+    }
+    let allowed: bool =
+        sqlx::query_scalar("SELECT enabled FROM activity_email_policy WHERE category=?")
+            .bind(&change.category)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(|_| storage_unavailable())?
+            .ok_or_else(|| ApiError::invalid_field("category", "Unknown category"))?;
+    if admin {
+        sqlx::query("UPDATE activity_email_policy SET enabled=? WHERE category=?")
+            .bind(change.enabled)
+            .bind(&change.category)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| storage_unavailable())?;
+    } else if change.enabled {
+        if !allowed {
+            return Err(ApiError::invalid_field(
+                "enabled",
+                "Category disabled by installation policy",
+            ));
+        }
+        sqlx::query("DELETE FROM activity_email_opt_out WHERE user_id=? AND category=?")
+            .bind(&user)
+            .bind(&change.category)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| storage_unavailable())?;
+    } else {
+        sqlx::query("INSERT INTO activity_email_opt_out(user_id,category) VALUES(?,?) ON CONFLICT DO NOTHING").bind(&user).bind(&change.category).execute(&mut **tx).await.map_err(|_|storage_unavailable())?;
+    }
+    let response = categories(&mut tx, &user).await?;
+    tx.commit().await.map_err(|_| storage_unavailable())?;
+    Ok(response)
+}
+async fn preferences(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    read(state, request, false).await
+}
+async fn policy(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    read(state, request, true).await
+}
+async fn edit_preferences(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    edit(state, request, false).await
+}
+async fn edit_policy(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    edit(state, request, true).await
+}

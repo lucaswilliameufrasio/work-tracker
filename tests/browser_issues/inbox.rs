@@ -1,6 +1,49 @@
 use super::{views::write, *};
 
 #[tokio::test]
+async fn installation_policy_bounds_user_choices_and_preserves_opt_out() {
+    let f = Fixture::new().await;
+    let token = &f.token.token;
+    let admin = "/api/v1/admin/activity-email";
+    let me = "/api/v1/me/activity-email";
+    let edit = |enabled| serde_json::json!({"category":"comment","enabled":enabled});
+    let list = json(f.get(me, Some(token)).await, StatusCode::OK).await;
+    assert!(
+        list["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["allowed"] == false && c["subscribed"] == false)
+    );
+    assert_eq!(
+        write(&f, token, me, edit(true)).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        write(&f, token, admin, edit(true)).await.0,
+        StatusCode::FORBIDDEN
+    );
+    sqlx::query("INSERT INTO installation_admins(user_id,created_at) VALUES(?,'now')")
+        .bind(&f.owner)
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(write(&f, token, admin, edit(true)).await.0, StatusCode::OK);
+    assert_eq!(write(&f, token, me, edit(false)).await.0, StatusCode::OK);
+    assert_eq!(write(&f, token, admin, edit(false)).await.0, StatusCode::OK);
+    assert_eq!(write(&f, token, admin, edit(true)).await.0, StatusCode::OK);
+    let list = json(f.get(me, Some(token)).await, StatusCode::OK).await;
+    let comment = list["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["category"] == "comment")
+        .unwrap();
+    assert_eq!(comment["allowed"], true);
+    assert_eq!(comment["subscribed"], false);
+}
+
+#[tokio::test]
 async fn assignments_and_comments_have_private_deduplicated_read_state_and_retention() {
     let f = Fixture::new().await;
     let other = user(&f.db, "member").await;

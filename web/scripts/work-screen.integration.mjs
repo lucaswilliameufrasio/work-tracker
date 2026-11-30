@@ -62,6 +62,10 @@ export async function readWork(context, origin, fixture, artifacts) {
   await expect(
     page.getByRole('button', { name: /^Lida · Comentário · READ-3/ }),
   ).toBeVisible();
+  await page.getByText('Minhas preferências de email', { exact: true }).click();
+  await expect(
+    page.getByRole('checkbox', { name: 'Comentários', exact: true }),
+  ).toBeDisabled();
   await expect(page.locator('[data-project-id]')).toHaveCount(1);
   await expect(
     page.getByText('Private outsider project', { exact: true }),

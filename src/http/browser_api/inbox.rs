@@ -22,7 +22,7 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
         .route("/api/v1/me/notifications", get(list))
         .route("/api/v1/me/notifications/read", put(mark))
 }
-async fn recipient(
+pub(super) async fn recipient(
     state: &BrowserState,
     tx: &mut Transaction<'_, Sqlite>,
     token: &SessionToken,

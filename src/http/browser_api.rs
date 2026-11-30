@@ -53,6 +53,7 @@ struct BrowserState {
     mail: crate::mail::MailSenderStore,
 }
 
+mod activity_email;
 mod admin;
 mod board_events;
 mod catalogs;
@@ -169,6 +170,7 @@ pub(super) fn routes(
         )
         .merge(labels::routes())
         .merge(inbox::routes())
+        .merge(activity_email::routes())
         .merge(custom_fields::routes())
         .merge(views::routes())
         .merge(trash::routes())

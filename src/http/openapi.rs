@@ -914,6 +914,22 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    let category = json!({"type":"string","enum":["assignment","comment","automation"]});
+    let entry = object(
+        json!({"category":category,"allowed":{"type":"boolean"},"subscribed":{"type":"boolean"}}),
+        &["category", "allowed", "subscribed"],
+    );
+    document["components"]["schemas"]["ActivityEmailPreferences"] = object(
+        json!({"categories":{"type":"array","items":entry,"maxItems":3}}),
+        &["categories"],
+    );
+    for (scope, name) in [
+        ("me", "ActivityEmailPreferences"),
+        ("admin", "ActivityEmailPolicy"),
+    ] {
+        let path = format!("/api/v1/{scope}/activity-email");
+        document["paths"][path] = json!({"get":operation(&format!("read{name}"),Some("ActivityEmailPreferences"),vec![],"Read activity email settings."),"head":operation(&format!("read{name}Head"),None,vec![],"Headers only."),"put":authenticated_mutation(&format!("update{name}"),"ActivityEmailPreferences","200","Change one category; inbox notifications remain enabled.",object(json!({"category":category,"enabled":{"type":"boolean"}}),&["category","enabled"]),vec![])});
+    }
     let notice = object(
         json!({"id":uuid,"project_id":uuid,"issue_key":{"type":"string"},"issue_number":decimal_i64(),"title":{"type":"string"},"kind":{"type":"string","enum":["assignment","comment"]},"read":{"type":"boolean"}}),
         &[

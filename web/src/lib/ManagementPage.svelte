@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ActivityEmailPreferences from './ActivityEmailPreferences.svelte';
   import { onMount } from 'svelte';
   import { getCurrentSession, SessionRequestError } from './sessions.ts';
 
@@ -853,6 +854,7 @@
         {panel.invitationDelivery.unconfigured ?? 0} sem remetente e
         {panel.invitationDelivery.canceled ?? 0} cancelados.
       </p>
+      <ActivityEmailPreferences admin />
       <form onsubmit={(event) => void saveMail(event)}>
         <label>
           Provedor

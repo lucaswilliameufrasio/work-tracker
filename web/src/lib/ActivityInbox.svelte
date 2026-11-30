@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import { putFields } from './custom-fields';
+  import ActivityEmailPreferences from './ActivityEmailPreferences.svelte';
   type Notice = {
     id: string;
     project_id: string;
@@ -75,6 +76,7 @@
       ? ` (${page.unread >= 100 ? '99+' : page.unread})`
       : ''}</summary
   >
+  <ActivityEmailPreferences />
   {#if error}<p role="alert">
       Não foi possível consultar as notificações.
     </p>{/if}
