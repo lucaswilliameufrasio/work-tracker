@@ -49,6 +49,10 @@ export async function createWork(context, origin, fixture, artifacts) {
   await page.getByLabel('Mostrar no card').check();
   await page.getByRole('button', { name: 'Criar campo', exact: true }).click();
   await expect(page.getByText('Campo salvo.', { exact: true })).toBeVisible();
+  await page.getByText('Tipos de issue', { exact: true }).click();
+  await page.getByLabel('Nome do tipo', { exact: true }).fill('Incidente');
+  await page.getByRole('button', { name: 'Criar tipo', exact: true }).click();
+  await expect(page.getByText('Tipo salvo.', { exact: true })).toBeVisible();
   await page.goto(url);
   await expect(page.locator('[data-issue-create-form]')).toBeVisible();
   await page
@@ -75,6 +79,9 @@ export async function createWork(context, origin, fixture, artifacts) {
   await page.getByLabel('Título', { exact: false }).fill(title);
   await page.getByLabel(fieldName, { exact: true }).fill('8');
   await page
+    .getByLabel('Tipo de issue', { exact: true })
+    .selectOption({ label: 'Incidente' });
+  await page
     .getByLabel('Descrição', { exact: false })
     .fill('# Plain source\n<script>throw new Error("not executable")</script>');
   await page.evaluate(() => {
@@ -91,6 +98,7 @@ export async function createWork(context, origin, fixture, artifacts) {
   assert.equal(posts, 1);
   await page.getByRole('link', { name: 'Abrir issue criada' }).click();
   await expect(page.locator('[data-issue-detail] h2')).toHaveText(title);
+  await expect(page.getByText('Incidente', { exact: true })).toBeVisible();
   await page.getByText('Campos customizados', { exact: true }).click();
   await expect(page.getByLabel(fieldName, { exact: true })).toHaveValue('8');
   await page.getByLabel(fieldName, { exact: true }).fill('13');

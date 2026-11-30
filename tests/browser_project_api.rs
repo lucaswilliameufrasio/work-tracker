@@ -355,7 +355,9 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
             let mut uri = uri.replace("{status_id}", &contract_issue.status_id);
             uri = uri.replace(
                 "{record_id}",
-                if path.contains("/statuses/") {
+                if operation_id == "saveIssueType" {
+                    &label_id
+                } else if path.contains("/statuses/") {
                     &contract_issue.status_id
                 } else {
                     &contract_issue.issue_type_id
@@ -487,6 +489,8 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                         .unwrap();
                     serde_json::json!({"action":"trash","expected_version":version.to_string()})
                         .to_string()
+                } else if operation_id == "saveIssueType" {
+                    r#"{"name":"Incident","archived":false}"#.to_owned()
                 } else if operation_id == "saveView" {
                     r#"{"personal":true,"is_default":false,"filters":{"priority":"low"},"name":"Triage","expected_version":"0"}"#.to_owned()
                 } else if matches!(operation_id, "selectView" | "removeView") {

@@ -124,6 +124,21 @@ impl SessionIssueWriter {
         fields: &super::custom_fields::FieldValues,
         now: DateTime<Utc>,
     ) -> Result<IssueCreationOutcome, SessionIssueCreationError> {
+        self.create_typed(token, project_id, idempotency_key, input, fields, None, now)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn create_typed(
+        &self,
+        token: &SessionToken,
+        project_id: &str,
+        idempotency_key: &str,
+        input: NewIssue<'_>,
+        fields: &super::custom_fields::FieldValues,
+        selected_type: Option<&str>,
+        now: DateTime<Utc>,
+    ) -> Result<IssueCreationOutcome, SessionIssueCreationError> {
         validate_creation(input)?;
         let parsed_key = Uuid::parse_str(idempotency_key)
             .map_err(|_| SessionIssueCreationError::InvalidIdempotencyKey)?;
@@ -142,6 +157,9 @@ impl SessionIssueWriter {
         )?;
         if !fields.is_empty() {
             serde_json::to_writer(&mut encoded, fields)?;
+        }
+        if let Some(id) = selected_type {
+            serde_json::to_writer(&mut encoded, id)?;
         }
         let digest: [u8; 32] = encoded.0.finalize().into();
         let digest = Zeroizing::new(digest);
@@ -224,6 +242,7 @@ impl SessionIssueWriter {
             project_id,
             input,
             fields,
+            selected_type,
             now,
         )
         .await?;

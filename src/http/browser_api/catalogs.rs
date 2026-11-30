@@ -38,7 +38,7 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
         )
         .route(
             "/api/v1/projects/{project_id}/issue-types/{record_id}",
-            get(issue_type),
+            get(issue_type).put(super::type_editor::save),
         )
 }
 

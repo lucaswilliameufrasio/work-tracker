@@ -35,6 +35,8 @@ pub use search::{DueDateFilter, IssueSearchCursor, IssueSearchOptions, IssueSear
 
 #[derive(Debug, Error)]
 pub enum IssueCreationError {
+    #[error("issue type is not active in this project")]
+    IssueTypeUnavailable,
     #[error("invalid or missing custom field value")]
     InvalidFieldValue,
     #[error("issue title must contain 1 to 240 characters")]
@@ -126,6 +128,7 @@ impl IssueStore {
             project_id,
             input,
             &Default::default(),
+            None,
             now,
         )
         .await?;
@@ -139,6 +142,7 @@ impl IssueStore {
         project_id: &str,
         input: NewIssue<'_>,
         fields: &custom_fields::FieldValues,
+        selected_type: Option<&str>,
         now: DateTime<Utc>,
     ) -> Result<IssueRecord, IssueCreationError> {
         validate_creation(input)?;
@@ -160,12 +164,14 @@ impl IssueStore {
 
         let issue_type_id = sqlx::query_scalar::<_, String>(
             "SELECT id FROM issue_types \
-             WHERE project_id = ? AND system_key = 'task' AND archived_at IS NULL",
+             WHERE project_id = ? AND archived_at IS NULL AND ((? IS NULL AND system_key='task') OR id=?)",
         )
         .bind(project_id)
+        .bind(selected_type)
+        .bind(selected_type)
         .fetch_optional(&mut **transaction)
         .await?
-        .ok_or(IssueCreationError::DefaultSchemaUnavailable)?;
+        .ok_or(if selected_type.is_some(){IssueCreationError::IssueTypeUnavailable}else{IssueCreationError::DefaultSchemaUnavailable})?;
 
         let status_id = sqlx::query_scalar::<_, String>(
             "SELECT id FROM statuses \

@@ -16,6 +16,8 @@ No quadro, abra **Labels do projeto** para criar, renomear, arquivar ou filtrar 
 
 Em **Campos customizados**, gerentes configuram campos de texto, inteiro, data, sim/não, opção única ou múltipla escolha. Os valores são preenchidos na criação ou no detalhe da issue. Até dois campos podem aparecer nos cards. Para tornar um campo obrigatório, primeiro preencha as issues abertas fora da lixeira. Ainda não há atualização ao vivo, anexos nem automações.
 
+No quadro, **Tipos de issue** permite ao gerente criar, renomear, arquivar e reativar tipos. O formulário de criação oferece apenas tipos ativos do projeto. Arquivar um tipo preserva as issues existentes; o tipo padrão de criação permanece ativo.
+
 A **Lixeira do projeto** fica na lista de issues. Membros podem enviar e restaurar issues pelo detalhe; gerentes também podem excluí-las permanentemente. O servidor verifica a retenção a cada cinco minutos, em lotes de até 32. O prazo padrão é de 30 dias. Para alterá-lo com o servidor parado, execute `puxiri trash-retention --data-dir /caminho/dos/dados --days 60`. Projetos arquivados e issues com eventos ainda referenciados por jobs não são expurgados automaticamente.
 
 Na lista de issues, combine texto e filtros, incluindo **Sem responsável**, **Sem prazo**, **Somente atrasadas** ou um intervalo inclusivo de datas. Em **Vistas salvas**, qualquer participante pode guardar os filtros em uma vista pessoal; gerentes também podem publicar uma vista para a equipe e defini-la como padrão. Ao abrir o projeto pela lista, a última vista pessoal usada tem preferência sobre a padrão do projeto.

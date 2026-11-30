@@ -26,6 +26,8 @@ use crate::{
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Input {
+    #[serde(default, deserialize_with = "present_string")]
+    issue_type_id: Option<String>,
     #[serde(default)]
     custom_fields: crate::issues::custom_fields::FieldValues,
     title: String,
@@ -121,7 +123,7 @@ pub(super) async fn create(
     }
     let outcome = state
         .writer
-        .create_with_fields(
+        .create_typed(
             &token,
             &project_id,
             key,
@@ -131,6 +133,7 @@ pub(super) async fn create(
                 assignee_user_id: input.assignee_user_id.as_deref(),
             },
             &input.custom_fields,
+            input.issue_type_id.as_deref(),
             Utc::now(),
         )
         .await
@@ -174,6 +177,9 @@ fn unexpected() -> ApiError {
 
 fn creation_error(error: SessionIssueCreationError) -> ApiError {
     match error {
+        SessionIssueCreationError::Creation(IssueCreationError::IssueTypeUnavailable) => {
+            ApiError::invalid_field("issue_type_id", "Choose an active type in this project")
+        }
         SessionIssueCreationError::Creation(IssueCreationError::InvalidFieldValue) => {
             ApiError::invalid_field("custom_fields", "Invalid or missing custom field value")
         }

@@ -9,6 +9,7 @@ import { getCurrentSession } from './sessions.ts';
 import type { Values } from './custom-fields.ts';
 
 export type IssueCreationInput = {
+  issue_type_id?: string;
   custom_fields?: Values;
   title: string;
   description?: string;
@@ -47,6 +48,7 @@ export function serializeIssueCreationInput(input: unknown): string {
     'description',
     'assignee_user_id',
     'custom_fields',
+    'issue_type_id',
   ]);
   const title = text(item.title);
   const trimmed = title.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
@@ -54,6 +56,8 @@ export function serializeIssueCreationInput(input: unknown): string {
     return invalid();
   }
   const snapshot: IssueCreationInput = { title };
+  if (item.issue_type_id !== undefined)
+    snapshot.issue_type_id = uuid(item.issue_type_id);
   if (item.custom_fields !== undefined) {
     if (
       !item.custom_fields ||

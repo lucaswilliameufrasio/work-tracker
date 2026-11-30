@@ -901,7 +901,27 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    let type_params = vec![
+        json!({"name":"project_id","in":"path","required":true,"schema":uuid}),
+        json!({"name":"record_id","in":"path","required":true,"schema":uuid}),
+    ];
+    document["components"]["schemas"]["IssueTypeWriteReceipt"] =
+        object(json!({"id":uuid}), &["id"]);
+    document["paths"]["/api/v1/projects/{project_id}/issue-types/{record_id}"]["put"] =
+        authenticated_mutation(
+            "saveIssueType",
+            "IssueTypeWriteReceipt",
+            "200",
+            "Manager creates, renames, archives or reactivates a project type. Supply previous state when editing.",
+            object(
+                json!({"name":{"type":"string"},"archived":{"type":"boolean"},"previous":{"anyOf":[{"type":"null"},object(json!({"name":{"type":"string"},"archived_at":{"anyOf":[timestamp,{"type":"null"}]}}),&["name"])]}}),
+                &["name", "archived"],
+            ),
+            type_params,
+        );
     custom_fields::document(&mut document);
+    document["paths"]["/api/v1/projects/{project_id}/issues"]["post"]["requestBody"]["content"]["application/json"]
+        ["schema"]["properties"]["issue_type_id"] = uuid.clone();
     let project_param = json!({"name":"project_id","in":"path","required":true,"schema":uuid});
     let trash_item = object(
         json!({"issue_number":decimal_i64(),"title":{"type":"string"},"trashed_at":timestamp}),

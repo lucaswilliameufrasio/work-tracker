@@ -61,6 +61,7 @@ mod labels;
 mod mcp_grant;
 mod project_members;
 mod trash;
+mod type_editor;
 mod views;
 
 pub(super) fn routes(

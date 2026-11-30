@@ -6,6 +6,29 @@
   import { onMount } from 'svelte';
   import { loadFields, type Field, type Values } from './custom-fields';
   import FieldInputs from './FieldInputs.svelte';
+  import { getIssueTypePage, type ProjectIssueType } from './project-catalogs';
+  let types = $state<ProjectIssueType[]>([]);
+  let selectedType = $state('');
+  let typeCursor = $state<string | undefined>();
+  let moreBusy = $state(false);
+  const typeRequest = new AbortController();
+  async function moreTypes() {
+    if (moreBusy) return;
+    moreBusy = true;
+    try {
+      const page = await getIssueTypePage(
+        project,
+        { page_size: 100, cursor: typeCursor, include_archived: false },
+        typeRequest.signal,
+      );
+      types = [...types, ...page.data];
+      typeCursor = page.next_cursor;
+    } catch {
+      error = 'Não foi possível carregar os tipos de issue.';
+    } finally {
+      moreBusy = false;
+    }
+  }
   let {
     project,
     submit,
@@ -18,16 +41,21 @@
   let values = $state<Values>({});
   onMount(() => {
     const controller = new AbortController();
+    void moreTypes();
     loadFields(project, controller.signal)
       .then((c) => (fields = c.fields))
       .catch(() => (error = 'Não foi possível carregar os campos do projeto.'));
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      typeRequest.abort();
+    };
   });
 
   async function send(event: globalThis.SubmitEvent): Promise<void> {
     event.preventDefault();
     const input = {
       title,
+      ...(selectedType ? { issue_type_id: selectedType } : {}),
       ...(description === '' ? {} : { description }),
       ...(Object.keys(values).length ? { custom_fields: values } : {}),
     };
@@ -71,11 +99,20 @@
     autocomplete="off"></textarea>
   <p id="creation-limits" class="hint">
     Até 240 caracteres no título e 64 KiB UTF-8 na descrição. Markdown é
-    guardado como texto, sem prévia. A issue começa como tarefa, em A fazer, sem
-    responsável.
+    guardado como texto, sem prévia. A issue começa em A fazer, sem responsável.
   </p>
   <p id="creation-error" role="alert">{error}</p>
   <FieldInputs {fields} bind:values />
+  <label for="issue-type">Tipo de issue</label>
+  <select id="issue-type" bind:value={selectedType}>
+    <option value="">Padrão do projeto</option>
+    {#each types as type (type.id)}
+      <option value={type.id}>{type.name}</option>
+    {/each}
+  </select>
+  {#if typeCursor}<button type="button" disabled={moreBusy} onclick={moreTypes}
+      >Carregar mais tipos</button
+    >{/if}
   <button type="submit">Criar issue</button>
 </form>
 
