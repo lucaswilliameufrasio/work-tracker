@@ -39,6 +39,8 @@ mod custom_fields;
 mod labels;
 #[path = "browser_issues/text.rs"]
 mod text;
+#[path = "browser_issues/trash.rs"]
+mod trash;
 #[path = "browser_issues/views.rs"]
 mod views;
 

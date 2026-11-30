@@ -902,6 +902,19 @@ pub fn browser_document() -> Value {
     );
     views::document(&mut document);
     custom_fields::document(&mut document);
+    let project_param = json!({"name":"project_id","in":"path","required":true,"schema":uuid});
+    let trash_item = object(
+        json!({"issue_number":decimal_i64(),"title":{"type":"string"},"trashed_at":timestamp}),
+        &["issue_number", "title", "trashed_at"],
+    );
+    document["components"]["schemas"]["TrashList"] = object(
+        json!({"issues":{"type":"array","items":trash_item}}),
+        &["issues"],
+    );
+    document["components"]["schemas"]["TrashReceipt"] =
+        object(json!({"issue_number":decimal_i64()}), &["issue_number"]);
+    document["paths"]["/api/v1/projects/{project_id}/trash"] = json!({"get":operation("listTrash",Some("TrashList"),vec![project_param.clone()],"List project trash."),"head":operation("listTrashHead",None,vec![project_param.clone()],"Headers only.")});
+    document["paths"]["/api/v1/projects/{project_id}/issues/{issue_number}/trash"] = json!({"put":authenticated_mutation("changeTrash","TrashReceipt","200","Trash, restore with required fields, or purge a trashed issue.",object(json!({"action":{"enum":["trash","restore","purge"]},"expected_version":decimal_i64(),"custom_fields":{"type":"object"}}),&["action","expected_version"]),vec![project_param,json!({"name":"issue_number","in":"path","required":true,"schema":decimal_i64()})])});
     document
 }
 

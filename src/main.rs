@@ -70,6 +70,22 @@ async fn main() -> Result<(), Box<dyn Error>> {
             );
             let (stop_replication, replication_shutdown) = tokio::sync::watch::channel(false);
             let mut mail_shutdown = replication_shutdown.clone();
+            let mut trash_shutdown = replication_shutdown.clone();
+            let trash_db = database.clone();
+            let trash_worker = tokio::spawn(async move {
+                loop {
+                    if let Err(error) =
+                        puxiri::issues::trash::purge_expired(trash_db.pool(), chrono::Utc::now())
+                            .await
+                    {
+                        tracing::warn!(%error,"trash retention failed");
+                    }
+                    tokio::select! {
+                        _=trash_shutdown.changed()=>break,
+                        _=tokio::time::sleep(std::time::Duration::from_secs(300))=>{}
+                    }
+                }
+            });
             let mail_worker = tokio::spawn(async move {
                 if browser_entry {
                     loop {
@@ -91,6 +107,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             // A capture in progress finishes; no new one starts.
             let _ = stop_replication.send(true);
             mail_worker.await?;
+            trash_worker.await?;
             if let Some(scheduler) = scheduler
                 && let Err(error) = scheduler.await
             {
@@ -98,6 +115,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
             database.close().await;
             served?;
+            Ok(())
+        }
+        Command::TrashRetention { data_dir, days } => {
+            let database = Database::open(&data_dir).await?;
+            let mut tx = puxiri::db::admitted_write(database.pool()).await?;
+            sqlx::query("UPDATE trash_retention SET days=? WHERE id=1")
+                .bind(days)
+                .execute(&mut **tx)
+                .await?;
+            tx.commit().await?;
+            database.close().await;
+            println!("Issue trash retention: {days} days");
             Ok(())
         }
         Command::RestoreRemote {

@@ -26,6 +26,7 @@ pub mod fields;
 pub mod movement;
 pub mod session;
 pub mod text;
+pub mod trash;
 pub use queries::{
     IssueDetails, IssueEvent, IssueEventKind, IssueFieldChange, IssueHistoryCursor,
     IssueHistoryPage, IssueListPage, IssueReadError, IssueSummary,

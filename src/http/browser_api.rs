@@ -60,6 +60,7 @@ mod issues;
 mod labels;
 mod mcp_grant;
 mod project_members;
+mod trash;
 mod views;
 
 pub(super) fn routes(
@@ -157,6 +158,7 @@ pub(super) fn routes(
         .merge(labels::routes())
         .merge(custom_fields::routes())
         .merge(views::routes())
+        .merge(trash::routes())
         .merge(issues::routes())
         .merge(catalogs::routes())
         .merge(admin::routes())

@@ -35,6 +35,13 @@ pub enum Command {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
     },
+    /// Set issue trash retention for this installation (default: 30 days).
+    TrashRetention {
+        #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+        #[arg(long,value_parser=clap::value_parser!(i64).range(1..=3650))]
+        days: i64,
+    },
     /// Recover the latest remote database to a new file without running a server or uploading data.
     RestoreRemote {
         #[arg(long)]

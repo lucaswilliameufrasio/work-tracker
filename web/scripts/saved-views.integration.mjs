@@ -30,5 +30,19 @@ export async function savedViews(context, origin, fixture) {
   await expect(
     page.getByText('Vista removida.', { exact: true }),
   ).toBeVisible();
+  await page.goto(`${path}/3`);
+  await page.getByText('Lixeira do projeto', { exact: true }).click();
+  await page.getByRole('button', { name: 'Enviar para a lixeira' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Enviar para a lixeira' }),
+  ).toHaveCount(0);
+  await page.goto(path);
+  await page.getByText('Lixeira do projeto', { exact: true }).click();
+  await page.getByRole('link', { name: /^#3 · / }).click();
+  await page.getByText('Lixeira do projeto', { exact: true }).click();
+  await page.getByRole('button', { name: 'Restaurar issue' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Restaurar issue' }),
+  ).toHaveCount(0);
   await page.close();
 }

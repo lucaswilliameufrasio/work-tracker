@@ -5,6 +5,7 @@
   import ProjectLabels from './ProjectLabels.svelte';
   import ProjectFields from './ProjectFields.svelte';
   import SavedViews from './SavedViews.svelte';
+  import IssueTrash from './IssueTrash.svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
     WorkScreen,
@@ -874,6 +875,7 @@
             >Próxima página de projetos</a
           >{/if}
       {:else if data.type === 'issues' || data.type === 'search'}
+        {#key data.projectId}<IssueTrash project={data.projectId} />{/key}
         {#key data.projectId}<SavedViews project={data.projectId} />{/key}
         <form class="search-form" method="get" action={issueCollectionPath()}>
           <label for="issue-search"
@@ -1111,6 +1113,12 @@
       {:else}
         {@const issue = data.issue}
         <article data-issue-detail={issue.id}>
+          {#key issue.id}<IssueTrash
+              project={issue.project_id}
+              issue={issue.issue_number}
+              version={issue.version}
+              trashed={issue.trashed_at !== undefined}
+            />{/key}
           {#key issue.id}<ProjectFields
               project={issue.project_id}
               issue={issue.issue_number}

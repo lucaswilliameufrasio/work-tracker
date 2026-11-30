@@ -231,6 +231,10 @@ fn json_admission(method: &axum::http::Method, path: &str) -> JsonAdmission {
         (&axum::http::Method::POST, "/api/v1/projects")
             | (
                 &axum::http::Method::PUT,
+                "/api/v1/projects/{project_id}/issues/{issue_number}/trash"
+            )
+            | (
+                &axum::http::Method::PUT,
                 "/api/v1/projects/{project_id}/fields/{field_id}"
                     | "/api/v1/projects/{project_id}/issues/{issue_number}/fields"
             )
