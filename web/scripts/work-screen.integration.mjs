@@ -53,6 +53,14 @@ export async function readWork(context, origin, fixture, artifacts) {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`${origin}/convites`);
   const inviteEmail = `cancel-${randomUUID()}@example.test`;
+  await page.getByLabel('Papel', { exact: true }).selectOption('guest');
+  await page.getByLabel('Projeto 1', { exact: true }).fill(fixture.project_id);
+  await page
+    .getByLabel('Papel no projeto 1', { exact: true })
+    .selectOption('member');
+  await expect(
+    page.getByRole('button', { name: 'Remover projeto 1' }),
+  ).toBeDisabled();
   await page.getByLabel('Email', { exact: true }).fill(inviteEmail);
   await page.getByRole('button', { name: 'Emitir convite' }).click();
   await expect(

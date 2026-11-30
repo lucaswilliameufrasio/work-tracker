@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getProjectPage, type AccessibleProject } from './projects';
   import { getCurrentSession, SessionRequestError } from './sessions.ts';
 
   type View =
@@ -19,7 +20,45 @@
   let grantView = $state<GrantView>({ type: 'hidden' });
   let email = $state('');
   let role = $state('member');
-  let projectId = $state('');
+  type Assignment = {
+    key: number;
+    project_id: string;
+    role: 'viewer' | 'member' | 'manager';
+  };
+  let projects = $state<Assignment[]>([]);
+  let available = $state<AccessibleProject[]>([]);
+  let cursor = $state<string | undefined>();
+  let loadingProjects = $state(false);
+  let projectError = $state('');
+  let nextKey = 0;
+  function addProject() {
+    projects.push({ key: nextKey++, project_id: '', role: 'viewer' });
+    if (available.length === 0) void loadProjects();
+  }
+  async function loadProjects() {
+    if (loadingProjects) return;
+    loadingProjects = true;
+    projectError = '';
+    try {
+      const page = await getProjectPage(cursor, false, controller.signal);
+      available = [...available, ...page.data];
+      cursor = page.has_more ? page.next_cursor : undefined;
+    } catch {
+      projectError =
+        'Não foi possível carregar os projetos. Você também pode informar o ID.';
+    } finally {
+      loadingProjects = false;
+    }
+  }
+  function changeRole(value: string) {
+    role = value;
+    if (value === 'guest') {
+      if (!projects.length) addProject();
+      for (const assignment of projects) {
+        if (assignment.role === 'manager') assignment.role = 'member';
+      }
+    }
+  }
   let csrf = $state<string | undefined>(undefined);
   let grantScope = $state('read');
   let allProjects = $state(false);
@@ -255,8 +294,10 @@
         body: JSON.stringify({
           email,
           role,
-          projects:
-            role === 'guest' ? [{ project_id: projectId, role: 'viewer' }] : [],
+          projects: projects.map(({ project_id, role }) => ({
+            project_id: project_id.trim(),
+            role,
+          })),
         }),
         signal: controller.signal,
       });
@@ -343,17 +384,58 @@
       </label>
       <label>
         Papel
-        <select bind:value={role}>
+        <select
+          aria-label="Papel"
+          value={role}
+          onchange={(e) => changeRole(e.currentTarget.value)}
+        >
           <option value="member">Membro</option>
           <option value="guest">Convidado</option>
         </select>
       </label>
-      {#if role === 'guest'}
-        <label>
-          Projeto
-          <input bind:value={projectId} autocomplete="off" required />
-        </label>
-      {/if}
+      <fieldset>
+        <legend>Projetos do convite</legend>
+        {#each projects as assignment, index (assignment.key)}
+          <label
+            >Projeto {index + 1}<input
+              list="invitation-project-options"
+              bind:value={assignment.project_id}
+              required
+              autocomplete="off"
+              placeholder="Selecione um projeto ou informe o ID"
+            /></label
+          >
+          <label
+            >Papel no projeto {index + 1}<select
+              aria-label={`Papel no projeto ${index + 1}`}
+              bind:value={assignment.role}
+              ><option value="viewer">Leitor</option><option value="member"
+                >Membro</option
+              >{#if role !== 'guest'}<option value="manager">Gerente</option
+                >{/if}</select
+            ></label
+          >
+          <button
+            type="button"
+            disabled={role === 'guest' && projects.length === 1}
+            onclick={() =>
+              (projects = projects.filter((p) => p.key !== assignment.key))}
+            >Remover projeto {index + 1}</button
+          >
+        {/each}
+        <datalist id="invitation-project-options"
+          >{#each available as p (p.id)}<option value={p.id}
+              >{p.project_key} · {p.name}</option
+            >{/each}</datalist
+        >
+        <button type="button" onclick={addProject}>Adicionar projeto</button>
+        {#if projectError}<p role="status">{projectError}</p>{/if}
+        {#if cursor || projectError}<button
+            type="button"
+            disabled={loadingProjects}
+            onclick={loadProjects}>Carregar projetos</button
+          >{/if}
+      </fieldset>
       <button type="submit">Emitir convite</button>
     </form>
   {/if}
