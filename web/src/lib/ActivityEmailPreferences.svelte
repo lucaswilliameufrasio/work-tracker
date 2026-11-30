@@ -18,6 +18,7 @@
     unattempted: number;
     retries: number;
     unknown: number;
+    blocked_addresses: number;
   } | null>(null);
   onDestroy(() => controller.abort());
   let categories = $state<Category[] | null>(null),
@@ -69,7 +70,8 @@
       <p>
         Sem tentativa: {delivery.unattempted}. Aguardando nova tentativa com o
         remetente original: {delivery.retries}. Sem confirmação do provedor
-        (inclui envios em andamento): {delivery.unknown}.
+        (inclui envios em andamento): {delivery.unknown}. Endereços bloqueados
+        por reclamação ou devolução permanente: {delivery.blocked_addresses}.
       </p>
       <button type="button" disabled={busy} onclick={() => update()}
         >Atualizar contagens</button

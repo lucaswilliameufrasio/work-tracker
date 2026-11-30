@@ -69,8 +69,12 @@ async fn categories(
         .fetch_one(&mut **tx)
         .await
         .map_err(|_| storage_unavailable())?;
-        result["delivery"] =
-            serde_json::json!({"unattempted":unattempted,"retries":retries,"unknown":unknown});
+        let blocked_addresses: i64 =
+            sqlx::query_scalar("SELECT count(DISTINCT address_key) FROM blocked_mail_addresses")
+                .fetch_one(&mut **tx)
+                .await
+                .map_err(|_| storage_unavailable())?;
+        result["delivery"] = serde_json::json!({"unattempted":unattempted,"retries":retries,"unknown":unknown,"blocked_addresses":blocked_addresses});
     }
     Ok(no_store(result))
 }

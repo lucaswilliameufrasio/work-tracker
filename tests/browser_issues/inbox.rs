@@ -34,10 +34,21 @@ async fn installation_policy_bounds_user_choices_and_preserves_opt_out() {
         .await
         .unwrap();
     assert_eq!(write(&f, token, admin, edit(true)).await.0, StatusCode::OK);
+    sqlx::query(
+        "INSERT INTO mail_sender_revisions(provider,api_key_envelope) VALUES('resend',X'01')",
+    )
+    .execute(f.db.pool())
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO mail_dispatch_receipts VALUES(1,'sent','private@example.test','now')")
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO resend_feedback VALUES(1,'first','sent','private@example.test','complaint'),(1,'second','sent','private@example.test','permanent_bounce'),(1,'third','other','unknown@example.test','complaint')").execute(f.db.pool()).await.unwrap();
     let policy = json(f.get(admin, Some(token)).await, StatusCode::OK).await;
     assert_eq!(
         policy["delivery"],
-        serde_json::json!({"unattempted":0,"retries":0,"unknown":0})
+        serde_json::json!({"unattempted":0,"retries":0,"unknown":0,"blocked_addresses":1})
     );
     assert_eq!(write(&f, token, me, edit(false)).await.0, StatusCode::OK);
     assert_eq!(write(&f, token, admin, edit(false)).await.0, StatusCode::OK);

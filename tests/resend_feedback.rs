@@ -15,7 +15,14 @@ async fn complaint_only_blocks_the_correlated_address_even_when_receipt_arrives_
     let db = Arc::new(Database::open(dir.path()).await.unwrap());
     sqlx::query("INSERT INTO mail_sender_revisions(provider,api_key_envelope) VALUES('resend',X'01'),('resend',X'02')").execute(db.pool()).await.unwrap();
     let secret = format!("whsec_{}", STANDARD.encode([42; 32]));
-    let router = resend_feedback::routes(db.clone(), &json!({"1":secret}).to_string()).unwrap();
+    assert!(
+        resend_feedback::routes(db.clone(), &json!({"99":secret}).to_string())
+            .await
+            .is_err()
+    );
+    let router = resend_feedback::routes(db.clone(), &json!({"1":secret}).to_string())
+        .await
+        .unwrap();
     let body=json!({"type":"email.complained","data":{"email_id":"message-1","to":["Recipient@Example.Test"]}}).to_string();
     let timestamp = chrono::Utc::now().timestamp();
     let signature = Webhook::new(&secret)

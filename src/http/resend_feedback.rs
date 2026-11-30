@@ -16,7 +16,7 @@ struct Endpoint {
     keys: Arc<HashMap<i64, Webhook>>,
 }
 
-pub fn routes(database: Arc<Database>, secrets: &str) -> Result<Router, &'static str> {
+pub async fn routes(database: Arc<Database>, secrets: &str) -> Result<Router, &'static str> {
     let raw: HashMap<i64, String> =
         serde_json::from_str(secrets).map_err(|_| "invalid Resend webhook configuration")?;
     let mut keys = HashMap::new();
@@ -24,6 +24,11 @@ pub fn routes(database: Arc<Database>, secrets: &str) -> Result<Router, &'static
     for (revision, key) in &raw {
         if *revision < 1 || !key.starts_with("whsec_") || key.len() < 28 || !seen.insert(key) {
             return Err("invalid or reused Resend webhook key");
+        }
+        let valid:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM mail_sender_revisions WHERE revision=? AND provider='resend')")
+            .bind(revision).fetch_one(database.pool()).await.map_err(|_|"could not read Resend sender revisions")?;
+        if !valid {
+            return Err("webhook key does not reference an existing Resend sender revision");
         }
         keys.insert(
             *revision,

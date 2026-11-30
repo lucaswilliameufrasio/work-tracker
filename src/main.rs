@@ -67,7 +67,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let router = match std::env::var_os("PUXIRI_RESEND_WEBHOOK_KEYS_FILE") {
                 Some(path) => {
                     let secrets = zeroize::Zeroizing::new(std::fs::read_to_string(path)?);
-                    router.merge(http::resend_feedback::routes(database.clone(), &secrets)?)
+                    router.merge(http::resend_feedback::routes(database.clone(), &secrets).await?)
                 }
                 None => router,
             };
