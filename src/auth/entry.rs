@@ -381,10 +381,41 @@ impl InstallationEntry {
         };
         let user_id: String = account.try_get("id")?;
         let password_hash: String = account.try_get("password_hash")?;
-        if !self.passwords.verify(password, password_hash).await? {
+        if !self
+            .passwords
+            .verify(password, password_hash.clone())
+            .await?
+        {
             return Err(EntryError::LoginUnavailable);
         }
-        Ok(self.sessions.issue(&user_id, now).await?)
+        // The password check runs outside the writer lock. Issue the session
+        // only if the credential and installation access still match.
+        let mut tx = crate::db::admitted_write(&self.pool).await?;
+        let allowed: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM installation_login JOIN organization_members
+             ON organization_members.organization_id=1 WHERE singleton=1 AND source='puxiri'
+             AND organization_members.user_id=?)",
+        )
+        .bind(&user_id)
+        .fetch_one(&mut **tx)
+        .await?;
+        if !allowed {
+            return Err(EntryError::LoginUnavailable);
+        }
+        let session = self
+            .sessions
+            .issue_if_credential_matches_in_transaction(
+                &mut tx,
+                &user_id,
+                &email.key,
+                &password_hash,
+                now,
+                None,
+            )
+            .await?
+            .ok_or(EntryError::LoginUnavailable)?;
+        tx.commit().await?;
+        Ok(session)
     }
 
     pub async fn finish_muira_callback(
