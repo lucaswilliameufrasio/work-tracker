@@ -42,6 +42,13 @@ pub enum Command {
         #[arg(long,value_parser=clap::value_parser!(i64).range(1..=3650))]
         days: i64,
     },
+    /// Set the lifetime of newly issued invitations (default: seven days).
+    InvitationLifetime {
+        #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+        #[arg(long,value_parser=clap::value_parser!(i64).range(1..=365))]
+        days: i64,
+    },
     /// Set the installation's daily activity email attempt limit.
     ActivityEmailBudget {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]

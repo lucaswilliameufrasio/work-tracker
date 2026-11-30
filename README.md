@@ -28,6 +28,8 @@ Na lista de projetos, **Buscar issues nos meus projetos** aceita texto do títul
 
 Em **Notificações**, novas atribuições avisam o responsável, e novos comentários avisam o criador e o responsável. Quem fez a alteração não recebe aviso. Abrir um aviso marca-o como lido e leva à issue; também é possível marcar todos como lidos. Avisos lidos expiram após 30 dias, não lidos após 90. Remover a participação no projeto apaga os respectivos avisos.
 
+Convites valem sete dias por padrão. Com o servidor parado, use `puxiri invitation-lifetime --data-dir /caminho/dos/dados --days 3` para definir a validade dos próximos convites (1 a 365 dias). Os convites já emitidos mantêm o vencimento original.
+
 Emails de atribuição e comentário começam desligados. Configure o remetente e libere a categoria em `/gestao`; cada pessoa pode desativá-la nas preferências do sino. Para Sabiá, o template de atividade está em `sabia/templates.json`. O servidor verifica os novos avisos a cada 30 segundos, usa o email primário confirmado e não envia avisos anteriores à ativação nem com mais de 24 horas. O teto padrão é de 100 tentativas por dia no fuso da organização. Com o servidor parado, altere com `puxiri activity-email-budget --data-dir /caminho/dos/dados --limit 50`. Uma tentativa de resultado desconhecido não é repetida automaticamente.
 
 Após uma recusa por limite do provedor (HTTP 429), um email de atividade pode ter até cinco tentativas no total. Cada tentativa usa a configuração de remetente original, conta no teto diário e revalida o destinatário e a relevância do aviso. O intervalo começa em um minuto e respeita `Retry-After`.

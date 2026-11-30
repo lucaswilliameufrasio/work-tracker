@@ -88,6 +88,16 @@ async fn json_of(response: axum::response::Response) -> (StatusCode, Value) {
 #[tokio::test]
 async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() {
     let directory = TempDir::new().unwrap();
+    assert!(
+        std::process::Command::new(env!("CARGO_BIN_EXE_puxiri"))
+            .arg("invitation-lifetime")
+            .arg("--data-dir")
+            .arg(directory.path())
+            .args(["--days", "3"])
+            .status()
+            .unwrap()
+            .success()
+    );
     let database = Arc::new(Database::open(directory.path()).await.unwrap());
     sqlx::query(
         "INSERT INTO organizations (id, name, locale, timezone, created_at, updated_at) \
@@ -135,6 +145,14 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     )
     .await;
     assert_eq!(plain_status, StatusCode::CREATED);
+    let days: i64 = sqlx::query_scalar(
+        "SELECT unixepoch(expires_at)-unixepoch(created_at) FROM organization_invites WHERE id=?",
+    )
+    .bind(plain["id"].as_str().unwrap())
+    .fetch_one(database.pool())
+    .await
+    .unwrap();
+    assert_eq!(days, 3 * 86400);
     assert_eq!(plain["delivery"], "unconfigured");
     assert!(plain.get("provider_message_id").is_none());
     let plain_token = plain["token"].as_str().unwrap();

@@ -158,6 +158,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("Daily activity email attempt limit: {limit}");
             Ok(())
         }
+        Command::InvitationLifetime { data_dir, days } => {
+            let database = Database::open(&data_dir).await?;
+            let mut tx = puxiri::db::admitted_write(database.pool()).await?;
+            sqlx::query("INSERT INTO invitation_lifetime(id,days) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET days=excluded.days")
+                .bind(days)
+                .execute(&mut **tx)
+                .await?;
+            tx.commit().await?;
+            database.close().await;
+            println!("New invitation lifetime: {days} days");
+            Ok(())
+        }
         Command::RestoreRemote {
             output,
             replication_s3,

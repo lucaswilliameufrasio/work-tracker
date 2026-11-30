@@ -317,12 +317,19 @@ impl OrganizationInvitationStore {
             return Err(OrganizationInvitationError::GuestCannotBeProjectManager);
         }
 
+        let mut transaction = crate::db::admitted_write(&self.pool).await?;
+        let configured_days: Option<i64> =
+            sqlx::query_scalar("SELECT days FROM invitation_lifetime WHERE id=1")
+                .fetch_optional(&mut **transaction)
+                .await?;
+        let lifetime = configured_days
+            .map(TimeDelta::days)
+            .unwrap_or(self.policy.lifetime);
         let expires_at = now
-            .checked_add_signed(self.policy.lifetime)
+            .checked_add_signed(lifetime)
             .ok_or(OrganizationInvitationError::DeadlineOutOfRange)?;
         let now_text = format_timestamp(now);
         let expires_at_text = format_timestamp(expires_at);
-        let mut transaction = crate::db::admitted_write(&self.pool).await?;
         let actor_context = load_organization_context(&mut transaction, actor_user_id).await?;
         let is_organization_admin = is_organization_admin(&actor_context);
         if !is_organization_admin && (role != OrganizationInviteRole::Guest || projects.is_empty())
