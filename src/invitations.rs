@@ -995,6 +995,31 @@ async fn load_organization_context(
         .ok_or(OrganizationInvitationError::Forbidden)
 }
 
+#[derive(sqlx::FromRow, serde::Serialize)]
+pub(crate) struct InvitationSummary {
+    pub id: String,
+    email: Option<String>,
+    role: String,
+    status: String,
+    expires_at: String,
+}
+
+pub(crate) async fn list_page(
+    tx: &mut Transaction<'_, sqlx::Sqlite>,
+    actor: &str,
+    before: Option<String>,
+    now: DateTime<Utc>,
+) -> Result<Vec<InvitationSummary>, OrganizationInvitationError> {
+    if !is_organization_admin(&load_organization_context(tx, actor).await?) {
+        return Err(OrganizationInvitationError::Forbidden);
+    }
+    Ok(sqlx::query_as("SELECT id,CASE WHEN recipient_redacted_at IS NULL THEN email END AS email,role,
+            CASE WHEN accepted_at IS NOT NULL THEN 'accepted' WHEN canceled_at IS NOT NULL THEN 'canceled'
+                 WHEN expires_at<=? THEN 'expired' ELSE 'pending' END AS status,expires_at
+        FROM organization_invites WHERE organization_id=1 AND id<COALESCE(?,'~') ORDER BY id DESC LIMIT 26")
+        .bind(format_timestamp(now)).bind(before).fetch_all(&mut **tx).await?)
+}
+
 fn is_organization_admin(context: &AccessContext) -> bool {
     matches!(
         context.organization_role(),

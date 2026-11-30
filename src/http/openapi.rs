@@ -914,6 +914,23 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    let row = object(
+        json!({"id":uuid,"email":{"type":["string","null"]},"role":{"type":"string","enum":["member","guest"]},"status":{"type":"string","enum":["pending","accepted","expired","canceled"]},"expires_at":{"type":"string","format":"date-time"}}),
+        &["id", "email", "role", "status", "expires_at"],
+    );
+    document["components"]["schemas"]["InvitationHistory"] = object(
+        json!({"items":{"type":"array","maxItems":25,"items":row},"next":{"anyOf":[uuid,{"type":"null"}]}}),
+        &["items", "next"],
+    );
+    let params = vec![json!({"name":"before","in":"query","schema":uuid})];
+    document["paths"]["/api/v1/invitations"]["get"] = operation(
+        "invitationHistory",
+        Some("InvitationHistory"),
+        params.clone(),
+        "List invitations for organization owners and administrators.",
+    );
+    document["paths"]["/api/v1/invitations"]["head"] =
+        operation("invitationHistoryHead", None, params, "Headers only.");
     let category = json!({"type":"string","enum":["assignment","comment","automation"]});
     let entry = object(
         json!({"category":category,"allowed":{"type":"boolean"},"subscribed":{"type":"boolean"}}),

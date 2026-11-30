@@ -152,7 +152,10 @@ pub(super) fn routes(
             get(project_capabilities),
         )
         .route("/api/v1/admin/projects", get(operational_projects))
-        .route("/api/v1/invitations", post(invitations::issue))
+        .route(
+            "/api/v1/invitations",
+            get(invitations::list).post(invitations::issue),
+        )
         .route(
             "/api/v1/mail/sender",
             get(invitations::mail_status).put(invitations::configure_mail),
@@ -660,7 +663,7 @@ async fn method_not_allowed(request: Request) -> Response {
                 .get::<axum::extract::MatchedPath>()
                 .is_some_and(|path| path.as_str() == "/api/v1/invitations")
             {
-                "POST"
+                "GET, HEAD, POST"
             } else if request
                 .extensions()
                 .get::<axum::extract::MatchedPath>()

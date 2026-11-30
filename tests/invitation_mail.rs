@@ -157,6 +157,23 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     assert!(plain.get("provider_message_id").is_none());
     let plain_token = plain["token"].as_str().unwrap();
     assert_eq!(plain_token.len(), 43);
+    let (listed, history) = json_of(
+        app.clone()
+            .oneshot(mutation(
+                &security,
+                &session.token,
+                "GET",
+                "/api/v1/invitations",
+                "",
+            ))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(listed, StatusCode::OK);
+    assert_eq!(history["items"][0]["status"], "pending");
+    assert_eq!(history["items"][0]["id"], plain["id"]);
+    assert!(!history.to_string().contains(plain_token));
     assert_eq!(plain["invite_url"], "https://tracker.example.test/");
     assert!(!plain["invite_url"].as_str().unwrap().contains(plain_token));
 

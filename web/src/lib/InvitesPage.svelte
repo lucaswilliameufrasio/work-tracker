@@ -24,6 +24,48 @@
   let grantScope = $state('read');
   let allProjects = $state(false);
   let grantProjectId = $state('');
+  const statuses = {
+    pending: 'Pendente',
+    accepted: 'Aceito',
+    expired: 'Expirado',
+    canceled: 'Cancelado',
+  };
+  type HistoryItem = {
+    id: string;
+    email: string | null;
+    status: keyof typeof statuses;
+    expires_at: string;
+  };
+  let history = $state<{ items: HistoryItem[]; next: string | null } | null>(
+    null,
+  );
+  let readingHistory = $state(false);
+  let historyError = $state('');
+  async function readHistory(before?: string) {
+    if (readingHistory) return;
+    readingHistory = true;
+    historyError = '';
+    try {
+      const response = await fetch(
+        `/api/v1/invitations${before ? `?before=${encodeURIComponent(before)}` : ''}`,
+        { cache: 'no-store', signal: controller.signal },
+      );
+      if (!response.ok) {
+        history = null;
+        historyError =
+          response.status === 403
+            ? 'Somente administradores da organização podem consultar este histórico.'
+            : 'Não foi possível consultar os convites.';
+        return;
+      }
+      history = await response.json();
+    } catch {
+      history = null;
+      historyError = 'Não foi possível consultar os convites.';
+    } finally {
+      readingHistory = false;
+    }
+  }
   const controller = new AbortController();
 
   onMount(() => {
@@ -336,6 +378,31 @@
       </form>
     {/if}
   </section>
+  {#if csrf && view.type !== 'unauthenticated'}
+    <section aria-label="Histórico de convites">
+      <h2>Histórico de convites</h2>
+      <button disabled={readingHistory} onclick={() => readHistory()}
+        >Consultar convites recentes</button
+      >
+      {#if historyError}<p role="alert">{historyError}</p>{/if}
+      {#if history}
+        {#if history.items.length === 0}<p>Nenhum convite.</p>{/if}
+        <ul>
+          {#each history.items as invite (invite.id)}<li>
+              {invite.email ?? 'Endereço removido'} · {statuses[invite.status]} ·
+              Vencimento: {new Date(invite.expires_at).toLocaleDateString(
+                'pt-BR',
+              )}
+            </li>{/each}
+        </ul>
+        {#if history.next}<button
+            disabled={readingHistory}
+            onclick={() => readHistory(history?.next ?? undefined)}
+            >Convites anteriores</button
+          >{/if}
+      {/if}
+    </section>
+  {/if}
 </main>
 
 <style>
