@@ -47,6 +47,21 @@ async fn assignments_and_comments_have_private_deduplicated_read_state_and_reten
     assert!(!list.to_string().contains("Private content"));
     let cmd = serde_json::json!({"scope":"one","id":list["items"][0]["id"]});
     let read = "/api/v1/me/notifications/read";
+    let expired = Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO activity_notifications(event_id,recipient_id,project_id,issue_id,kind,created_at) VALUES(?,?,?,?,'assignment','2000-01-01T00:00:00.000000000Z')").bind(&expired).bind(&other).bind(&f.project).bind(&issue.id).execute(f.db.pool()).await.unwrap();
+    let visible = json(f.get(path, Some(&token)).await, StatusCode::OK).await;
+    assert_eq!(visible, list);
+    assert_eq!(
+        write(
+            &f,
+            &token,
+            read,
+            serde_json::json!({"scope":"one","id":expired})
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
     assert_eq!(
         write(&f, &f.token.token, read, cmd.clone()).await.0,
         StatusCode::NOT_FOUND

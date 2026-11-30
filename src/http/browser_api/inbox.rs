@@ -68,8 +68,8 @@ async fn list(
         .await
         .map_err(|_| storage_unavailable())?;
     let user = recipient(&state, &mut tx, &token).await?;
-    let unread:i64=sqlx::query_scalar("SELECT COUNT(*) FROM (SELECT 1 FROM activity_notifications n JOIN issues i ON i.project_id=n.project_id AND i.id=n.issue_id WHERE recipient_id=? AND read_at IS NULL AND i.trashed_at IS NULL LIMIT 100)").bind(&user).fetch_one(&mut *tx).await.map_err(|_|storage_unavailable())?;
-    let mut items:Vec<Notification>=sqlx::query_as("SELECT n.event_id AS id,n.project_id,CAST(i.issue_number AS TEXT) AS issue_number,p.project_key||'-'||i.issue_number AS issue_key,i.title,n.kind,n.read_at IS NOT NULL AS read FROM activity_notifications n JOIN issues i ON i.project_id=n.project_id AND i.id=n.issue_id JOIN projects p ON p.id=i.project_id WHERE n.recipient_id=? AND i.trashed_at IS NULL AND n.event_id<COALESCE(?,'~') ORDER BY n.event_id DESC LIMIT 21").bind(&user).bind(before).fetch_all(&mut *tx).await.map_err(|_|storage_unavailable())?;
+    let unread:i64=sqlx::query_scalar("SELECT COUNT(*) FROM (SELECT 1 FROM visible_activity_notifications WHERE recipient_id=? AND read_at IS NULL LIMIT 100)").bind(&user).fetch_one(&mut *tx).await.map_err(|_|storage_unavailable())?;
+    let mut items:Vec<Notification>=sqlx::query_as("SELECT n.event_id AS id,n.project_id,CAST(n.issue_number AS TEXT) AS issue_number,p.project_key||'-'||n.issue_number AS issue_key,n.title,n.kind,n.read_at IS NOT NULL AS read FROM visible_activity_notifications n JOIN projects p ON p.id=n.project_id WHERE n.recipient_id=? AND n.event_id<COALESCE(?,'~') ORDER BY n.event_id DESC LIMIT 21").bind(&user).bind(before).fetch_all(&mut *tx).await.map_err(|_|storage_unavailable())?;
     let next = if items.len() > 20 {
         items.truncate(20);
         items.last().map(|n| n.id.clone())
@@ -97,13 +97,13 @@ async fn mark(
     let time = crate::auth::time::format_timestamp(Utc::now());
     match selection {
         Selection::One { id } => {
-            let result=sqlx::query("UPDATE activity_notifications SET read_at=COALESCE(read_at,?) WHERE recipient_id=? AND event_id=? AND EXISTS(SELECT 1 FROM issues WHERE id=issue_id AND trashed_at IS NULL)").bind(&time).bind(user).bind(id.to_string()).execute(&mut **tx).await.map_err(|_|storage_unavailable())?;
+            let result=sqlx::query("UPDATE activity_notifications SET read_at=COALESCE(read_at,?) WHERE recipient_id=? AND event_id=? AND EXISTS(SELECT 1 FROM visible_activity_notifications v WHERE v.event_id=activity_notifications.event_id AND v.recipient_id=activity_notifications.recipient_id)").bind(&time).bind(user).bind(id.to_string()).execute(&mut **tx).await.map_err(|_|storage_unavailable())?;
             if result.rows_affected() == 0 {
                 return Err(missing());
             }
         }
         Selection::All => {
-            sqlx::query("UPDATE activity_notifications SET read_at=? WHERE recipient_id=? AND read_at IS NULL AND EXISTS(SELECT 1 FROM issues WHERE id=issue_id AND trashed_at IS NULL)").bind(&time).bind(user).execute(&mut **tx).await.map_err(|_|storage_unavailable())?;
+            sqlx::query("UPDATE activity_notifications SET read_at=? WHERE recipient_id=? AND read_at IS NULL AND EXISTS(SELECT 1 FROM visible_activity_notifications v WHERE v.event_id=activity_notifications.event_id AND v.recipient_id=activity_notifications.recipient_id)").bind(&time).bind(user).execute(&mut **tx).await.map_err(|_|storage_unavailable())?;
         }
     }
     tx.commit().await.map_err(|_| storage_unavailable())?;
