@@ -107,8 +107,22 @@ export async function createWork(context, origin, fixture, artifacts) {
     page.getByText('Valores salvos.', { exact: true }),
   ).toBeVisible();
   await expect(page.locator('pre')).toContainText('Plain source');
+  const detailUrl = page.url();
+  await page.goto(`${origin}/projects/${fixture.project_id}/board`);
+  await page.getByText('Tipos de issue', { exact: true }).click();
+  await page.getByRole('button', { name: 'Editar tipo Incidente' }).click();
+  await page.getByLabel('Arquivar tipo').check();
+  await page.getByRole('button', { name: 'Salvar tipo', exact: true }).click();
+  await expect(page.getByText('Tipo salvo.', { exact: true })).toBeVisible();
+  await page.goto(detailUrl);
+  await expect(page.locator('[data-issue-detail]')).toContainText('Incidente');
   await page.goto(url);
   await expect(page.locator('[data-issue-create-form]')).toBeVisible();
+  const typeSelector = page.getByLabel('Tipo de issue', { exact: true });
+  await expect(typeSelector.locator('option').nth(1)).toBeAttached();
+  await expect(
+    typeSelector.getByRole('option', { name: 'Incidente' }),
+  ).toHaveCount(0);
   await page
     .getByLabel('Título', { exact: false })
     .fill('Uncertain private issue');
