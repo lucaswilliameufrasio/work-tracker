@@ -176,7 +176,12 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
                      headers: HeaderMap,
                      body: axum::body::Bytes| async move {
                         let text = String::from_utf8(body.to_vec()).unwrap_or_default();
-                        captured.lock().unwrap().push(Capture {
+                        let mut captures = captured.lock().unwrap();
+                        let throttle = text.contains("Retry once")
+                            && !captures
+                                .iter()
+                                .any(|capture| capture.body.contains("Retry once"));
+                        captures.push(Capture {
                             path: "/v1/messages".to_owned(),
                             authorization: headers
                                 .get(header::AUTHORIZATION)
@@ -192,6 +197,14 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
                         });
                         if text.contains("reject@example.test") {
                             return (StatusCode::BAD_REQUEST, Json(json!({"error": "rejected"})))
+                                .into_response();
+                        }
+                        if throttle {
+                            return (
+                                StatusCode::TOO_MANY_REQUESTS,
+                                [(header::RETRY_AFTER, "120")],
+                                "busy",
+                            )
                                 .into_response();
                         }
                         (
@@ -368,9 +381,11 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
             .await
             .unwrap();
     assert_eq!(states, ["accepted", "over_budget"]);
-    let captures = captured.lock().unwrap();
-    assert_eq!(captures.len(), before + 2);
-    let body: Value = serde_json::from_str(&captures.last().unwrap().body).unwrap();
+    let body: Value = {
+        let captures = captured.lock().unwrap();
+        assert_eq!(captures.len(), before + 2);
+        serde_json::from_str(&captures.last().unwrap().body).unwrap()
+    };
     assert_eq!(body["template"], "puxiri.activity");
     let manifest: Value = serde_json::from_str(include_str!("../sabia/templates.json")).unwrap();
     let template = &manifest["templates"][0];
@@ -393,4 +408,69 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     assert_eq!(body["data"]["issue_key"], "MAIL-2");
     assert_eq!(body["data"]["title"], "Relevant notice");
     assert!(!body.to_string().contains("Private description"));
+    sqlx::query("UPDATE activity_email_budget SET daily_limit=3")
+        .execute(reopened.pool())
+        .await
+        .unwrap();
+    store
+        .create(
+            &owner,
+            &project.id,
+            puxiri::issues::NewIssue {
+                title: "Retry once",
+                description: None,
+                assignee_user_id: Some(&member),
+            },
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+    mail.resume_activity(&origin).await.unwrap();
+    mail.resume_activity(&origin).await.unwrap();
+    assert_eq!(captured.lock().unwrap().len(), before + 3);
+    let (next, attempts): (String, i64) = sqlx::query_as(
+        "SELECT next_attempt_at,attempts FROM activity_email_delivery WHERE state='pending'",
+    )
+    .fetch_one(reopened.pool())
+    .await
+    .unwrap();
+    assert!(
+        chrono::DateTime::parse_from_rfc3339(&next)
+            .unwrap()
+            .to_utc()
+            > Utc::now() + chrono::TimeDelta::seconds(115)
+    );
+    assert_eq!(attempts, 1);
+    sqlx::query("UPDATE activity_email_delivery SET next_attempt_at='' WHERE state='pending'")
+        .execute(reopened.pool())
+        .await
+        .unwrap();
+    // Switching the active sender must not reroute a retry.
+    mail.replace(
+        puxiri::mail::MailSenderConfiguration {
+            provider: puxiri::mail::MailProvider::Sabia,
+            api_key: zeroize::Zeroizing::new("replacement-test-key".to_string()),
+            from_address: None,
+            from_name: None,
+            template_key: Some("organization-invite".into()),
+            sabia_origin: Some("http://127.0.0.1:9".into()),
+        },
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+    mail.resume_activity(&origin).await.unwrap();
+    let attempts: i64 = sqlx::query_scalar(
+        "SELECT attempts FROM activity_email_delivery WHERE state='accepted' AND attempts=2",
+    )
+    .fetch_one(reopened.pool())
+    .await
+    .unwrap();
+    assert_eq!(attempts, 2);
+    let captures = captured.lock().unwrap();
+    assert_eq!(captures.len(), before + 4);
+    assert_eq!(
+        captures[before + 2].idempotency_key,
+        captures[before + 3].idempotency_key
+    );
 }

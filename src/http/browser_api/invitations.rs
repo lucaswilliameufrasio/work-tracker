@@ -358,6 +358,8 @@ fn mail_error(error: MailError) -> ApiErrorAlias {
             "No email sender is configured",
             false,
         ),
-        MailError::Rejected | MailError::Unknown => storage_unavailable(),
+        MailError::Rejected | MailError::Unknown | MailError::Temporary { .. } => {
+            storage_unavailable()
+        }
     }
 }

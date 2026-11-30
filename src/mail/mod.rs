@@ -60,6 +60,8 @@ impl MailProvider {
 
 #[derive(Debug, Error)]
 pub enum MailError {
+    #[error("the provider temporarily refused the message")]
+    Temporary { retry_after: u64 },
     #[error("mail sender is not configured")]
     NotConfigured,
     #[error("mail sender configuration was rejected")]
@@ -160,6 +162,7 @@ impl MailSenderStore {
             Ok(receipt) => ("queued", Some(receipt.provider_message_id)),
             Err(MailError::NotConfigured) => ("unconfigured", None),
             Err(MailError::Rejected) => ("rejected", None),
+            Err(MailError::Temporary { .. }) => ("rejected", None),
             Err(_) => ("unknown", None),
         };
         let mut write = crate::db::admitted_write(&self.pool).await?;
@@ -251,6 +254,7 @@ impl MailSenderStore {
         message: &InvitationMail,
     ) -> Result<MailReceipt, MailError> {
         self.send_message(
+            None,
             &message.to,
             &message.idempotency_key,
             Content::invitation(&message.invite_url),
@@ -259,16 +263,21 @@ impl MailSenderStore {
     }
     async fn send_message(
         &self,
+        revision: Option<i64>,
         to: &str,
         key: &str,
         content: Content,
     ) -> Result<MailReceipt, MailError> {
-        let row = sqlx::query(
-            "SELECT provider, api_key_envelope, from_address, from_name, template_key, sabia_origin \
-             FROM mail_sender WHERE id = 1",
-        )
-        .fetch_optional(&self.pool)
-        .await?;
+        let row = if let Some(revision) = revision {
+            sqlx::query("SELECT * FROM mail_sender_revisions WHERE revision=?")
+                .bind(revision)
+                .fetch_optional(&self.pool)
+                .await?
+        } else {
+            sqlx::query("SELECT * FROM mail_sender WHERE id=1")
+                .fetch_optional(&self.pool)
+                .await?
+        };
         let Some(row) = row else {
             return Err(MailError::NotConfigured);
         };
@@ -481,6 +490,23 @@ async fn post_json(
         .await
         .map_err(|_| MailError::Unknown)?;
     let status = response.status().as_u16();
+    if status == 429 {
+        let retry_after = response
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| {
+                value.parse().ok().or_else(|| {
+                    chrono::DateTime::parse_from_rfc2822(value)
+                        .ok()
+                        .map(|deadline| {
+                            (deadline.timestamp() - chrono::Utc::now().timestamp()).max(0) as u64
+                        })
+                })
+            })
+            .unwrap_or(0);
+        return Err(MailError::Temporary { retry_after });
+    }
     let mut bytes = Vec::new();
     let mut response = response;
     while let Some(chunk) = response.chunk().await.map_err(|_| MailError::Unknown)? {
