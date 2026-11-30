@@ -43,6 +43,19 @@ export async function createWork(context, origin, fixture, artifacts) {
   const url = `${origin}/projects/${fixture.project_id}/issues/new`;
   const fieldName = `Esforço ${fixture.kind}`;
   await page.goto(`${origin}/projects/${fixture.project_id}/board`);
+  await page.getByText('Status do projeto', { exact: true }).click();
+  await page.getByLabel('Nome do status').fill('Em revisão');
+  await page.getByRole('button', { name: 'Criar status' }).click();
+  await expect(page.getByText('Status salvo.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Editar status Em revisão' }).click();
+  await expect(
+    page.getByText('Issues fora da lixeira: 0. Na lixeira: 0.'),
+  ).toBeVisible();
+  await page.getByLabel('Arquivar status').check();
+  await page.getByRole('button', { name: 'Salvar status' }).click();
+  await expect(
+    page.getByText('Em revisão (arquivado)', { exact: false }).first(),
+  ).toBeVisible();
   await page.getByText('Campos customizados', { exact: true }).click();
   await page.getByLabel('Nome do campo').fill(fieldName);
   await page.getByLabel('Tipo do campo').selectOption('integer');

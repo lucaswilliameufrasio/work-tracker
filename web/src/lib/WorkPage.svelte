@@ -7,6 +7,7 @@
   import SavedViews from './SavedViews.svelte';
   import IssueTrash from './IssueTrash.svelte';
   import IssueTypes from './IssueTypes.svelte';
+  import ProjectStatuses from './ProjectStatuses.svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
     WorkScreen,
@@ -1053,6 +1054,7 @@
       {:else if data.type === 'board'}
         {@const statuses = data.columns.map((column) => column.status)}
         {#key data.projectId}<IssueTypes project={data.projectId} />{/key}
+        {#key data.projectId}<ProjectStatuses project={data.projectId} />{/key}
         {#key data.projectId}<ProjectFields project={data.projectId} />{/key}
         {#key data.projectId}<ProjectLabels
             project={data.projectId}

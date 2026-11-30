@@ -907,6 +907,43 @@ pub fn browser_document() -> Value {
     ];
     document["components"]["schemas"]["IssueTypeWriteReceipt"] =
         object(json!({"id":uuid}), &["id"]);
+    let mut status_props = json!({"name":{"type":"string","maxLength":80},"category":{"type":"string","enum":["backlog","active","done","canceled"]},"position":{"type":"integer","minimum":0},"board_visible":{"type":"boolean"},"archived":{"type":"boolean"}});
+    status_props["revision"] = json!({"type":"string"});
+    status_props["active"] = json!({"type":"integer","minimum":0});
+    status_props["trashed"] = status_props["active"].clone();
+    document["components"]["schemas"]["StatusImpact"] = object(
+        status_props.clone(),
+        &[
+            "revision",
+            "active",
+            "trashed",
+            "name",
+            "category",
+            "position",
+            "board_visible",
+            "archived",
+        ],
+    );
+    document["paths"]["/api/v1/projects/{project_id}/statuses/{record_id}/impact"] = json!({"get":operation("inspectStatusImpact",Some("StatusImpact"),type_params.clone(),"Manager preview of current settings and affected issues."),"head":operation("inspectStatusImpactHead",None,type_params.clone(),"Headers only.")});
+    status_props.as_object_mut().unwrap().remove("active");
+    status_props.as_object_mut().unwrap().remove("trashed");
+    status_props["migration"] = object(
+        json!({"target":uuid,"active":{"type":"integer","minimum":0},"trashed":{"type":"integer","minimum":0}}),
+        &["target", "active", "trashed"],
+    );
+    document["components"]["schemas"]["StatusWriteReceipt"] = object(json!({"id":uuid}), &["id"]);
+    document["paths"]["/api/v1/projects/{project_id}/statuses/{record_id}"]["put"] =
+        authenticated_mutation(
+            "saveProjectStatus",
+            "StatusWriteReceipt",
+            "200",
+            "Manager edits status; archiving a populated status requires a destination and confirmed counts.",
+            object(
+                status_props,
+                &["name", "category", "position", "board_visible", "archived"],
+            ),
+            type_params.clone(),
+        );
     document["paths"]["/api/v1/projects/{project_id}/issue-types/{record_id}"]["put"] =
         authenticated_mutation(
             "saveIssueType",

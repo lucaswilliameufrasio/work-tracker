@@ -60,6 +60,7 @@ mod issues;
 mod labels;
 mod mcp_grant;
 mod project_members;
+mod status_editor;
 mod trash;
 mod type_editor;
 mod views;
