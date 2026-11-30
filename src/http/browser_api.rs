@@ -59,6 +59,7 @@ mod issues;
 mod labels;
 mod mcp_grant;
 mod project_members;
+mod views;
 
 pub(super) fn routes(
     database: Arc<Database>,
@@ -153,6 +154,7 @@ pub(super) fn routes(
         )
         .merge(project_members::routes())
         .merge(labels::routes())
+        .merge(views::routes())
         .merge(issues::routes())
         .merge(catalogs::routes())
         .merge(admin::routes())

@@ -14,6 +14,8 @@ Gestor de trabalho self-hosted: uma instalação, uma organização, SQLite loca
 
 No quadro, abra **Labels do projeto** para criar, renomear, arquivar ou filtrar por label. No detalhe da issue, membros podem aplicar ou remover labels. O filtro é aplicado antes da paginação e inclui usos de labels arquivadas. Ainda não há campos customizados, atualização ao vivo, anexos nem automações.
 
+Na lista de issues, combine texto e filtros, incluindo **Sem responsável**, **Sem prazo**, **Somente atrasadas** ou um intervalo inclusivo de datas. Em **Vistas salvas**, qualquer participante pode guardar os filtros em uma vista pessoal; gerentes também podem publicar uma vista para a equipe e defini-la como padrão. Ao abrir o projeto pela lista, a última vista pessoal usada tem preferência sobre a padrão do projeto.
+
 ## Rodar com Docker Compose
 
 `compose.yaml` sobe só o Puxiri. Não há TLS: coloque um HTTPS seu na frente da porta publicada.

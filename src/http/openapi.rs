@@ -2,6 +2,8 @@
 use serde_json::{Value, json};
 
 /// Exportable metadata, not a new HTTP endpoint or an exposure approval.
+mod views;
+
 pub fn browser_document() -> Value {
     let uuid = json!({"type": "string", "format": "uuid"});
     let timestamp = json!({"type": "string", "format": "date-time"});
@@ -897,6 +899,7 @@ pub fn browser_document() -> Value {
         }),
         &["id", "project_key", "name", "default_view"],
     );
+    views::document(&mut document);
     document
 }
 

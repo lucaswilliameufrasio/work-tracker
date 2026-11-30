@@ -391,6 +391,7 @@ export type WorkData =
   | { type: 'projects'; page: IssuePage<AccessibleProject> }
   | {
       type: 'issues';
+      projectId: string;
       page: IssuePage<IssueSummary>;
       issueTypes: ProjectIssueType[];
       issueTypesIncomplete: boolean;
@@ -619,6 +620,7 @@ export async function loadWork(
     ]);
     return {
       type: 'issues',
+      projectId: route.projectId,
       page,
       issueTypes: issueTypes.types,
       issueTypesIncomplete: issueTypes.incomplete,

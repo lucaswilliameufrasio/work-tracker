@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline';
 import { URL } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 import { readWork } from './work-screen.integration.mjs';
+import { savedViews } from './saved-views.integration.mjs';
 import { createWork } from './issue-creation-screen.integration.mjs';
 
 const backend = new URL(process.env.PUXIRI_TEST_BACKEND ?? '');
@@ -134,6 +135,7 @@ try {
       continue;
     }
     if (fixture.kind.startsWith('work-')) {
+      await savedViews(context, origin, fixture);
       await readWork(context, origin, fixture, configuration.artifacts);
       assert.deepEqual(external, []);
       await context.close();

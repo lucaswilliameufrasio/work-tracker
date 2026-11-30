@@ -3,6 +3,7 @@
   import { SvelteURLSearchParams } from 'svelte/reactivity';
   import BoardColumn from './BoardColumn.svelte';
   import ProjectLabels from './ProjectLabels.svelte';
+  import SavedViews from './SavedViews.svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
     WorkScreen,
@@ -193,6 +194,44 @@
 
   function listLink(project: string, cursor?: string): string {
     return `/projects/${project}/issues${cursor === undefined ? '' : `?cursor=${cursor}`}`;
+  }
+
+  let openingProject = $state(false);
+  let openProjectError = $state('');
+  async function openProject(event: globalThis.MouseEvent, id: string) {
+    if (
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    if (openingProject) return;
+    openingProject = true;
+    openProjectError = '';
+    try {
+      const response = await fetch(`/api/v1/projects/${id}/views`, {
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error();
+      const catalog: {
+        preferred: string | null;
+        views: { id: string; filters: Record<string, string> }[];
+      } = await response.json();
+      const chosen = catalog.views.find(
+        (view) => view.id === catalog.preferred,
+      );
+      if (catalog.preferred !== null && !chosen) throw new Error();
+      const query = new globalThis.URLSearchParams(chosen?.filters).toString();
+      globalThis.location.assign(`${listLink(id)}${query ? `?${query}` : ''}`);
+    } catch {
+      openProjectError =
+        'Não foi possível abrir a vista do projeto. Tente novamente.';
+    } finally {
+      openingProject = false;
+    }
   }
 
   function searchLink(
@@ -809,7 +848,9 @@
         <ul class="work-index" aria-label="Projetos acessíveis">
           {#each data.page.data as project (project.id)}
             <li data-project-id={project.id}>
-              <a href={listLink(project.id)}
+              <a
+                href={listLink(project.id)}
+                onclick={(event) => openProject(event, project.id)}
                 ><span class="key">{project.project_key}</span><strong
                   >{project.name}</strong
                 ></a
@@ -825,12 +866,14 @@
             </li>
           {/each}
         </ul>
+        {#if openProjectError}<p role="alert">{openProjectError}</p>{/if}
         {#if data.page.has_more}<a
             class="next-page"
             href={projectLink(data.page.next_cursor)}
             >Próxima página de projetos</a
           >{/if}
       {:else if data.type === 'issues' || data.type === 'search'}
+        {#key data.projectId}<SavedViews project={data.projectId} />{/key}
         <form class="search-form" method="get" action={issueCollectionPath()}>
           <label for="issue-search"
             >Buscar no título, descrição ou chave exata (opcional)</label

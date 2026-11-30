@@ -69,6 +69,49 @@ mod priority;
 mod search;
 mod text;
 
+pub(super) async fn validate_view_filters(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user: &str,
+    project: &str,
+    filters: &std::collections::BTreeMap<String, String>,
+) -> Result<(), ApiError> {
+    if filters.is_empty() {
+        return Ok(());
+    }
+    if filters.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "q" | "priority" | "due_date" | "issue_type_id" | "status_id" | "assignee_user_id"
+        )
+    }) {
+        return Err(ApiError::invalid_field(
+            "filters",
+            "Unknown saved view filter",
+        ));
+    }
+    let get = |key: &str| filters.get(key).map(String::as_str);
+    let options = crate::issues::IssueSearchOptions {
+        query: get("q"),
+        priority: get("priority").map(search::parse_priority).transpose()?,
+        due_date: get("due_date").map(search::parse_due_date).transpose()?,
+        issue_type_id: get("issue_type_id"),
+        status_id: get("status_id"),
+        assignee_user_id: get("assignee_user_id"),
+        after: None,
+        page_size: 1,
+    };
+    crate::issues::IssueStore::search_in_transaction(
+        transaction,
+        user,
+        project,
+        options,
+        chrono::Utc::now(),
+    )
+    .await
+    .map_err(|e| read_error(e.into()))?;
+    Ok(())
+}
+
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ListQuery {

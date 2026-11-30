@@ -339,7 +339,12 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                 continue;
             }
             let issued = sessions.issue(&actor, Utc::now()).await.unwrap();
+            let view_id = Uuid::now_v7().to_string();
+            if matches!(operation_id, "selectView" | "removeView") {
+                sqlx::query("INSERT INTO saved_views (id,project_id,owner_user_id,name,filters) VALUES (?,?,?,?, '{}')").bind(&view_id).bind(&project.id).bind(&actor).bind(&view_id).execute(database.pool()).await.unwrap();
+            }
             let uri = path
+                .replace("{view_id}", &view_id)
                 .replace("{label_id}", &label_id)
                 .replace("{session_id}", &issued.id)
                 .replace("{project_id}", &project.id)
@@ -463,6 +468,10 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     .to_string()
                 } else if operation_id == "saveLabel" {
                     r#"{"name":"Review","color":"green","archived":false}"#.to_owned()
+                } else if operation_id == "saveView" {
+                    r#"{"personal":true,"is_default":false,"filters":{"priority":"low"},"name":"Triage","expected_version":"0"}"#.to_owned()
+                } else if matches!(operation_id, "selectView" | "removeView") {
+                    r#"{"expected_version":"1"}"#.to_owned()
                 } else if operation_id == "assignLabel" {
                     r#"{"applied":true}"#.to_owned()
                 } else if operation_id == "createProject" {

@@ -32,7 +32,7 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
         )
 }
 
-fn missing() -> ApiError {
+pub(super) fn missing() -> ApiError {
     ApiError::new(
         StatusCode::NOT_FOUND,
         "not_found",
@@ -48,6 +48,20 @@ async fn principal(
     project: &str,
     capability: AccessCapability,
 ) -> Result<AccessContext, ApiError> {
+    Ok(
+        project_principal(state, transaction, token, project, capability)
+            .await?
+            .1,
+    )
+}
+
+pub(super) async fn project_principal(
+    state: &BrowserState,
+    transaction: &mut Transaction<'_, Sqlite>,
+    token: &SessionToken,
+    project: &str,
+    capability: AccessCapability,
+) -> Result<(String, AccessContext), ApiError> {
     let actor = state
         .sessions
         .authenticate_in_transaction(transaction, token, Utc::now())
@@ -72,10 +86,10 @@ async fn principal(
             false,
         )
     })?;
-    Ok(context)
+    Ok((actor.user_id().to_owned(), context))
 }
 
-async fn credentials(
+pub(super) async fn credentials(
     state: &BrowserState,
     request: &mut Request,
 ) -> Result<SessionToken, ApiError> {
@@ -124,7 +138,7 @@ struct Label {
     archived: bool,
 }
 
-async fn input<T: serde::de::DeserializeOwned>(request: Request) -> Result<T, ApiError> {
+pub(super) async fn input<T: serde::de::DeserializeOwned>(request: Request) -> Result<T, ApiError> {
     let bytes = to_bytes(request.into_body(), 4096)
         .await
         .map_err(|_| malformed_query())?;

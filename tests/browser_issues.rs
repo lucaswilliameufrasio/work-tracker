@@ -37,6 +37,8 @@ mod capabilities;
 mod labels;
 #[path = "browser_issues/text.rs"]
 mod text;
+#[path = "browser_issues/views.rs"]
+mod views;
 
 #[path = "browser_issues/movement.rs"]
 mod movement;
