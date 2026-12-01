@@ -50,6 +50,12 @@
       "preview_data":{"origin":"https://example.test","token":"EXEMPLO"}
     },
     {
+      "id":"puxiri-activity-en","application_id":null,"template_key":"puxiri.activity","name":"Issue activity","channel":"email","locale":"en","editor_mode":"text",
+      "subject_template":"{{kind}} · {{issue_key}}","text_source":"{{project_name}}\n{{kind}} · {{issue_key}}: {{title}}\n{{issue_url}}",
+      "variables":[{"key":"project_name","label":"Project","type":"string","required":true},{"key":"issue_key","label":"Issue key","type":"string","required":true},{"key":"title","label":"Title","type":"string","required":true},{"key":"kind","label":"Notification type","type":"string","required":true},{"key":"issue_url","label":"Issue URL","type":"url","required":true}],
+      "preview_data":{"project_name":"Example","issue_key":"EX-1","title":"Review delivery","kind":"Assignment","issue_url":"https://example.test/projects/00000000-0000-4000-8000-000000000001/issues/1"}
+    },
+    {
       "id":"puxiri-password-reset-en","application_id":null,"template_key":"puxiri-password-reset","name":"Password recovery","channel":"email","locale":"en","editor_mode":"text",
       "subject_template":"Reset your Puxiri password","text_source":"Open {{origin}} and enter your password recovery token {{token}} within 30 minutes. If you did not request this, ignore this email.",
       "variables":[{"key":"origin","label":"Installation URL","type":"url","required":true},{"key":"token","label":"Recovery token","type":"string","required":true}],"preview_data":{"origin":"https://example.test","token":"EXAMPLE"}

@@ -9,6 +9,7 @@ use sqlx::FromRow;
 
 #[derive(FromRow)]
 struct Activity {
+    english: bool,
     address: String,
     project_id: String,
     project_name: String,
@@ -40,8 +41,9 @@ impl MailSenderStore {
         let Some((attempts, revision)) = claimed else {
             return Ok(());
         };
-        let notice:Option<Activity>=sqlx::query_as("SELECT e.address,n.project_id,p.name AS project_name,p.project_key||'-'||n.issue_number AS issue_key,n.issue_number,n.title,n.kind,n.created_at
+        let notice:Option<Activity>=sqlx::query_as("SELECT org.locale='en' AS english,e.address,n.project_id,p.name AS project_name,p.project_key||'-'||n.issue_number AS issue_key,n.issue_number,n.title,n.kind,n.created_at
             FROM visible_activity_notifications n
+            JOIN organizations org ON org.id=1
             JOIN projects p ON p.id=n.project_id
             JOIN issues i ON i.id=n.issue_id
             JOIN users u ON u.id=n.recipient_id AND u.state='active'
@@ -103,14 +105,15 @@ impl MailSenderStore {
             activity.project_id,
             activity.issue_number
         );
-        let kind = if activity.kind == "assignment" {
-            "Atribuição"
-        } else {
-            "Comentário"
+        let kind = match (activity.english, activity.kind.as_str()) {
+            (true, "assignment") => "Assignment",
+            (false, "assignment") => "Atribuição",
+            (true, _) => "Comment",
+            (false, _) => "Comentário",
         };
         let subject = format!("{kind} · {}", activity.issue_key);
         let content = Content {
-            locale: "pt-BR",
+            locale: if activity.english { "en" } else { "pt-BR" },
             subject: subject.clone(),
             text: format!(
                 "{}\n{subject}: {}\n{link}",

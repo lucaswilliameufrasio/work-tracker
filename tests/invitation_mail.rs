@@ -615,8 +615,15 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
         serde_json::from_str(&captures.last().unwrap().body).unwrap()
     };
     assert_eq!(body["template"], "puxiri.activity");
+    assert_eq!(body["locale"], "en");
+    assert_eq!(body["data"]["kind"], "Assignment");
     let manifest: Value = serde_json::from_str(include_str!("../sabia/templates.json")).unwrap();
-    let template = &manifest["templates"][0];
+    let template = manifest["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["template_key"] == body["template"] && t["locale"] == body["locale"])
+        .unwrap();
     assert_eq!(template["template_key"], body["template"]);
     let declared: std::collections::BTreeSet<_> = template["variables"]
         .as_array()
