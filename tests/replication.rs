@@ -372,6 +372,17 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     assert!(diagnostic.contains("probe key: installations/test/checks/"));
 
     client.create_bucket().bucket(&bucket).send().await.unwrap();
+    client
+        .put_bucket_versioning()
+        .bucket(&bucket)
+        .versioning_configuration(
+            aws_sdk_s3::types::VersioningConfiguration::builder()
+                .status(aws_sdk_s3::types::BucketVersioningStatus::Enabled)
+                .build(),
+        )
+        .send()
+        .await
+        .unwrap();
     let ready = check.output().unwrap();
     assert!(ready.status.success());
     assert!(
@@ -381,15 +392,20 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
             .any(|line| line == "PUT=ok HEAD=ok GET=ok DELETE=ok")
     );
     let remote = replication::RemoteReplica::new(settings).unwrap();
+    let history = client
+        .list_object_versions()
+        .bucket(&bucket)
+        .prefix("installations/test/checks/")
+        .send()
+        .await
+        .unwrap();
     assert!(
-        client
-            .list_objects_v2()
-            .bucket(&bucket)
-            .send()
-            .await
-            .unwrap()
-            .contents()
-            .is_empty()
+        history.versions().is_empty(),
+        "probe left an object version"
+    );
+    assert!(
+        history.delete_markers().is_empty(),
+        "probe left a delete marker"
     );
 
     let directory = TempDir::new().unwrap();
