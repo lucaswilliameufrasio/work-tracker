@@ -443,9 +443,46 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
             .unwrap()
             .is_some()
     );
+    sqlx::query("UPDATE registration_policy SET mode='open'")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    for email in [
+        "signup@example.test",
+        "SIGNUP@example.test",
+        "reset@example.test",
+    ] {
+        reset_mail.request_signup(email).await.unwrap();
+    }
+    let (first, second) = tokio::join!(
+        reset_mail.resume_signups("https://tracker.example.test"),
+        reset_mail.resume_signups("https://tracker.example.test")
+    );
+    first.unwrap();
+    second.unwrap();
+    let signup: Value = {
+        let calls = captured.lock().unwrap();
+        assert_eq!(calls.len(), before + 2);
+        serde_json::from_str(&calls.last().unwrap().body).unwrap()
+    };
+    assert_eq!(signup["template"], "puxiri-signup");
+    assert_eq!(signup["to"], "signup@example.test");
+    let proof =
+        puxiri::auth::SessionToken::parse(signup["data"]["token"].as_str().unwrap()).unwrap();
+    assert!(
+        puxiri::auth::signup::register(
+            database.pool(),
+            &proof,
+            "Signup",
+            "fixture-signup-passphrase".into(),
+            Utc::now()
+        )
+        .await
+        .unwrap()
+    );
     drop(reset_mail);
     drop(resets);
-    let before = before + 1;
+    let before = before + 2;
     database.close().await;
     drop(database);
     let reopened = Database::open(directory.path()).await.unwrap();

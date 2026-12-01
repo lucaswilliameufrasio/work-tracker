@@ -114,6 +114,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         if let Err(error) = mail.resume_password_resets(origin.as_str()).await {
                             tracing::warn!(%error,"password reset delivery failed");
                         }
+                        if let Err(error) = mail.resume_signups(origin.as_str()).await {
+                            tracing::warn!(%error,"signup email delivery failed");
+                        }
                         tokio::select! {
                             _ = mail_shutdown.changed() => break,
                             _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {}

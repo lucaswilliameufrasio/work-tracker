@@ -113,6 +113,80 @@ pub struct MailSenderStore {
 }
 
 impl MailSenderStore {
+    pub async fn request_signup(&self, address: &str) -> Result<(), MailError> {
+        let Ok(email) = crate::auth::normalize_email_address(address) else {
+            return Ok(());
+        };
+        if email.address.len() > 254 {
+            return Ok(());
+        }
+        let now = chrono::Utc::now();
+        let mut tx = crate::db::admitted_write(&self.pool).await?;
+        sqlx::query("INSERT INTO signup_mail_requests(address_key,address,requested_at,pending)
+            SELECT ?1,?2,?3,1 WHERE EXISTS(SELECT 1 FROM mail_sender)
+            AND EXISTS(SELECT 1 FROM registration_policy WHERE mode='open')
+            AND EXISTS(SELECT 1 FROM installation_login WHERE source='puxiri')
+            AND NOT EXISTS(SELECT 1 FROM user_emails WHERE address_key=?1)
+            AND NOT EXISTS(SELECT 1 FROM blocked_mail_addresses WHERE address_key=?1)
+            AND (SELECT count(*) FROM signup_mail_requests WHERE requested_at>?4)<100
+            ON CONFLICT(address_key) DO UPDATE SET requested_at=excluded.requested_at,address=excluded.address,pending=1
+            WHERE signup_mail_requests.requested_at<=?4")
+            .bind(email.key).bind(email.address).bind(format_timestamp(now)).bind(format_timestamp(now-chrono::TimeDelta::hours(1))).execute(&mut **tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn resume_signups(&self, origin: &str) -> Result<(), MailError> {
+        let now = chrono::Utc::now();
+        let mut tx = crate::db::admitted_write(&self.pool).await?;
+        sqlx::query("DELETE FROM signup_mail_requests WHERE requested_at<=?")
+            .bind(format_timestamp(now - chrono::TimeDelta::hours(1)))
+            .execute(&mut **tx)
+            .await?;
+        sqlx::query("DELETE FROM local_signup_tokens WHERE expires_at<=?")
+            .bind(format_timestamp(now))
+            .execute(&mut **tx)
+            .await?;
+        tx.commit().await?;
+        for _ in 0..8 {
+            let mut tx = crate::db::admitted_write(&self.pool).await?;
+            let recipient:Option<String>=sqlx::query_scalar("UPDATE signup_mail_requests SET pending=0 WHERE address_key=(SELECT address_key FROM signup_mail_requests WHERE pending=1 ORDER BY requested_at LIMIT 1) RETURNING address").fetch_optional(&mut **tx).await?;
+            let Some(address) = recipient else {
+                tx.commit().await?;
+                break;
+            };
+            let revision:Option<i64>=sqlx::query_scalar("SELECT MAX(revision) FROM mail_sender_revisions WHERE EXISTS(SELECT 1 FROM mail_sender)").fetch_one(&mut **tx).await?;
+            tx.commit().await?;
+            let Some(revision) = revision else { continue };
+            let Some(token) = crate::auth::signup::issue(&self.pool, &address, chrono::Utc::now())
+                .await
+                .map_err(|_| MailError::Unknown)?
+            else {
+                continue;
+            };
+            let content = Content {
+                subject: "Cadastro no Puxiri".into(),
+                text: format!(
+                    "Abra {origin}, escolha Tenho um token de cadastro e use {} em até 30 minutos. Se não solicitou o cadastro, ignore esta mensagem.",
+                    token.expose()
+                ),
+                template: Some("puxiri-signup"),
+                variables: json!({"origin":origin,"token":token.expose()}),
+            };
+            let receipt = self
+                .send_message(
+                    Some(revision),
+                    &address,
+                    &uuid::Uuid::now_v7().to_string(),
+                    content,
+                )
+                .await?;
+            let mut tx = crate::db::admitted_write(&self.pool).await?;
+            Self::record_receipt(&mut tx, revision, &receipt.provider_message_id, &address).await?;
+            tx.commit().await?;
+        }
+        Ok(())
+    }
     /// Only queue confirmed accounts. The HTTP response never reports whether
     /// this inserted a row; the provider is contacted by the periodic worker.
     pub async fn request_password_reset(&self, address: &str) -> Result<(), MailError> {

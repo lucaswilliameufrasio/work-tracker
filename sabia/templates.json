@@ -41,6 +41,13 @@
         {"key":"token","label":"Token de recuperação","type":"string","required":true}
       ],
       "preview_data":{"origin":"https://example.test","token":"EXEMPLO"}
+    },
+    {
+      "id":"puxiri-signup","application_id":null,"template_key":"puxiri-signup","name":"Cadastro no Puxiri","channel":"email","locale":"pt-BR","editor_mode":"text",
+      "subject_template":"Cadastro no Puxiri",
+      "text_source":"Abra {{origin}}, escolha Tenho um token de cadastro e use {{token}} em até 30 minutos. Se não solicitou o cadastro, ignore esta mensagem.",
+      "variables":[{"key":"origin","label":"Instalação","type":"url","required":true},{"key":"token","label":"Token de cadastro","type":"string","required":true}],
+      "preview_data":{"origin":"https://example.test","token":"EXEMPLO"}
     }
   ]
 }
