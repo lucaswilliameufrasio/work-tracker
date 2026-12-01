@@ -215,6 +215,26 @@ try {
           /Rascunho de CAPTCHA: turnstile em signup\.example\.test \(testado\)/,
         ),
       ).toBeVisible();
+      await page
+        .getByText('Configurar rascunho de CAPTCHA', { exact: true })
+        .click();
+      await page.getByLabel('Hostname do desafio').fill('next.example.test');
+      await page.getByLabel('Chave pública do widget').fill('fixture-public');
+      await page
+        .getByLabel('Segredo do provedor CAPTCHA')
+        .fill('fixture-private');
+      await page
+        .getByRole('button', { name: 'Salvar rascunho de CAPTCHA' })
+        .click();
+      await expect(
+        page.getByText(
+          /Rascunho de CAPTCHA: turnstile em next\.example\.test \(aguardando teste\)/,
+        ),
+      ).toBeVisible();
+      await expect(page.getByLabel('Segredo do provedor CAPTCHA')).toHaveValue(
+        '',
+      );
+      await expect(activate).toHaveCount(0);
       assert.deepEqual(external, []);
       await context.close();
       continue;

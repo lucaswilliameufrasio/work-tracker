@@ -539,6 +539,8 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     r#"{"email":"invitee@example.test","role":"member","projects":[]}"#.to_owned()
                 } else if operation_id == "registrationDomainPolicy" {
                     r#"{"action":"deny","domain":"example.invalid"}"#.to_owned()
+                } else if operation_id == "saveCaptchaDraft" {
+                    serde_json::json!({"provider":"turnstile","hostname":"captcha.example.test","sitekey":"fixture-site","secret":"fixture-secret"}).to_string()
                 } else if operation_id == "activateTestedCaptcha" {
                     serde_json::json!({"revision":Uuid::now_v7(),"expected_change":0,"flows":{"signup":true,"login":false,"recovery":false}}).to_string()
                 } else if matches!(operation_id, "disableActiveCaptcha" | "rollbackCaptcha") {

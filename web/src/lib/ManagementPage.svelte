@@ -125,6 +125,10 @@
   let domain = $state('');
   let domainAction = $state('check');
   let nextMode = $state('');
+  let captchaProvider = $state('turnstile');
+  let captchaHost = $state('');
+  let captchaSiteKey = $state('');
+  let captchaSecret = $state('');
   let signupFlow = $state(false);
   let recoveryFlow = $state(false);
   let loginFlow = $state(false);
@@ -920,6 +924,60 @@
       {:else}
         <p>Nenhum rascunho de CAPTCHA configurado.</p>
       {/if}
+      <details>
+        <summary>Configurar rascunho de CAPTCHA</summary>
+        <form
+          onsubmit={(event) => {
+            event.preventDefault();
+            void mutate(
+              'captcha',
+              '/api/v1/admin/captcha/draft',
+              {
+                provider: captchaProvider,
+                hostname: captchaHost,
+                sitekey: captchaSiteKey,
+                secret: captchaSecret,
+                expected_revision: panel.captchaDraft?.revision,
+              },
+              'Rascunho salvo. Teste a nova revisão antes de ativá-la.',
+            );
+            captchaSecret = '';
+          }}
+        >
+          <label
+            >Provedor do desafio<select bind:value={captchaProvider}
+              ><option value="turnstile">Turnstile</option><option
+                value="hcaptcha">hCaptcha</option
+              ><option value="recaptcha_v2">reCAPTCHA v2</option></select
+            ></label
+          >
+          <label
+            >Hostname do desafio<input
+              required
+              bind:value={captchaHost}
+            /></label
+          >
+          <label
+            >Chave pública do widget<input
+              required
+              maxlength="256"
+              bind:value={captchaSiteKey}
+            /></label
+          >
+          <label
+            >Segredo do provedor CAPTCHA<input
+              required
+              type="password"
+              autocomplete="new-password"
+              maxlength="4096"
+              bind:value={captchaSecret}
+            /></label
+          >
+          <button type="submit" disabled={busy}
+            >Salvar rascunho de CAPTCHA</button
+          >
+        </form>
+      </details>
       {#if panel.lastCaptchaChange}
         <p>
           Última alteração de CAPTCHA: {panel.lastCaptchaChange.label} em

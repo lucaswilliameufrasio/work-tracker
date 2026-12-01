@@ -27,6 +27,7 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
         .route("/api/v1/admin/overview", get(overview))
         .route("/api/v1/admin/registration/domain", post(domain_policy))
         .route("/api/v1/admin/registration/mode", post(registration_mode))
+        .route("/api/v1/admin/captcha/draft", post(save_captcha_draft))
         .route("/api/v1/admin/captcha/rollback", post(rollback_captcha))
         .route(
             "/api/v1/admin/captcha/disable",
@@ -802,6 +803,63 @@ async fn rollback_captcha(
     )
     .await
     .map_err(captcha_change_error)?;
+    tx.commit().await.map_err(|_| storage_unavailable())?;
+    Ok(no_store(ChangeBody { changed: true }))
+}
+
+async fn save_captcha_draft(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Input {
+        provider: String,
+        hostname: String,
+        sitekey: String,
+        secret: String,
+        expected_revision: Option<uuid::Uuid>,
+    }
+    let (parts, body) = request.into_parts();
+    let token = authenticated_token(&state, &parts).await?;
+    if parts.uri.query().is_some() {
+        return Err(malformed_query());
+    }
+    let input: Input = read_json(body).await?;
+    let secret = zeroize::Zeroizing::new(input.secret);
+    let mut tx = crate::db::admitted_write(state.database.pool())
+        .await
+        .map_err(|_| storage_unavailable())?;
+    authorize_settings(&state, &mut tx, &token).await?;
+    let revision: Option<String> =
+        sqlx::query_scalar("SELECT revision FROM captcha_draft WHERE singleton=1")
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(|_| storage_unavailable())?;
+    if revision != input.expected_revision.map(|v| v.to_string()) {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "captcha_changed",
+            "Review the current CAPTCHA draft",
+            false,
+        ));
+    }
+    crate::auth::captcha_draft::save_in_transaction(
+        &mut tx,
+        &state.security.master_key(),
+        &input.provider,
+        &input.hostname,
+        &input.sitekey,
+        &secret,
+    )
+    .await
+    .map_err(|e| {
+        if e.is::<sqlx::Error>() {
+            storage_unavailable()
+        } else {
+            ApiError::invalid_field("captcha", "Check the hostname, provider and keys")
+        }
+    })?;
     tx.commit().await.map_err(|_| storage_unavailable())?;
     Ok(no_store(ChangeBody { changed: true }))
 }

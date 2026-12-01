@@ -14,6 +14,19 @@ pub async fn save(
     sitekey: &str,
     secret: &str,
 ) -> Result<Uuid, Box<dyn std::error::Error>> {
+    let mut tx = crate::db::admitted_write(pool).await?;
+    let revision = save_in_transaction(&mut tx, key, provider, hostname, sitekey, secret).await?;
+    tx.commit().await?;
+    Ok(revision)
+}
+pub(crate) async fn save_in_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    key: &MasterKey,
+    provider: &str,
+    hostname: &str,
+    sitekey: &str,
+    secret: &str,
+) -> Result<Uuid, Box<dyn std::error::Error>> {
     let hostname = normalize_domain(hostname).ok_or("expected a DNS hostname")?;
     if !matches!(provider, "turnstile" | "hcaptcha" | "recaptcha_v2")
         || sitekey.is_empty()
@@ -37,11 +50,9 @@ pub async fn save(
         .map_err(|_| "cannot protect provider secret")?;
     let mut envelope = nonce.as_ref().to_vec();
     envelope.extend_from_slice(&ciphertext);
-    let mut tx = crate::db::admitted_write(pool).await?;
     sqlx::query("INSERT INTO captcha_draft(singleton,revision,provider,hostname,sitekey,encrypted_secret) VALUES(1,?,?,?,?,?)
         ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,provider=excluded.provider,hostname=excluded.hostname,sitekey=excluded.sitekey,encrypted_secret=excluded.encrypted_secret,tested_at=NULL")
         .bind(revision.to_string()).bind(provider).bind(hostname).bind(sitekey).bind(envelope).execute(&mut **tx).await?;
-    tx.commit().await?;
     Ok(revision)
 }
 

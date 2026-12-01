@@ -241,6 +241,7 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
         ("/api/v1/admin/registration/mode", "post"),
         ("/api/v1/admin/captcha/disable", "post"),
         ("/api/v1/admin/captcha/activate", "post"),
+        ("/api/v1/admin/captcha/draft", "post"),
         ("/api/v1/admin/captcha/rollback", "post"),
         ("/api/v1/admin/overview", "head"),
         ("/api/v1/admin/people", "get"),
