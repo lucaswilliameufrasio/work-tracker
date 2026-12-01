@@ -591,6 +591,8 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
     // Objects Puxiri did not write must survive retention.
     let foreign = [
         "installations/test/generations/not-a-generation/keep.txt",
+        "installations/test/generations/00000000-0000-0000-0000-000000000001/0000/notes.ltx",
+        "installations/test/generations/ffffffff-ffff-ffff-ffff-ffffffffffff/_meta/notes.json",
         "installations/test/notes.txt",
     ];
     for key in foreign {
@@ -634,7 +636,7 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
         .collect();
     for key in &keys {
         if let Some(rest) = key.strip_prefix("installations/test/generations/")
-            && let Some((generation, _)) = rest.split_once('/')
+            && let Some((generation, "_meta/repository.json")) = rest.split_once('/')
             && uuid::Uuid::parse_str(generation).is_ok()
         {
             generations.insert(generation.to_owned());

@@ -488,8 +488,29 @@ async fn prune_remote(
     Ok(removed)
 }
 
-/// Every object under `{prefix}/generations/{uuid}/`. Keys that do not name a
-/// generation are left out, so retention never deletes what Puxiri did not write.
+fn is_replication_object(relative: &str) -> bool {
+    if relative == "_meta/repository.json" {
+        return true;
+    }
+    let Some((level, name)) = relative.split_once('/') else {
+        return false;
+    };
+    let Some((first, last)) = name
+        .strip_suffix(".ltx")
+        .and_then(|stem| stem.split_once('-'))
+    else {
+        return false;
+    };
+    let hex = |value: &str, width: usize| {
+        value.len() == width
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    };
+    hex(level, 4) && hex(first, 16) && hex(last, 16) && first != "0000000000000000" && first <= last
+}
+
+/// Ignore unrelated keys even when their parent is a canonical generation UUID.
 async fn list_generation_objects(remote: &RemoteReplica) -> io::Result<Vec<(Uuid, String)>> {
     let prefix = remote.generations_prefix();
     let mut objects = Vec::new();
@@ -514,7 +535,7 @@ async fn list_generation_objects(remote: &RemoteReplica) -> io::Result<Vec<(Uuid
                 continue;
             };
             // Only the exact form Puxiri writes; another spelling of the same UUID is not ours.
-            if generation.hyphenated().to_string() != segment || rest.is_empty() {
+            if generation.hyphenated().to_string() != segment || !is_replication_object(rest) {
                 continue;
             }
             objects.push((generation, key.to_owned()));
