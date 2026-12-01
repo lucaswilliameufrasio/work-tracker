@@ -2,7 +2,11 @@ use sqlx::{Sqlite, Transaction};
 
 /// An explicit DNS domain rule matches the domain and its subdomains.
 pub fn normalize_domain(value: &str) -> Option<String> {
-    let domain = value.trim().trim_end_matches('.').to_ascii_lowercase();
+    let value = value.trim();
+    let domain = value
+        .strip_suffix('.')
+        .unwrap_or(value)
+        .to_ascii_lowercase();
     if domain.len() > 253
         || domain.split('.').any(|label| {
             label.is_empty()
@@ -105,4 +109,20 @@ pub async fn import_list(
     sqlx::query("INSERT INTO disposable_list_state(id,version) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET version=excluded.version").bind(version).execute(&mut **tx).await?;
     tx.commit().await?;
     Ok(domains.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_domain;
+
+    #[test]
+    fn accepts_one_dns_root_dot_but_rejects_empty_labels() {
+        assert_eq!(
+            normalize_domain(" EXAMPLE.test. ").as_deref(),
+            Some("example.test")
+        );
+        for invalid in ["a..example.test", "example.test..", ".example.test", "."] {
+            assert_eq!(normalize_domain(invalid), None);
+        }
+    }
 }
