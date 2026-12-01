@@ -68,6 +68,8 @@ Por padrão, ativar uma revisão protege o pedido de cadastro. Para proteger som
 
 Para não sobrescrever uma mudança feita por outro administrador, passe `--expected-change N` ao ativar, desativar ou restaurar a configuração. Use o número da última alteração mostrado em `/gestao`, ou `0` antes da primeira ativação. A revisão identifica o rascunho; o número muda também quando os fluxos da mesma revisão são alterados.
 
+Se o painel estiver inacessível, `puxiri captcha-status --data-dir /caminho/dos/dados` consulta o SQLite em modo de leitura, sem credenciais do provedor ou chave mestra. Use `active_revision` para desativar, `last_change_revision` para restaurar e `change_number` em `--expected-change`. Uma revisão `null` indica que ela não existe.
+
 Se uma troca de configuração causar problemas, pare o servidor e execute `puxiri signup-captcha --action rollback --revision REVISAO_DA_ULTIMA_ALTERACAO`. O comando restaura a última configuração ativa anterior, inclusive credencial e fluxos, sem exigir um novo desafio. Funciona também após `disable`; repetir o rollback não alterna configurações. Na primeira ativação ainda não há uma configuração anterior: use `disable` para desligá-la.
 
 A sessão inicial de setup permite configurar a instalação. Para entrar novamente por senha, um administrador da instalação precisa ter o autenticador ativo, inclusive se a conta foi criada antes desta exigência. Membros sem o privilégio de administração da instalação podem continuar entrando apenas com senha se não tiverem ativado o autenticador.

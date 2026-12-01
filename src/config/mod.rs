@@ -58,7 +58,12 @@ pub enum Command {
         #[arg(long,value_parser=clap::value_parser!(i64).range(1..=365))]
         days: i64,
     },
-    /// Activate a tested CAPTCHA on local signup requests or disable that active revision.
+    /// Read the current CAPTCHA revision and last change without starting the server.
+    CaptchaStatus {
+        #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+    },
+    /// Activate a tested CAPTCHA, disable it, or restore the preceding configuration.
     SignupCaptcha {
         /// Also require the widget when requesting a password reset.
         #[arg(long)]

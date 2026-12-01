@@ -49,6 +49,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .init();
     match Cli::parse().command {
+        Command::CaptchaStatus { data_dir } => {
+            use sqlx::{
+                Connection,
+                sqlite::{SqliteConnectOptions, SqliteConnection},
+            };
+            let options = SqliteConnectOptions::new()
+                .filename(data_dir.join("puxiri.sqlite3"))
+                .read_only(true);
+            let mut db = SqliteConnection::connect_with(&options).await?;
+            let (active, last_revision, change): (Option<String>, Option<String>, i64) =
+                sqlx::query_as(
+                    "SELECT (SELECT revision FROM signup_captcha WHERE singleton=1),
+                        (SELECT revision FROM signup_captcha_changes ORDER BY id DESC LIMIT 1),
+                        (SELECT coalesce(max(id),0) FROM signup_captcha_changes)",
+                )
+                .fetch_one(&mut db)
+                .await?;
+            println!(
+                "{}",
+                serde_json::json!({"active_revision":active,"last_change_revision":last_revision,"change_number":change})
+            );
+            Ok(())
+        }
         Command::SignupCaptcha {
             protect_recovery,
             protect_login,

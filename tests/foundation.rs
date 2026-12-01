@@ -17,6 +17,47 @@ async fn application() -> (TempDir, Arc<Database>, Router) {
     (directory, database, router)
 }
 
+#[tokio::test]
+async fn captcha_status_reports_emergency_revision_without_initializing_data() {
+    let directory = TempDir::new().unwrap();
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_puxiri"))
+            .arg("captcha-status")
+            .arg("--data-dir")
+            .arg(directory.path())
+            .output()
+            .unwrap()
+    };
+    assert!(!run().status.success());
+    assert!(directory.path().read_dir().unwrap().next().is_none());
+    let database = Database::open(directory.path()).await.unwrap();
+    let status = || {
+        let output = run();
+        assert!(output.status.success(), "{:?}", output.stderr);
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    assert_eq!(
+        status(),
+        json!({"active_revision":null,"last_change_revision":null,"change_number":0})
+    );
+    let revision = uuid::Uuid::now_v7();
+    sqlx::query("INSERT INTO captcha_draft(singleton,revision,provider,hostname,sitekey,encrypted_secret,tested_at) VALUES(1,?,'turnstile','example.test','site',X'00','tested')").bind(revision.to_string()).execute(database.pool()).await.unwrap();
+    puxiri::auth::captcha_draft::set_signup(database.pool(), revision, true)
+        .await
+        .unwrap();
+    assert_eq!(
+        status(),
+        json!({"active_revision":revision,"last_change_revision":revision,"change_number":1})
+    );
+    puxiri::auth::captcha_draft::set_signup(database.pool(), revision, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        status(),
+        json!({"active_revision":null,"last_change_revision":revision,"change_number":2})
+    );
+}
+
 async fn request(router: &Router, method: Method, path: &str) -> axum::response::Response {
     router
         .clone()
