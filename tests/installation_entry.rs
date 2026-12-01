@@ -17,6 +17,72 @@ use tempfile::TempDir;
 #[path = "support/totp.rs"]
 mod totp;
 
+#[cfg(unix)]
+#[tokio::test]
+async fn terminal_enrollment_activates_only_after_confirmation() {
+    let (directory, db, entry) = harness().await;
+    let now = Utc::now();
+    let token = SetupTokenStore::new(db.pool().clone())
+        .issue(now)
+        .await
+        .unwrap();
+    entry
+        .complete_puxiri_setup(&token, builtin("enrollment-passphrase"), now)
+        .await
+        .unwrap();
+    drop(entry);
+    db.close().await;
+    drop(db);
+    let args = ["enroll-totp", "--email", "ada@example.test", "--data-dir"];
+    let denied = std::process::Command::new(env!("CARGO_BIN_EXE_puxiri"))
+        .args(args)
+        .arg(directory.path())
+        .output()
+        .unwrap();
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+    // A private pseudo-terminal drives the actual operator prompts. No key
+    // or code is included in diagnostics, command arguments or test output.
+    let check = std::process::Command::new("python3")
+        .args([
+            "-c",
+            r#"
+import base64, hashlib, hmac, os, pty, re, select, subprocess, sys, time
+master, slave = pty.openpty()
+proc = subprocess.Popen(sys.argv[1:], stdin=slave, stdout=slave, stderr=slave)
+os.close(slave)
+try:
+    output = b''
+    while b'code to activate:' not in output:
+        assert select.select([master], [], [], 10)[0]
+        output += os.read(master, 4096)
+    secret = re.search(rb'\r?\n([A-Z2-7]{32})\r?\n', output).group(1)
+    step = int(time.time()) // 30
+    digest = hmac.digest(base64.b32decode(secret), step.to_bytes(8,'big'), hashlib.sha1)
+    offset = digest[-1] & 15
+    code = (int.from_bytes(digest[offset:offset+4], 'big') & 0x7fffffff) % 1000000
+    os.write(master, f'{code:06d}\n'.encode())
+    assert proc.wait(timeout=10) == 0
+finally:
+    proc.kill()
+    proc.wait()
+    os.close(master)
+"#,
+            env!("CARGO_BIN_EXE_puxiri"),
+        ])
+        .args(args)
+        .arg(directory.path())
+        .status()
+        .unwrap();
+    assert!(check.success());
+    let db = Database::open(directory.path()).await.unwrap();
+    let active: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM mfa_credentials WHERE activated_at IS NOT NULL")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(active, 1);
+}
+
 #[tokio::test]
 async fn enrolled_local_login_requires_a_fresh_code() {
     use puxiri::auth::mfa::{TotpSecretBox, store::TotpCredentialStore};

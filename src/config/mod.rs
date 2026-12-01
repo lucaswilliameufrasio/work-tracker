@@ -35,6 +35,15 @@ pub enum Command {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
     },
+    /// Enroll a local password account in authenticator verification from an interactive terminal.
+    EnrollTotp {
+        #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+        #[arg(long = "master-key", env = "PUXIRI_MASTER_KEY")]
+        master_key_path: Option<PathBuf>,
+        #[arg(long)]
+        email: String,
+    },
     /// Set issue trash retention for this installation (default: 30 days).
     TrashRetention {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]

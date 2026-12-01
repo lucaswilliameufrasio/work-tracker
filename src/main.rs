@@ -43,13 +43,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             });
             let master_key_path = master_key_path.unwrap_or_else(|| data_dir.join("master.key"));
             // A secret manager can supply the key so it does not live only beside the database.
-            let master_key = match std::env::var("PUXIRI_MASTER_KEY_BASE64")
-                .ok()
-                .filter(|value| !value.trim().is_empty())
-            {
-                Some(encoded) => MasterKeyStore::from_base64(&encoded, &master_key_path)?,
-                None => MasterKeyStore::load_or_create(&master_key_path)?,
-            };
+            let master_key = installation_key(&master_key_path, true)?;
             let browser_entry = browser_origin.is_some();
             let activity_origin = browser_origin.clone();
             let mail =
@@ -226,7 +220,61 @@ async fn main() -> Result<(), Box<dyn Error>> {
             database.close().await;
             Ok(())
         }
+        Command::EnrollTotp {
+            data_dir,
+            master_key_path,
+            email,
+        } => {
+            use puxiri::auth::{
+                mfa::{TotpSecretBox, store::TotpCredentialStore},
+                normalize_email_address,
+            };
+            if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+                return Err("authenticator enrollment requires an interactive terminal".into());
+            }
+            let email = normalize_email_address(&email)?;
+            let db = Database::open(&data_dir).await?;
+            let id:String=sqlx::query_scalar("SELECT e.user_id FROM user_emails e JOIN users u ON u.id=e.user_id JOIN password_credentials p ON p.user_id=e.user_id JOIN organization_members m ON m.user_id=e.user_id AND m.organization_id=1 WHERE e.address_key=? AND e.confirmed_at IS NOT NULL AND u.state='active' AND EXISTS(SELECT 1 FROM installation_login WHERE source='puxiri')").bind(email.key).fetch_optional(db.pool()).await?.ok_or("active local password account not found")?;
+            let key = installation_key(
+                &master_key_path.unwrap_or_else(|| data_dir.join("master.key")),
+                false,
+            )?;
+            let store = TotpCredentialStore::new(db.pool().clone(), TotpSecretBox::new(key));
+            let user = uuid::Uuid::parse_str(&id)?;
+            let enrollment = store.begin_enrollment(user, Utc::now()).await?;
+            println!(
+                "Enter this setup key in your authenticator (TOTP, SHA-1, 6 digits, 30 seconds):\n{}",
+                enrollment.secret_for_display()
+            );
+            println!("Enter the current six-digit code to activate:");
+            let mut code = zeroize::Zeroizing::new(String::new());
+            std::io::stdin().read_line(&mut code)?;
+            if !store
+                .confirm_enrollment(user, code.trim(), Utc::now())
+                .await?
+            {
+                return Err("code not accepted; authenticator was not activated".into());
+            }
+            db.close().await;
+            println!("Authenticator activated.");
+            Ok(())
+        }
     }
+}
+
+fn installation_key(
+    path: &std::path::Path,
+    allow_create: bool,
+) -> Result<puxiri::auth::master_key::MasterKey, Box<dyn Error>> {
+    if let Ok(encoded) = std::env::var("PUXIRI_MASTER_KEY_BASE64")
+        && !encoded.trim().is_empty()
+    {
+        return Ok(MasterKeyStore::from_base64(&encoded, path)?);
+    }
+    if !allow_create && !path.try_exists()? {
+        return Err("original installation master key required".into());
+    }
+    Ok(MasterKeyStore::load_or_create(path)?)
 }
 
 async fn shutdown_signal() {
