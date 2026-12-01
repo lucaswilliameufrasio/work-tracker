@@ -20,7 +20,12 @@ struct Verification {
 }
 
 impl Verification {
-    fn check(&self, hostname: &str, now: DateTime<Utc>) -> Result<(), VerificationError> {
+    fn check(
+        &self,
+        hostname: &str,
+        now: DateTime<Utc>,
+        provider: CheckboxProvider,
+    ) -> Result<(), VerificationError> {
         let timestamp = self
             .challenge_ts
             .as_deref()
@@ -30,7 +35,7 @@ impl Verification {
             (TimeDelta::zero()..TimeDelta::minutes(2)).contains(&age)
         });
         if self.success
-            && self.score.is_none()
+            && (matches!(provider, CheckboxProvider::Hcaptcha(_)) || self.score.is_none())
             && recent
             && self
                 .hostname
@@ -44,6 +49,12 @@ impl Verification {
     }
 }
 
+#[derive(Clone, Copy)]
+enum CheckboxProvider {
+    RecaptchaV2,
+    Hcaptcha(uuid::Uuid),
+}
+
 /// Redeem a checkbox response once, without forwarding an address or retrying
 /// an ambiguous request. A successful diagnostic consumes the response.
 pub async fn verify(secret: &str, response: &str, hostname: &str) -> Result<(), VerificationError> {
@@ -52,7 +63,7 @@ pub async fn verify(secret: &str, response: &str, hostname: &str) -> Result<(), 
         secret,
         response,
         hostname,
-        None,
+        CheckboxProvider::RecaptchaV2,
     )
     .await
 }
@@ -68,7 +79,7 @@ pub async fn verify_hcaptcha(
         secret,
         response,
         hostname,
-        Some(sitekey),
+        CheckboxProvider::Hcaptcha(sitekey),
     )
     .await
 }
@@ -78,7 +89,7 @@ async fn verify_at(
     secret: &str,
     response: &str,
     hostname: &str,
-    sitekey: Option<uuid::Uuid>,
+    provider: CheckboxProvider,
 ) -> Result<(), VerificationError> {
     let hostname = super::registration_domains::normalize_domain(hostname)
         .ok_or(VerificationError::Rejected)?;
@@ -91,7 +102,10 @@ async fn verify_at(
         .retry(reqwest::retry::never())
         .build()
         .map_err(|_| VerificationError::Unavailable)?;
-    let sitekey = sitekey.map(|id| id.to_string());
+    let sitekey = match provider {
+        CheckboxProvider::RecaptchaV2 => None,
+        CheckboxProvider::Hcaptcha(id) => Some(id.to_string()),
+    };
     let mut form = vec![("secret", secret), ("response", response)];
     if let Some(key) = sitekey.as_deref() {
         form.push(("sitekey", key));
@@ -118,7 +132,7 @@ async fn verify_at(
     }
     let verification: Verification =
         serde_json::from_slice(&body).map_err(|_| VerificationError::Unavailable)?;
-    verification.check(&hostname, Utc::now())
+    verification.check(&hostname, Utc::now(), provider)
 }
 
 #[cfg(test)]
@@ -142,7 +156,7 @@ mod tests {
                 if fields["response"]=="h-test" {
                     assert_eq!(fields.len(),3);
                     assert_eq!(fields["sitekey"],uuid::Uuid::nil().to_string());
-                    return Json(serde_json::json!({"success":true,"hostname":"tracker.example.test","challenge_ts":Utc::now().to_rfc3339()}));
+                    return Json(serde_json::json!({"success":true,"score":0.9,"hostname":"tracker.example.test","challenge_ts":Utc::now().to_rfc3339()}));
                 }
                 assert_eq!(fields.len(),2);
                 assert_eq!(fields["secret"],"fixture +&");
@@ -159,7 +173,7 @@ mod tests {
             "fixture +&",
             "h-test",
             "tracker.example.test",
-            Some(uuid::Uuid::nil()),
+            CheckboxProvider::Hcaptcha(uuid::Uuid::nil()),
         )
         .await
         .unwrap();
@@ -168,7 +182,7 @@ mod tests {
             "fixture +&",
             "test=token",
             "TRACKER.example.test.",
-            None,
+            CheckboxProvider::RecaptchaV2,
         )
         .await
         .unwrap();
@@ -178,7 +192,7 @@ mod tests {
                 "fixture +&",
                 "test=token",
                 "tracker.example.test",
-                None
+                CheckboxProvider::RecaptchaV2
             )
             .await,
             Err(VerificationError::Rejected)
@@ -195,17 +209,18 @@ mod tests {
             challenge_ts: Some(now.to_rfc3339()),
             score: None,
         };
-        assert!(reply.check("example.test", now).is_ok());
-        assert!(reply.check("other.example.test", now).is_err());
+        let provider = CheckboxProvider::RecaptchaV2;
+        assert!(reply.check("example.test", now, provider).is_ok());
+        assert!(reply.check("other.example.test", now, provider).is_err());
         assert!(
             reply
-                .check("example.test", now + TimeDelta::minutes(2))
+                .check("example.test", now + TimeDelta::minutes(2), provider)
                 .is_err()
         );
         reply.score = Some(1.0);
-        assert!(reply.check("example.test", now).is_err());
+        assert!(reply.check("example.test", now, provider).is_err());
         reply.score = None;
         reply.success = false;
-        assert!(reply.check("example.test", now).is_err());
+        assert!(reply.check("example.test", now, provider).is_err());
     }
 }
