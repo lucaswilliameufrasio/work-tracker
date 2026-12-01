@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import SignupChallenge from './SignupChallenge.svelte';
   import {
     completePuxiriSetup,
     confirmEmail,
@@ -53,8 +54,11 @@
   let clientId = $state('');
   let clientSecret = $state('');
   const controller = new AbortController();
+  let captchaToken = $state('');
+  let captchaAttempt = $state(0);
 
   function changeMode(next: typeof mode) {
+    captchaToken = '';
     mode = next;
     verificationToken = '';
     password = '';
@@ -159,7 +163,11 @@
         return;
       }
       if (mode === 'signupRequest') {
-        await requestLocalSignup(email, controller.signal);
+        await requestLocalSignup(
+          email,
+          controller.signal,
+          captchaToken || undefined,
+        );
         changeMode('signup');
         notice =
           'Se o endereço puder receber a mensagem, enviaremos um token de cadastro válido por 30 minutos.';
@@ -208,6 +216,10 @@
       }
       globalThis.location.assign('/projects');
     } catch (error) {
+      if (mode === 'signupRequest') {
+        captchaToken = '';
+        captchaAttempt++;
+      }
       if (!controller.signal.aborted) {
         submitState = rejected(error);
       }
@@ -426,7 +438,17 @@
           >
         </details>{/if}
     {/if}
-    <button type="submit" disabled={submitState.type === 'submitting'}>
+    {#if mode === 'signupRequest' && status.signup_captcha}
+      {#key captchaAttempt}<SignupChallenge
+          config={status.signup_captcha}
+          change={(token) => (captchaToken = token)}
+        />{/key}
+    {/if}
+    <button
+      type="submit"
+      disabled={submitState.type === 'submitting' ||
+        (mode === 'signupRequest' && !!status.signup_captcha && !captchaToken)}
+    >
       {status.setup_required
         ? 'Continuar'
         : mode === 'signup'

@@ -1,4 +1,8 @@
 export type InstallationStatus = {
+  signup_captcha?: {
+    provider: 'turnstile' | 'hcaptcha' | 'recaptcha_v2';
+    sitekey: string;
+  };
   setup_required: boolean;
   invitations_enabled?: boolean;
   open_registration?: boolean;
@@ -95,6 +99,7 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
     'login',
     'invitations_enabled',
     'open_registration',
+    'signup_captcha',
   ]);
   if (typeof body.setup_required !== 'boolean') {
     return invalid();
@@ -107,6 +112,21 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
     return invalid();
   }
   const result: InstallationStatus = { setup_required: body.setup_required };
+  if (body.signup_captcha !== undefined) {
+    const { provider, sitekey } = fields(body.signup_captcha, [
+      'provider',
+      'sitekey',
+    ]);
+    if (
+      (provider !== 'turnstile' &&
+        provider !== 'hcaptcha' &&
+        provider !== 'recaptcha_v2') ||
+      typeof sitekey !== 'string' ||
+      !sitekey
+    )
+      return invalid();
+    result.signup_captcha = { provider, sitekey };
+  }
   if (body.open_registration !== undefined) {
     if (typeof body.open_registration !== 'boolean') return invalid();
     result.open_registration = body.open_registration;
@@ -313,12 +333,16 @@ export async function confirmEmail(
   if (response.status !== 200) throw new EntryRequestError(response.status);
 }
 
-export async function requestLocalSignup(email: string, signal: AbortSignal) {
+export async function requestLocalSignup(
+  email: string,
+  signal: AbortSignal,
+  captcha_response?: string,
+) {
   const response = await send(
     '/api/v1/auth/puxiri/signup/request',
     'POST',
     signal,
-    { email },
+    { email, captcha_response },
   );
   if (response.status !== 200) throw new EntryRequestError(response.status);
 }

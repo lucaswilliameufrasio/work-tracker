@@ -111,7 +111,7 @@ async fn ready(State(database): State<Arc<Database>>) -> Response {
         .into_response()
 }
 
-async fn frontend(request: Request) -> Response {
+async fn frontend(State(database): State<Arc<Database>>, request: Request) -> Response {
     let path = request.uri().path().trim_start_matches('/');
     if path.split('/').next().is_some_and(|prefix| {
         matches!(
@@ -170,12 +170,42 @@ async fn frontend(request: Request) -> Response {
     } else {
         Body::from(asset.data.into_owned())
     };
-    (
+    let mut response = (
         [
             (header::CONTENT_TYPE, mime.as_ref()),
             (header::CACHE_CONTROL, cache),
         ],
         body,
     )
-        .into_response()
+        .into_response();
+    if path.is_empty() || path == "index.html" {
+        let provider:Option<String>=match sqlx::query_scalar("SELECT provider FROM signup_captcha WHERE singleton=1 AND EXISTS(SELECT 1 FROM registration_policy WHERE mode='open') AND EXISTS(SELECT 1 FROM installation_login WHERE source='puxiri')").fetch_optional(database.pool()).await {
+            Ok(provider)=>provider, Err(_)=>return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        };
+        let sources = match provider.as_deref() {
+            Some("turnstile") => Some((
+                "https://challenges.cloudflare.com",
+                "https://challenges.cloudflare.com",
+            )),
+            Some("hcaptcha") => Some((
+                "https://hcaptcha.com https://*.hcaptcha.com",
+                "https://hcaptcha.com https://*.hcaptcha.com",
+            )),
+            Some("recaptcha_v2") => Some((
+                "https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
+                "https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
+            )),
+            _ => None,
+        };
+        if let Some((scripts, frames)) = sources {
+            let csp = format!(
+                "default-src 'self'; script-src 'self' {scripts}; frame-src {frames}; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' {frames}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            );
+            response.headers_mut().insert(
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_str(&csp).expect("static provider policy"),
+            );
+        }
+    }
+    response
 }
