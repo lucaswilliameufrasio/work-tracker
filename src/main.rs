@@ -249,14 +249,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("Enter the current six-digit code to activate:");
             let mut code = zeroize::Zeroizing::new(String::new());
             std::io::stdin().read_line(&mut code)?;
-            if !store
-                .confirm_enrollment(user, code.trim(), Utc::now())
+            let Some(codes) = store
+                .confirm_with_recovery_codes(
+                    user,
+                    code.trim(),
+                    Utc::now(),
+                    puxiri::auth::recovery::RecoveryCodePolicy::new(8)?,
+                )
                 .await?
-            {
+            else {
                 return Err("code not accepted; authenticator was not activated".into());
-            }
+            };
             db.close().await;
             println!("Authenticator activated.");
+            println!("Save these single-use recovery codes offline. They will not be shown again:");
+            for recovery_code in codes.codes() {
+                println!("{recovery_code}");
+            }
             Ok(())
         }
     }

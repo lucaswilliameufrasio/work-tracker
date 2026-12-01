@@ -10,12 +10,21 @@ use super::{
     EncryptedTotpSecret, TotpError, TotpPolicy, TotpSecret, TotpSecretBox, TotpSecretBoxError,
     step_up::RecentMfaProof,
 };
+use crate::auth::recovery::{
+    RecoveryCodeBatch, RecoveryCodeError, RecoveryCodePolicy, RecoveryCodeStore,
+};
 use crate::auth::time::format_timestamp;
 
 const PENDING_ENROLLMENT_LIFETIME: TimeDelta = TimeDelta::minutes(10);
+enum EnrollmentResult {
+    InvalidCode,
+    Activated(Option<RecoveryCodeBatch>),
+}
 
 #[derive(Debug, Error)]
 pub enum TotpCredentialError {
+    #[error("recovery codes could not be issued")]
+    RecoveryCodes(#[from] RecoveryCodeError),
     #[error("user account is not active")]
     UserNotActive,
     #[error("user already has an active TOTP credential")]
@@ -159,6 +168,34 @@ impl TotpCredentialStore {
         code: &str,
         now: DateTime<Utc>,
     ) -> Result<bool, TotpCredentialError> {
+        Ok(matches!(
+            self.finish_enrollment(user_id, code, now, None).await?,
+            EnrollmentResult::Activated(_)
+        ))
+    }
+
+    pub async fn confirm_with_recovery_codes(
+        &self,
+        user_id: Uuid,
+        code: &str,
+        now: DateTime<Utc>,
+        policy: RecoveryCodePolicy,
+    ) -> Result<Option<RecoveryCodeBatch>, TotpCredentialError> {
+        match self
+            .finish_enrollment(user_id, code, now, Some(policy))
+            .await?
+        {
+            EnrollmentResult::InvalidCode => Ok(None),
+            EnrollmentResult::Activated(codes) => Ok(codes),
+        }
+    }
+    async fn finish_enrollment(
+        &self,
+        user_id: Uuid,
+        code: &str,
+        now: DateTime<Utc>,
+        policy: Option<RecoveryCodePolicy>,
+    ) -> Result<EnrollmentResult, TotpCredentialError> {
         let user_id_text = user_id.to_string();
         let now_text = format_timestamp(now);
         let mut transaction = crate::db::admitted_write(&self.pool).await?;
@@ -228,7 +265,7 @@ impl TotpCredentialStore {
             secret.matching_step(code, now, None, TotpPolicy::authenticator_default());
         let Some(matched_step) = matched_step else {
             transaction.rollback().await?;
-            return Ok(false);
+            return Ok(EnrollmentResult::InvalidCode);
         };
         let matched_step =
             i64::try_from(matched_step).map_err(|_| TotpCredentialError::InvalidCredential)?;
@@ -256,8 +293,17 @@ impl TotpCredentialStore {
             now,
         )
         .await?;
+        let codes = if let Some(policy) = policy {
+            Some(
+                RecoveryCodeStore::new(self.pool.clone())
+                    .issue_in_transaction(&mut transaction, &user_id_text, policy, now)
+                    .await?,
+            )
+        } else {
+            None
+        };
         transaction.commit().await?;
-        Ok(true)
+        Ok(EnrollmentResult::Activated(codes))
     }
 
     /// Verifies and consumes a newer TOTP step inside the caller's transaction.

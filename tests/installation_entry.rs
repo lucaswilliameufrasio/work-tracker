@@ -85,6 +85,8 @@ finally:
             .await
             .unwrap();
     assert_eq!(active, 1);
+    let codes:i64=sqlx::query_scalar("SELECT COUNT(DISTINCT code_hash) FROM recovery_codes WHERE consumed_at IS NULL AND invalidated_at IS NULL").fetch_one(db.pool()).await.unwrap();
+    assert_eq!(codes, 8);
 }
 
 #[tokio::test]

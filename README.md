@@ -38,6 +38,8 @@ Para ativar o autenticador de uma conta local, pare o servidor e execute `puxiri
 
 A sessão inicial de setup permite configurar a instalação. Para entrar novamente por senha, um administrador da instalação precisa ter o autenticador ativo, inclusive se a conta foi criada antes desta exigência. Membros sem o privilégio de administração da instalação podem continuar entrando apenas com senha se não tiverem ativado o autenticador.
 
+Após confirmar a ativação pelo terminal, guarde os oito códigos de recuperação em local privado fora do servidor. Eles são exibidos uma vez; o SQLite guarda apenas os hashes. Esses códigos não são aceitos no campo de login do autenticador.
+
 Emails de atribuição e comentário começam desligados. Configure o remetente e libere a categoria em `/gestao`; cada pessoa pode desativá-la nas preferências do sino. Para Sabiá, o template de atividade está em `sabia/templates.json`. O servidor verifica os novos avisos a cada 30 segundos, usa o email primário confirmado e não envia avisos anteriores à ativação nem com mais de 24 horas. O teto padrão é de 100 tentativas por dia no fuso da organização. Com o servidor parado, altere com `puxiri activity-email-budget --data-dir /caminho/dos/dados --limit 50`. Uma tentativa de resultado desconhecido não é repetida automaticamente.
 
 Após uma recusa por limite do provedor (HTTP 429), um email de atividade pode ter até cinco tentativas no total. Cada tentativa usa a configuração de remetente original, conta no teto diário e revalida o destinatário e a relevância do aviso. O intervalo começa em um minuto e respeita `Retry-After`.
