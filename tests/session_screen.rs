@@ -455,6 +455,47 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         .await
         .unwrap();
     fixtures.push(json!({"kind":"domain-admin","token":admin_session.token.expose()}));
+    let jobs = puxiri::jobs::JobStore::new(database.pool().clone());
+    let now = Utc::now();
+    let earlier = now - chrono::TimeDelta::hours(1);
+    for (label, available_at) in [
+        ("expired", earlier),
+        ("running", earlier),
+        ("overdue", earlier),
+        ("ready", now),
+        ("scheduled", now + chrono::TimeDelta::hours(1)),
+    ] {
+        jobs.enqueue(
+            puxiri::jobs::JobSpec {
+                job_kind: "fixture".into(),
+                payload_version: 1,
+                payload: json!({}),
+                dedupe_key: label.into(),
+                source_outbox_event_id: None,
+                available_at,
+                max_attempts: 3,
+            },
+            10,
+            earlier,
+        )
+        .await
+        .unwrap();
+        match label {
+            "expired" => {
+                jobs.claim_next(earlier, chrono::TimeDelta::minutes(1))
+                    .await
+                    .unwrap()
+                    .unwrap();
+            }
+            "running" => {
+                jobs.claim_next(now, chrono::TimeDelta::hours(1))
+                    .await
+                    .unwrap()
+                    .unwrap();
+            }
+            _ => {}
+        }
+    }
     let tested = puxiri::auth::captcha_draft::save(
         database.pool(),
         &key,

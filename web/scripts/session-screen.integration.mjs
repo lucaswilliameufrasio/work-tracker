@@ -135,8 +135,11 @@ try {
       await expect(
         page.getByRole('region', { name: 'Fila de trabalhos' }),
       ).toContainText(
-        'Prontos para execução: 0. Em execução com reserva válida: 0. Reservas expiradas: 0.',
+        'Prontos para execução: 2. Em execução com reserva válida: 1. Reservas expiradas: 1.',
       );
+      await expect(
+        page.getByRole('region', { name: 'Fila de trabalhos' }),
+      ).toContainText('Jobs aguardando execução há mais de cinco minutos: 1');
       await expect(
         page
           .getByRole('paragraph')
