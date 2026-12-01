@@ -156,6 +156,13 @@ try {
       await expect(
         page.getByText(/CAPTCHA ativo: turnstile em signup\.example\.test/),
       ).toContainText('Fluxos configurados: recuperação de senha.');
+      const staleCaptcha = await context.newPage();
+      await staleCaptcha.goto(`${origin}/gestao`);
+      const staleDisable = staleCaptcha.getByRole('button', {
+        name: 'Desativar CAPTCHA',
+        exact: true,
+      });
+      await expect(staleDisable).toBeVisible();
       page.once('dialog', (dialog) => dialog.accept());
       await page
         .getByRole('button', { name: 'Desativar CAPTCHA', exact: true })
@@ -178,6 +185,24 @@ try {
         page.getByText(/CAPTCHA ativo: turnstile em signup\.example\.test/),
       ).toContainText('Fluxos configurados: recuperação de senha.');
       await expect(rollback).toHaveCount(0);
+      // Rollback restored the same revision seen by the second tab. Only the
+      // change number distinguishes its old snapshot from the current policy.
+      staleCaptcha.once('dialog', (dialog) => dialog.accept());
+      const conflict = staleCaptcha.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/v1/admin/captcha/disable',
+      );
+      await staleDisable.click();
+      assert.equal((await conflict).status(), 409);
+      await expect(staleCaptcha.getByRole('status')).toContainText(
+        'A configuração de CAPTCHA mudou.',
+      );
+      await expect(
+        staleCaptcha.getByText(
+          /CAPTCHA ativo: turnstile em signup\.example\.test/,
+        ),
+      ).toContainText('Fluxos configurados: recuperação de senha.');
+      await staleCaptcha.close();
       page.once('dialog', (dialog) => dialog.accept());
       await page
         .getByRole('button', { name: 'Desativar CAPTCHA', exact: true })
