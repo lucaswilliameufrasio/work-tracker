@@ -125,6 +125,8 @@ Com as variáveis `PUXIRI_REPLICATION_S3_*` do destino configuradas, execute `pu
 
 A retenção da réplica S3 conta gerações com manifesto publicado. Uma transferência interrompida antes do manifesto pode deixar segmentos no bucket; esses segmentos não são pontos de restauração e não reduzem o número de gerações completas mantidas. O Puxiri deixa esses objetos parciais intactos.
 
+Em buckets com versionamento, a retenção remove as gerações antigas da listagem atual. O S3 pode manter marcadores de exclusão e versões anteriores que continuam ocupando espaço. Para limitar esse espaço, configure no bucket a expiração de versões não atuais no prefixo dedicado à réplica, conforme o prazo de recuperação da instalação.
+
 Em um host isolado, use a mesma versão do Puxiri, as variáveis `PUXIRI_REPLICATION_S3_*` do destino e um diretório novo e privado. Não inicie `serve` no volume vazio: uma captura automática poderia publicar outra geração no mesmo prefixo.
 
 ```sh

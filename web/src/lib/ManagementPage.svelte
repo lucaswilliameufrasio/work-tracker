@@ -880,7 +880,7 @@
           : `, atual desde ${new Date(panel.replication.generationStartedAt).toLocaleString('pt-BR')}`}.
         Aqui fica só a atual{panel.replication.remote === undefined
           ? '.'
-          : `; no S3 ficam as ${panel.replication.retainedGenerations} mais recentes.`}
+          : `; no S3, a retenção mantém visíveis as ${panel.replication.retainedGenerations} gerações publicadas mais recentes.`}
       </p>
       {#if panel.replication.remote === undefined}
         <p>S3: não configurado</p>
@@ -906,6 +906,11 @@
           {#if panel.replication.remote.uploadFailed}
             · o último envio falhou
           {/if}
+        </p>
+        <p class="hint">
+          Em buckets com versionamento, remover uma geração não libera o espaço
+          das versões anteriores. A expiração dessas versões depende da política
+          do bucket.
         </p>
       {/if}
       <p class="hint">

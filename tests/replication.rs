@@ -416,17 +416,7 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     assert!(diagnostic.contains("probe key: installations/test/checks/"));
 
     client.create_bucket().bucket(&bucket).send().await.unwrap();
-    client
-        .put_bucket_versioning()
-        .bucket(&bucket)
-        .versioning_configuration(
-            aws_sdk_s3::types::VersioningConfiguration::builder()
-                .status(aws_sdk_s3::types::BucketVersioningStatus::Enabled)
-                .build(),
-        )
-        .send()
-        .await
-        .unwrap();
+    enable_versioning(&client, &bucket).await;
     let ready = check.output().unwrap();
     assert!(ready.status.success());
     assert!(
@@ -632,6 +622,7 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
     let settings = remote_settings(&endpoint, &bucket);
     let client = test_client(&endpoint, &settings);
     client.create_bucket().bucket(&bucket).send().await.unwrap();
+    enable_versioning(&client, &bucket).await;
     // Objects Puxiri did not write must survive retention.
     let foreign = [
         "installations/test/generations/not-a-generation/keep.txt",
@@ -689,6 +680,26 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
         }
     }
     assert_eq!(generations.len(), 2, "{keys:?}");
+    let history = client
+        .list_object_versions()
+        .bucket(&bucket)
+        .prefix("installations/test/generations/")
+        .send()
+        .await
+        .unwrap();
+    let retired = history
+        .delete_markers()
+        .iter()
+        .filter_map(|marker| marker.key())
+        .find(|key| key.ends_with("/_meta/repository.json"))
+        .expect("retention must hide the retired manifest");
+    assert!(
+        history
+            .versions()
+            .iter()
+            .any(|version| version.key() == Some(retired)),
+        "the bucket retains noncurrent versions after ordinary deletion"
+    );
     for key in foreign {
         assert!(keys.iter().any(|listed| listed == key), "{key} was deleted");
     }
@@ -708,6 +719,20 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
         labels(&path),
         vec!["first".to_owned(), "second".to_owned(), "third".to_owned()]
     );
+}
+
+async fn enable_versioning(client: &aws_sdk_s3::Client, bucket: &str) {
+    client
+        .put_bucket_versioning()
+        .bucket(bucket)
+        .versioning_configuration(
+            aws_sdk_s3::types::VersioningConfiguration::builder()
+                .status(aws_sdk_s3::types::BucketVersioningStatus::Enabled)
+                .build(),
+        )
+        .send()
+        .await
+        .unwrap();
 }
 
 fn test_client(endpoint: &str, settings: &replication::RemoteSettings) -> aws_sdk_s3::Client {
