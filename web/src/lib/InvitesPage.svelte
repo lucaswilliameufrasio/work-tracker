@@ -79,6 +79,37 @@
     null,
   );
   let readingHistory = $state(false);
+  let waiting = $state<{
+    items: { id: string; email: string; requested_at: string }[];
+    next: string | null;
+  } | null>(null);
+  let loadingWaiting = $state(false);
+  let waitingError = $state('');
+  async function readWaiting(before?: string) {
+    if (loadingWaiting) return;
+    loadingWaiting = true;
+    waitingError = '';
+    try {
+      const response = await fetch(
+        `/api/v1/invitations/waiting${before ? `?before=${encodeURIComponent(before)}` : ''}`,
+        { cache: 'no-store', signal: controller.signal },
+      );
+      if (!response.ok) {
+        waiting = null;
+        waitingError =
+          response.status === 403
+            ? 'Somente owners e administradores da organização podem consultar os cadastros.'
+            : 'Não foi possível consultar os cadastros.';
+        return;
+      }
+      waiting = await response.json();
+    } catch {
+      waiting = null;
+      waitingError = 'Não foi possível consultar os cadastros.';
+    } finally {
+      loadingWaiting = false;
+    }
+  }
   let historyError = $state('');
   let confirmId = $state<string | null>(null);
   async function cancelInvite(id: string) {
@@ -377,6 +408,39 @@
     </p>
     <p>Token de uso único: <code>{view.token}</code></p>
   {:else}
+    <section aria-label="Cadastros aguardando aprovação">
+      <h2>Cadastros aguardando aprovação</h2>
+      <button
+        type="button"
+        disabled={loadingWaiting}
+        onclick={() => void readWaiting()}>Consultar cadastros</button
+      >
+      {#if waitingError}<p role="alert">{waitingError}</p>{/if}
+      {#if waiting}
+        {#if !waiting.items.length}<p>Nenhum cadastro nesta página.</p>{:else}
+          <ul>
+            {#each waiting.items as item (item.id)}<li>
+                {item.email}
+                <button
+                  type="button"
+                  disabled={view.type !== 'editing'}
+                  onclick={() => {
+                    email = item.email;
+                    projects = [];
+                    changeRole('member');
+                  }}>Usar no convite</button
+                >
+              </li>{/each}
+          </ul>
+        {/if}
+        {#if waiting.next}<button
+            type="button"
+            disabled={loadingWaiting}
+            onclick={() => void readWaiting(waiting?.next ?? undefined)}
+            >Próximos cadastros</button
+          >{/if}
+      {/if}
+    </section>
     <form onsubmit={(event) => void submit(event)}>
       <label>
         Email

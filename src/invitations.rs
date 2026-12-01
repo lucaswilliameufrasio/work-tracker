@@ -1103,6 +1103,28 @@ pub(crate) async fn list_page(
         .bind(format_timestamp(now)).bind(before).fetch_all(&mut **tx).await?)
 }
 
+#[derive(sqlx::FromRow, serde::Serialize)]
+pub(crate) struct WaitingRegistration {
+    pub id: String,
+    email: String,
+    requested_at: String,
+}
+
+pub(crate) async fn waiting_page(
+    tx: &mut Transaction<'_, sqlx::Sqlite>,
+    actor: &str,
+    before: Option<String>,
+) -> Result<Vec<WaitingRegistration>, OrganizationInvitationError> {
+    if !is_organization_admin(&load_organization_context(tx, actor).await?) {
+        return Err(OrganizationInvitationError::Forbidden);
+    }
+    Ok(sqlx::query_as("SELECT p.user_id AS id,e.address AS email,p.requested_at
+        FROM pending_registrations p JOIN users u ON u.id=p.user_id AND u.state='active'
+        JOIN user_emails e ON e.user_id=p.user_id AND e.is_primary=1 AND e.confirmed_at IS NOT NULL
+        WHERE p.user_id<COALESCE(?,'~') AND NOT EXISTS(SELECT 1 FROM organization_members m WHERE m.user_id=p.user_id)
+        ORDER BY p.user_id DESC LIMIT 26").bind(before).fetch_all(&mut **tx).await?)
+}
+
 fn is_organization_admin(context: &AccessContext) -> bool {
     matches!(
         context.organization_role(),

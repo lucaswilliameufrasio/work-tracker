@@ -943,6 +943,15 @@ pub fn browser_document() -> Value {
         &["items", "next"],
     );
     let params = vec![json!({"name":"before","in":"query","schema":uuid})];
+    let waiting = object(
+        json!({"id":uuid,"email":{"type":"string"},"requested_at":{"type":"string","format":"date-time"}}),
+        &["id", "email", "requested_at"],
+    );
+    document["components"]["schemas"]["WaitingRegistrations"] = object(
+        json!({"items":{"type":"array","maxItems":25,"items":waiting},"next":{"anyOf":[uuid,{"type":"null"}]}}),
+        &["items", "next"],
+    );
+    document["paths"]["/api/v1/invitations/waiting"] = json!({"get":operation("waitingRegistrations",Some("WaitingRegistrations"),params.clone(),"List verified applicants for organization owners and administrators."),"head":operation("waitingRegistrationsHead",None,params.clone(),"Headers only.")});
     document["paths"]["/api/v1/invitations"]["get"] = operation(
         "invitationHistory",
         Some("InvitationHistory"),

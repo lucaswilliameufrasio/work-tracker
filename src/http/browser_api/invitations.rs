@@ -96,6 +96,37 @@ pub(super) async fn list(
     ))
 }
 
+pub(super) async fn waiting(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiErrorAlias> {
+    let (parts, _) = request.into_parts();
+    let token = authenticated_token(&state, &parts).await?;
+    let before = axum::extract::Query::<Page>::try_from_uri(&parts.uri)
+        .map_err(|_| malformed_query())?
+        .before
+        .map(|id| id.to_string());
+    let mut tx = state
+        .database
+        .pool()
+        .begin()
+        .await
+        .map_err(|_| storage_unavailable())?;
+    let actor = super::inbox::recipient(&state, &mut tx, &token).await?;
+    let mut items = crate::invitations::waiting_page(&mut tx, &actor, before)
+        .await
+        .map_err(invitation_error)?;
+    let next = if items.len() > 25 {
+        items.truncate(25);
+        items.last().map(|row| row.id.clone())
+    } else {
+        None
+    };
+    Ok(super::no_store(
+        serde_json::json!({"items":items,"next":next}),
+    ))
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct IssueInput {

@@ -44,6 +44,8 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
         ("/api/v1/invitations/cancel", "post"),
         ("/api/v1/invitations", "head"),
         ("/api/v1/invitations", "get"),
+        ("/api/v1/invitations/waiting", "get"),
+        ("/api/v1/invitations/waiting", "head"),
         ("/api/v1/me/activity-email", "get"),
         ("/api/v1/me/activity-email", "head"),
         ("/api/v1/me/activity-email", "put"),

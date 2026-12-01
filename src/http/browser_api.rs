@@ -163,6 +163,7 @@ pub(super) fn routes(
             "/api/v1/invitations",
             get(invitations::list).post(invitations::issue),
         )
+        .route("/api/v1/invitations/waiting", get(invitations::waiting))
         .route("/api/v1/invitations/cancel", post(invitations::cancel))
         .route(
             "/api/v1/mail/sender",

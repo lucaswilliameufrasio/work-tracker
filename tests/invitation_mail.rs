@@ -115,6 +115,41 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     let sessions = SessionStore::new(database.pool().clone(), policy());
     let session = sessions.issue(&owner, Utc::now()).await.unwrap();
     let app = http::router_with_browser_sessions(database.clone(), security.clone(), policy());
+    let applicant = Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO users(id,display_name,state,created_at,updated_at) VALUES(?,'Waiting','active','now','now')").bind(&applicant).execute(database.pool()).await.unwrap();
+    sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,confirmed_at,created_at) VALUES(?,?,'waiting@example.test','waiting@example.test',1,'now','now')").bind(Uuid::now_v7().to_string()).bind(&applicant).execute(database.pool()).await.unwrap();
+    sqlx::query("INSERT INTO pending_registrations(user_id,requested_at) VALUES(?,?)")
+        .bind(&applicant)
+        .bind(Utc::now().to_rfc3339())
+        .execute(database.pool())
+        .await
+        .unwrap();
+    let waiting = || {
+        mutation(
+            &security,
+            &session.token,
+            "GET",
+            "/api/v1/invitations/waiting",
+            "",
+        )
+    };
+    let (status, page) = json_of(app.clone().oneshot(waiting()).await.unwrap()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"][0]["email"], "waiting@example.test");
+    sqlx::query("UPDATE organization_members SET role='member' WHERE user_id=?")
+        .bind(&owner)
+        .execute(database.pool())
+        .await
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(waiting()).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    sqlx::query("UPDATE organization_members SET role='owner' WHERE user_id=?")
+        .bind(&owner)
+        .execute(database.pool())
+        .await
+        .unwrap();
 
     let (guest_status, _) = json_of(
         app.clone()
