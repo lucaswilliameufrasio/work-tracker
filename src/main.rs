@@ -53,6 +53,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             protect_recovery,
             protect_login,
             skip_signup,
+            expected_change,
             data_dir,
             revision,
             action,
@@ -62,9 +63,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 if protect_recovery || protect_login || skip_signup {
                     return Err("rollback restores the saved flows; omit protection flags".into());
                 }
-                puxiri::auth::captcha_draft::rollback(db.pool(), revision).await?;
+                puxiri::auth::captcha_draft::rollback_if_current(
+                    db.pool(),
+                    revision,
+                    expected_change,
+                )
+                .await?;
             } else {
-                puxiri::auth::captcha_draft::configure_flows(
+                puxiri::auth::captcha_draft::configure_if_current(
                     db.pool(),
                     revision,
                     action == "activate",
@@ -73,6 +79,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                         recovery: protect_recovery,
                         login: protect_login,
                     },
+                    expected_change,
                 )
                 .await?;
             }

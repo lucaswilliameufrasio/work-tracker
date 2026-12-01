@@ -210,6 +210,16 @@ pub async fn configure_flows(
     enable: bool,
     flows: CaptchaFlows,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    configure_if_current(pool, revision, enable, flows, None).await
+}
+
+pub async fn configure_if_current(
+    pool: &SqlitePool,
+    revision: Uuid,
+    enable: bool,
+    flows: CaptchaFlows,
+    expected_change: Option<i64>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let CaptchaFlows {
         signup,
         recovery,
@@ -219,6 +229,7 @@ pub async fn configure_flows(
         return Err("select at least one CAPTCHA flow".into());
     }
     let mut tx = crate::db::admitted_write(pool).await?;
+    check_change(&mut tx, expected_change).await?;
     let query = if enable {
         let unchanged:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM signup_captcha a JOIN captcha_draft d ON d.revision=a.revision WHERE a.revision=? AND d.tested_at IS NOT NULL AND a.protect_recovery=? AND a.protect_login=? AND a.protect_signup=?)")
             .bind(revision.to_string()).bind(recovery).bind(login).bind(signup).fetch_one(&mut **tx).await?;
@@ -254,7 +265,32 @@ pub async fn configure_flows(
 }
 
 pub async fn rollback(pool: &SqlitePool, expected: Uuid) -> Result<(), Box<dyn std::error::Error>> {
+    rollback_if_current(pool, expected, None).await
+}
+async fn check_change(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    expected: Option<i64>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(expected) = expected {
+        let actual: i64 =
+            sqlx::query_scalar("SELECT coalesce(max(id),0) FROM signup_captcha_changes")
+                .fetch_one(&mut **tx)
+                .await?;
+        if actual != expected {
+            return Err(
+                "CAPTCHA configuration changed; review the latest change before retrying".into(),
+            );
+        }
+    }
+    Ok(())
+}
+pub async fn rollback_if_current(
+    pool: &SqlitePool,
+    expected: Uuid,
+    expected_change: Option<i64>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut tx = crate::db::admitted_write(pool).await?;
+    check_change(&mut tx, expected_change).await?;
     let latest: Option<(String, bool)> = sqlx::query_as(
         "SELECT revision,is_rollback FROM signup_captcha_changes ORDER BY id DESC LIMIT 1",
     )
@@ -391,6 +427,19 @@ mod tests {
         };
         assert!(tested().await.unwrap());
         set_signup(pool, revision, true).await.unwrap();
+        let flows = || CaptchaFlows {
+            signup: true,
+            login: false,
+            recovery: false,
+        };
+        assert!(
+            configure_if_current(pool, revision, false, flows(), Some(0))
+                .await
+                .is_err()
+        );
+        configure_if_current(pool, revision, true, flows(), Some(1))
+            .await
+            .unwrap();
         assert!(
             verify_request(pool, &key, None, true)
                 .await
@@ -477,7 +526,14 @@ mod tests {
         verify_signup(pool, &key, None).await.unwrap();
         server.abort();
         assert!(rollback(pool, Uuid::now_v7()).await.is_err());
-        rollback(pool, revision).await.unwrap();
+        assert!(rollback_if_current(pool, revision, Some(1)).await.is_err());
+        let latest: i64 = sqlx::query_scalar("SELECT max(id) FROM signup_captcha_changes")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        rollback_if_current(pool, revision, Some(latest))
+            .await
+            .unwrap();
         assert!(verify_request(pool, &key, None, true).await.is_err());
         assert!(suspicious_login(pool, &key, peer, None, now).await.is_err());
         assert!(rollback(pool, revision).await.is_err());

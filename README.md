@@ -66,6 +66,8 @@ Use `--protect-login` para pedir um desafio no login local após três falhas do
 
 Por padrão, ativar uma revisão protege o pedido de cadastro. Para proteger somente a recuperação de senha, use `--skip-signup --protect-recovery` na ativação. `--skip-signup` também pode ser combinado com `--protect-login`. É necessário selecionar ao menos um fluxo; para desativar todos, use `--action disable`.
 
+Para não sobrescrever uma mudança feita por outro administrador, passe `--expected-change N` ao ativar, desativar ou restaurar a configuração. Use o número da última alteração mostrado em `/gestao`, ou `0` antes da primeira ativação. A revisão identifica o rascunho; o número muda também quando os fluxos da mesma revisão são alterados.
+
 Se uma troca de configuração causar problemas, pare o servidor e execute `puxiri signup-captcha --action rollback --revision REVISAO_DA_ULTIMA_ALTERACAO`. O comando restaura a última configuração ativa anterior, inclusive credencial e fluxos, sem exigir um novo desafio. Funciona também após `disable`; repetir o rollback não alterna configurações. Na primeira ativação ainda não há uma configuração anterior: use `disable` para desligá-la.
 
 A sessão inicial de setup permite configurar a instalação. Para entrar novamente por senha, um administrador da instalação precisa ter o autenticador ativo, inclusive se a conta foi criada antes desta exigência. Membros sem o privilégio de administração da instalação podem continuar entrando apenas com senha se não tiverem ativado o autenticador.

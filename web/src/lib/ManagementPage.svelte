@@ -67,7 +67,13 @@
 
   type Panel = {
     lastCaptchaChange:
-      { label: string; changedAt: string; revision: string } | undefined;
+      | {
+          label: string;
+          changedAt: string;
+          revision: string;
+          changeNumber: number;
+        }
+      | undefined;
     loginSource: string | undefined;
     mailConfigured: boolean;
     registrationMode: 'open' | 'disabled' | 'invite_only';
@@ -290,6 +296,9 @@
       if (
         !record(change) ||
         typeof change.revision !== 'string' ||
+        typeof change.change_number !== 'number' ||
+        !Number.isSafeInteger(change.change_number) ||
+        change.change_number < 1 ||
         typeof change.changed_at !== 'string' ||
         !Number.isFinite(Date.parse(change.changed_at))
       )
@@ -306,6 +315,7 @@
       )
         return undefined;
       lastCaptchaChange = {
+        changeNumber: change.change_number,
         label: labels[change.action],
         changedAt: change.changed_at,
         revision: change.revision,
@@ -834,7 +844,8 @@
             >{new Date(panel.lastCaptchaChange.changedAt).toLocaleString(
               'pt-BR',
             )}</time
-          >. Revisão: <code>{panel.lastCaptchaChange.revision}</code>.
+          >. Alteração nº {panel.lastCaptchaChange.changeNumber}. Revisão:
+          <code>{panel.lastCaptchaChange.revision}</code>.
         </p>
       {/if}
       <form

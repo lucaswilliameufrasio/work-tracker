@@ -69,6 +69,9 @@ pub enum Command {
         /// Leave signup unprotected when activating a recovery or login challenge.
         #[arg(long)]
         skip_signup: bool,
+        /// Apply only if this is still the latest change number (zero before first activation).
+        #[arg(long,value_parser=clap::value_parser!(i64).range(0..))]
+        expected_change: Option<i64>,
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
         #[arg(long)]

@@ -669,8 +669,8 @@ pub fn browser_document() -> Value {
         schemas
             .get_mut("InstallationOverview")
             .expect("overview schema")["properties"]["last_captcha_change"] = object(
-            json!({"revision":{"type":"string","format":"uuid"},"action":{"type":"string","enum":["activate","disable","rollback"]},"changed_at":{"type":"string","format":"date-time"}}),
-            &["revision", "action", "changed_at"],
+            json!({"change_number":{"type":"integer","minimum":1},"revision":{"type":"string","format":"uuid"},"action":{"type":"string","enum":["activate","disable","rollback"]},"changed_at":{"type":"string","format":"date-time"}}),
+            &["change_number", "revision", "action", "changed_at"],
         );
         schemas.insert(
             "ReplicationRemoteStatus".into(),
