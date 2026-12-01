@@ -45,11 +45,29 @@ export type CreatedProject = {
 export class EntryRequestError extends Error {
   readonly status: number;
 
-  constructor(status: number) {
+  constructor(
+    status: number,
+    readonly challenge?: 'rejected' | 'changed',
+  ) {
     super('Entry request failed');
     this.name = 'EntryRequestError';
     this.status = status;
   }
+}
+
+async function challengeRequestError(
+  response: Response,
+): Promise<EntryRequestError> {
+  if (response.status === 403 || response.status === 409) {
+    const payload: unknown = await response.json().catch(() => undefined);
+    if (record(payload)) {
+      if (response.status === 403 && payload.code === 'captcha_rejected')
+        return new EntryRequestError(403, 'rejected');
+      if (response.status === 409 && payload.code === 'captcha_changed')
+        return new EntryRequestError(409, 'changed');
+    }
+  }
+  return new EntryRequestError(response.status);
 }
 
 export class EntryClosed extends Error {
@@ -297,7 +315,7 @@ export async function loginPuxiri(
     captcha_response,
   });
   if (response.status !== 200) {
-    throw new EntryRequestError(response.status);
+    throw await challengeRequestError(response);
   }
 }
 export async function registerPuxiri(
@@ -336,7 +354,7 @@ export async function requestPasswordReset(
     signal,
     { email, captcha_response },
   );
-  if (response.status !== 200) throw new EntryRequestError(response.status);
+  if (response.status !== 200) throw await challengeRequestError(response);
 }
 
 export async function confirmEmail(
@@ -360,7 +378,7 @@ export async function requestLocalSignup(
     signal,
     { email, captcha_response },
   );
-  if (response.status !== 200) throw new EntryRequestError(response.status);
+  if (response.status !== 200) throw await challengeRequestError(response);
 }
 export async function completeLocalSignup(
   token: string,

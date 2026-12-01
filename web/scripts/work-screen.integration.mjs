@@ -449,6 +449,22 @@ export async function readWork(context, origin, fixture, artifacts) {
       signupPath,
       (route) =>
         route.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'permission_denied' }),
+        }),
+      { times: 1 },
+    );
+    await page
+      .getByRole('button', { name: 'Enviar token de cadastro' })
+      .click();
+    await expect(page.getByRole('alert')).toContainText(
+      'Não foi possível concluir o acesso.',
+    );
+    await page.route(
+      signupPath,
+      (route) =>
+        route.fulfill({
           status: 409,
           contentType: 'application/json',
           body: JSON.stringify({ code: 'captcha_changed' }),

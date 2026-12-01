@@ -85,27 +85,27 @@
 
   function rejected(error: unknown): SubmitState {
     if (error instanceof EntryRequestError) {
-      if (mode === 'login' && error.status === 403)
+      if (mode === 'login' && error.challenge === 'rejected')
         return {
           type: 'rejected',
           message: status.login_captcha
             ? 'Resolva o desafio antes de entrar novamente.'
             : 'Recarregue a página para verificar os requisitos de entrada.',
         };
-      if (mode === 'request' && (error.status === 403 || error.status === 409))
+      if (mode === 'request' && error.challenge !== undefined)
         return {
           type: 'rejected',
           message:
             'Recarregue a página e faça a verificação para solicitar a recuperação.',
         };
-      if (mode === 'signupRequest' && error.status === 409) {
+      if (mode === 'signupRequest' && error.challenge === 'changed') {
         return {
           type: 'rejected',
           message:
             'A configuração de cadastro mudou. Recarregue a página antes de solicitar outro token.',
         };
       }
-      if (mode === 'signupRequest' && error.status === 403) {
+      if (mode === 'signupRequest' && error.challenge === 'rejected') {
         return {
           type: 'rejected',
           message:
@@ -118,7 +118,7 @@
           message: 'Esses dados não foram aceitos.',
         };
       }
-      if (error.status === 409) {
+      if (error.status === 409 && (mode === 'login' || status.setup_required)) {
         return {
           type: 'rejected',
           message: status.setup_required
@@ -261,7 +261,7 @@
       if (
         mode === 'login' &&
         error instanceof EntryRequestError &&
-        error.status === 403
+        error.challenge === 'rejected'
       )
         loginChallengeRequired = true;
       if (
