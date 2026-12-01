@@ -27,5 +27,13 @@ pub(crate) async fn denied(
         return Ok(true);
     };
     let domain = domain.trim_end_matches('.').to_ascii_lowercase();
-    Ok(sqlx::query_scalar("WITH RECURSIVE suffix(name) AS (VALUES(?) UNION ALL SELECT substr(name,instr(name,'.')+1) FROM suffix WHERE instr(name,'.')>0) SELECT EXISTS(SELECT 1 FROM suffix JOIN denied_registration_domains ON domain=name)").bind(domain).fetch_one(&mut **tx).await?)
+    sqlx::query_scalar(
+        "WITH RECURSIVE suffix(name) AS (
+            VALUES(?) UNION ALL SELECT substr(name,instr(name,'.')+1)
+            FROM suffix WHERE instr(name,'.')>0
+        ) SELECT EXISTS(SELECT 1 FROM suffix JOIN denied_registration_domains ON domain=name)",
+    )
+    .bind(domain)
+    .fetch_one(&mut **tx)
+    .await
 }
