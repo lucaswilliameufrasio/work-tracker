@@ -25,6 +25,7 @@
     | 'capture'
     | 'restore'
     | 'remote-restore'
+    | 'remote-check'
     | 'mail'
     | 'ban'
     | 'unban'
@@ -558,6 +559,18 @@
       }
       const payload: unknown = await response.json();
       let notice = success;
+      if (action === 'remote-check' && record(payload)) {
+        notice = ['put', 'head', 'get', 'delete']
+          .map(
+            (op) =>
+              `${op.toUpperCase()}: ${payload[op] === true ? 'confirmado' : 'não confirmado'}`,
+          )
+          .join(' · ');
+        if (payload.delete !== true)
+          notice += ' Limpeza pelo Puxiri não confirmada.';
+        if (typeof payload.probe_key === 'string')
+          notice += ` Chave de teste: ${payload.probe_key}`;
+      }
       if (
         action === 'domain' &&
         record(payload) &&
@@ -951,6 +964,17 @@
         Restaurar em arquivo novo
       </button>
       {#if panel.replication.remote !== undefined}
+        <button
+          type="button"
+          disabled={busy}
+          onclick={() =>
+            void mutate(
+              'remote-check',
+              '/api/v1/admin/replication/remote/check',
+              {},
+              'Não foi possível interpretar o resultado do teste.',
+            )}>Testar acesso ao S3</button
+        >
         <button
           type="button"
           disabled={busy}

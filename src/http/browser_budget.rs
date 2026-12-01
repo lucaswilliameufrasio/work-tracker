@@ -330,6 +330,7 @@ fn json_admission(method: &axum::http::Method, path: &str) -> JsonAdmission {
             | (
                 &axum::http::Method::POST,
                 "/api/v1/admin/replication/remote/restore"
+                    | "/api/v1/admin/replication/remote/check"
             )
     ) {
         return JsonAdmission::Authenticated;

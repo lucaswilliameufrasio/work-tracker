@@ -732,6 +732,10 @@ pub fn browser_document() -> Value {
             ),
         );
         schemas.insert(
+            "ReplicationAccessReport".into(),
+            object(json!({"put":{"type":"boolean"},"head":{"type":"boolean"},"get":{"type":"boolean"},"delete":{"type":"boolean"},"probe_key":{"type":"string"}}),&["put","head","get","delete"]),
+        );
+        schemas.insert(
             "ReplicationRestore".into(),
             object(
                 json!({"file_name": {"type": "string", "minLength": 1, "maxLength": 80}}),
@@ -1225,6 +1229,10 @@ fn insert_admin_contract(paths: &mut serde_json::Map<String, Value>) {
             object(json!({}), &[]),
             headers.clone(),
         )}),
+    );
+    paths.insert(
+        "/api/v1/admin/replication/remote/check".into(),
+        json!({"post":authenticated_mutation("checkRemoteReplication","ReplicationAccessReport","200","Probe the configured destination with one disposable object. False means the capability was not confirmed. A partial result includes the probe key for inspection.",object(json!({}),&[]),headers.clone())}),
     );
     paths.insert(
         "/api/v1/admin/replication/remote/restore".into(),

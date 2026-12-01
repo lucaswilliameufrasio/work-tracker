@@ -704,6 +704,7 @@ async fn method_not_allowed(request: Request) -> Response {
                             | "/api/v1/admin/registration/mode"
                             | "/api/v1/admin/replication/restore"
                             | "/api/v1/admin/replication/remote/restore"
+                            | "/api/v1/admin/replication/remote/check"
                     )
                 })
             {

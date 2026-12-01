@@ -33,6 +33,7 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
         .route("/api/v1/admin/catalog", get(catalog))
         .route("/api/v1/admin/audit", get(audit))
         .route("/api/v1/admin/replication/capture", post(capture))
+        .route("/api/v1/admin/replication/remote/check", post(check_remote))
         .route("/api/v1/admin/replication/restore", post(restore))
         .route(
             "/api/v1/admin/replication/remote/restore",
@@ -565,6 +566,24 @@ async fn restore_remote(
     Ok(no_store(RestoreBody {
         file_name: report.file_name,
     }))
+}
+
+async fn check_remote(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    let (parts, _) = request.into_parts();
+    installation_admin(&state, &parts).await?;
+    let remote = state
+        .database
+        .remote_replica()
+        .ok_or_else(|| replication_error(ReplicationError::RemoteNotConfigured))?;
+    let _operation = state
+        .database
+        .replication_lock()
+        .try_lock()
+        .map_err(|_| replication_error(ReplicationError::Busy))?;
+    Ok(no_store(remote.check_capabilities().await))
 }
 
 async fn restore(

@@ -228,6 +228,24 @@ impl RemoteReplica {
 
     /// Exercise a unique disposable key, never a snapshot or generation.
     pub async fn check_access(&self) -> io::Result<String> {
+        let report = self.check_capabilities().await;
+        let results = [
+            ("PUT", report.put),
+            ("HEAD", report.head),
+            ("GET", report.get),
+            ("DELETE", report.delete),
+        ];
+        let summary = results
+            .iter()
+            .map(|(op, ok)| format!("{op}={}", if *ok { "ok" } else { "unconfirmed" }))
+            .collect::<Vec<_>>()
+            .join(" ");
+        match report.probe_key {
+            Some(key) => Err(io::Error::other(format!("{summary}; probe key: {key}"))),
+            None => Ok(summary),
+        }
+    }
+    pub(crate) async fn check_capabilities(&self) -> AccessReport {
         let key = format!("{}/checks/{}", self.prefix, Uuid::now_v7());
         let payload = Uuid::now_v7().to_string();
         let put = self
@@ -273,24 +291,15 @@ impl RemoteReplica {
             .set_version_id(version.map(str::to_owned))
             .send()
             .await;
-        let results = [
-            ("PUT", put.is_ok()),
-            (
-                "HEAD",
-                head.is_ok_and(|h| h.content_length() == Some(payload.len() as i64)),
-            ),
-            ("GET", matches),
-            ("DELETE", delete.is_ok()),
-        ];
-        let summary = results
-            .iter()
-            .map(|(op, ok)| format!("{op}={}", if *ok { "ok" } else { "unconfirmed" }))
-            .collect::<Vec<_>>()
-            .join(" ");
-        if results.iter().all(|(_, ok)| *ok) {
-            Ok(summary)
-        } else {
-            Err(io::Error::other(format!("{summary}; probe key: {key}")))
+        let put = put.is_ok();
+        let head = head.is_ok_and(|h| h.content_length() == Some(payload.len() as i64));
+        let delete = delete.is_ok();
+        AccessReport {
+            put,
+            head,
+            get: matches,
+            delete,
+            probe_key: (!(put && head && matches && delete)).then_some(key),
         }
     }
 
@@ -309,6 +318,16 @@ impl RemoteReplica {
 
 struct ProductGate {
     admission: Arc<WriteAdmission>,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct AccessReport {
+    put: bool,
+    head: bool,
+    get: bool,
+    delete: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    probe_key: Option<String>,
 }
 
 async fn probe_body_matches(
