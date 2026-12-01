@@ -303,7 +303,16 @@ pub async fn rollback_if_current(
     expected_change: Option<i64>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut tx = crate::db::admitted_write(pool).await?;
-    check_change(&mut tx, expected_change).await?;
+    rollback_in_transaction(&mut tx, expected, expected_change).await?;
+    tx.commit().await?;
+    Ok(())
+}
+pub(crate) async fn rollback_in_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    expected: Uuid,
+    expected_change: Option<i64>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    check_change(tx, expected_change).await?;
     let latest: Option<(String, bool)> = sqlx::query_as(
         "SELECT revision,is_rollback FROM signup_captcha_changes ORDER BY id DESC LIMIT 1",
     )
@@ -322,7 +331,6 @@ pub async fn rollback_if_current(
     sqlx::query("DELETE FROM previous_captcha")
         .execute(&mut **tx)
         .await?;
-    tx.commit().await?;
     Ok(())
 }
 

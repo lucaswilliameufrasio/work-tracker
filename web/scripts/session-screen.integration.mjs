@@ -166,6 +166,25 @@ try {
       await expect(
         page.getByText(/Última alteração de CAPTCHA: desativação/),
       ).toContainText(fixture.disabled_revision);
+      const rollback = page.getByRole('button', {
+        name: 'Restaurar CAPTCHA anterior',
+      });
+      page.once('dialog', (dialog) => dialog.accept());
+      await rollback.click();
+      await expect(
+        page.getByText(/Última alteração de CAPTCHA: restauração/),
+      ).toContainText(fixture.disabled_revision);
+      await expect(
+        page.getByText(/CAPTCHA ativo: turnstile em signup\.example\.test/),
+      ).toContainText('Fluxos configurados: recuperação de senha.');
+      await expect(rollback).toHaveCount(0);
+      page.once('dialog', (dialog) => dialog.accept());
+      await page
+        .getByRole('button', { name: 'Desativar CAPTCHA', exact: true })
+        .click();
+      await expect(
+        page.getByText('CAPTCHA desativado.', { exact: true }),
+      ).toBeVisible();
       await expect(
         page.getByText(
           /Rascunho de CAPTCHA: turnstile em signup\.example\.test \(testado\)/,

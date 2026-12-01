@@ -27,6 +27,7 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
         .route("/api/v1/admin/overview", get(overview))
         .route("/api/v1/admin/registration/domain", post(domain_policy))
         .route("/api/v1/admin/registration/mode", post(registration_mode))
+        .route("/api/v1/admin/captcha/rollback", post(rollback_captcha))
         .route(
             "/api/v1/admin/captcha/disable",
             post(configure_captcha::<false>),
@@ -89,6 +90,7 @@ struct ActiveCaptchaSummary {
 
 #[derive(Serialize, sqlx::FromRow)]
 struct CaptchaChangeSummary {
+    rollback_available: bool,
     change_number: i64,
     revision: String,
     action: String,
@@ -245,7 +247,7 @@ async fn overview(
     let (registration_mode,disposable_domain_count,disposable_list_version)=sqlx::query_as("SELECT mode,(SELECT count(*) FROM disposable_domains),(SELECT version FROM disposable_list_state WHERE id=1) FROM registration_policy WHERE id=1")
         .fetch_one(state.database.pool()).await.map_err(|_|storage_unavailable())?;
     Ok(no_store(OverviewBody {
-        last_captcha_change:sqlx::query_as("SELECT id AS change_number,revision, CASE WHEN is_rollback THEN 'rollback' ELSE action END AS action,changed_at FROM signup_captcha_changes ORDER BY id DESC LIMIT 1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
+        last_captcha_change:sqlx::query_as("SELECT id AS change_number,revision, CASE WHEN is_rollback THEN 'rollback' ELSE action END AS action,changed_at, EXISTS(SELECT 1 FROM previous_captcha) AND NOT is_rollback AS rollback_available FROM signup_captcha_changes ORDER BY id DESC LIMIT 1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         active_captcha:sqlx::query_as("SELECT revision,provider,hostname,protect_recovery,protect_login,protect_signup FROM signup_captcha WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         captcha_draft:sqlx::query_as("SELECT revision,provider,hostname,tested_at IS NOT NULL AS tested FROM captcha_draft WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         registration_mode,
@@ -757,18 +759,49 @@ async fn configure_captcha<const ENABLE: bool>(
         Some(input.expected_change),
     )
     .await
-    .map_err(|err| {
-        if err.is::<sqlx::Error>() {
-            storage_unavailable()
-        } else {
-            ApiError::new(
-                StatusCode::CONFLICT,
-                "captcha_changed",
-                "Review the current CAPTCHA configuration",
-                false,
-            )
-        }
-    })?;
+    .map_err(captcha_change_error)?;
+    tx.commit().await.map_err(|_| storage_unavailable())?;
+    Ok(no_store(ChangeBody { changed: true }))
+}
+fn captcha_change_error(err: Box<dyn std::error::Error>) -> ApiError {
+    if err.is::<sqlx::Error>() {
+        storage_unavailable()
+    } else {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "captcha_changed",
+            "Review the current CAPTCHA configuration",
+            false,
+        )
+    }
+}
+async fn rollback_captcha(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Input {
+        revision: uuid::Uuid,
+        expected_change: i64,
+    }
+    let (parts, body) = request.into_parts();
+    let token = authenticated_token(&state, &parts).await?;
+    if parts.uri.query().is_some() {
+        return Err(malformed_query());
+    }
+    let input: Input = read_json(body).await?;
+    let mut tx = crate::db::admitted_write(state.database.pool())
+        .await
+        .map_err(|_| storage_unavailable())?;
+    authorize_settings(&state, &mut tx, &token).await?;
+    crate::auth::captcha_draft::rollback_in_transaction(
+        &mut tx,
+        input.revision,
+        Some(input.expected_change),
+    )
+    .await
+    .map_err(captcha_change_error)?;
     tx.commit().await.map_err(|_| storage_unavailable())?;
     Ok(no_store(ChangeBody { changed: true }))
 }

@@ -669,8 +669,14 @@ pub fn browser_document() -> Value {
         schemas
             .get_mut("InstallationOverview")
             .expect("overview schema")["properties"]["last_captcha_change"] = object(
-            json!({"change_number":{"type":"integer","minimum":1},"revision":{"type":"string","format":"uuid"},"action":{"type":"string","enum":["activate","disable","rollback"]},"changed_at":{"type":"string","format":"date-time"}}),
-            &["change_number", "revision", "action", "changed_at"],
+            json!({"rollback_available":{"type":"boolean"},"change_number":{"type":"integer","minimum":1},"revision":{"type":"string","format":"uuid"},"action":{"type":"string","enum":["activate","disable","rollback"]},"changed_at":{"type":"string","format":"date-time"}}),
+            &[
+                "rollback_available",
+                "change_number",
+                "revision",
+                "action",
+                "changed_at",
+            ],
         );
         schemas.insert(
             "ReplicationRemoteStatus".into(),
@@ -951,6 +957,7 @@ pub fn browser_document() -> Value {
         &["mode"],
     );
     document["components"]["schemas"]["RegistrationMode"] = mode.clone();
+    document["paths"]["/api/v1/admin/captcha/rollback"] = json!({"post":authenticated_mutation("rollbackCaptcha","AccountChange","200","Restore the previous active configuration and its flows after checking the last observed change.",object(json!({"revision":{"type":"string","format":"uuid"},"expected_change":{"type":"integer","minimum":0}}),&["revision","expected_change"]),vec![])});
     document["paths"]["/api/v1/admin/captcha/activate"] = json!({"post":authenticated_mutation("activateTestedCaptcha","AccountChange","200","Activate a tested draft for the selected flows after checking the last observed change.",object(json!({"revision":{"type":"string","format":"uuid"},"expected_change":{"type":"integer","minimum":0},"flows":object(json!({"signup":{"type":"boolean"},"login":{"type":"boolean"},"recovery":{"type":"boolean"}}),&["signup","login","recovery"])}),&["revision","expected_change","flows"]),vec![])});
     document["paths"]["/api/v1/admin/captcha/disable"] = json!({"post":authenticated_mutation("disableActiveCaptcha","AccountChange","200","Disable the active CAPTCHA revision and record the change. A stale change number or revision returns 409.",object(json!({"revision":{"type":"string","format":"uuid"},"expected_change":{"type":"integer","minimum":0}}),&["revision","expected_change"]),vec![])});
     let mut mode_input = mode;

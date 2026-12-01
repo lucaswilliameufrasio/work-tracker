@@ -541,7 +541,7 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     r#"{"action":"deny","domain":"example.invalid"}"#.to_owned()
                 } else if operation_id == "activateTestedCaptcha" {
                     serde_json::json!({"revision":Uuid::now_v7(),"expected_change":0,"flows":{"signup":true,"login":false,"recovery":false}}).to_string()
-                } else if operation_id == "disableActiveCaptcha" {
+                } else if matches!(operation_id, "disableActiveCaptcha" | "rollbackCaptcha") {
                     serde_json::json!({"revision":Uuid::now_v7(),"expected_change":0}).to_string()
                 } else if operation_id == "setRegistrationMode" {
                     r#"{"mode":"invite_only"}"#.to_owned()
@@ -578,7 +578,7 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
             let status = documented_success(operation);
             if matches!(
                 operation_id,
-                "disableActiveCaptcha" | "activateTestedCaptcha"
+                "disableActiveCaptcha" | "activateTestedCaptcha" | "rollbackCaptcha"
             ) {
                 assert_eq!(
                     json(response, StatusCode::CONFLICT).await["code"],

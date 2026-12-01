@@ -73,6 +73,7 @@
           changedAt: string;
           revision: string;
           changeNumber: number;
+          rollbackAvailable: boolean;
         }
       | undefined;
     loginSource: string | undefined;
@@ -300,6 +301,7 @@
       if (
         !record(change) ||
         typeof change.revision !== 'string' ||
+        typeof change.rollback_available !== 'boolean' ||
         typeof change.change_number !== 'number' ||
         !Number.isSafeInteger(change.change_number) ||
         change.change_number < 1 ||
@@ -320,6 +322,7 @@
         return undefined;
       lastCaptchaChange = {
         changeNumber: change.change_number,
+        rollbackAvailable: change.rollback_available,
         label: labels[change.action],
         changedAt: change.changed_at,
         revision: change.revision,
@@ -927,6 +930,30 @@
           >. Alteração nº {panel.lastCaptchaChange.changeNumber}. Revisão:
           <code>{panel.lastCaptchaChange.revision}</code>.
         </p>
+        {#if panel.lastCaptchaChange.rollbackAvailable}
+          <button
+            type="button"
+            disabled={busy}
+            onclick={() => {
+              if (
+                panel.lastCaptchaChange &&
+                globalThis.confirm(
+                  'Restaurar o provedor e os fluxos da configuração anterior?',
+                )
+              ) {
+                void mutate(
+                  'captcha',
+                  '/api/v1/admin/captcha/rollback',
+                  {
+                    revision: panel.lastCaptchaChange.revision,
+                    expected_change: panel.lastCaptchaChange.changeNumber,
+                  },
+                  'Configuração anterior de CAPTCHA restaurada.',
+                );
+              }
+            }}>Restaurar CAPTCHA anterior</button
+          >
+        {/if}
       {/if}
       <form
         onsubmit={(event) => {
