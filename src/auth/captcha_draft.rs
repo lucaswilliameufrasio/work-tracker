@@ -91,21 +91,31 @@ async fn test_revision(
     response: &str,
     #[cfg(test)] fixture_endpoint: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let (provider, hostname, sitekey, envelope): (String, String, String, Vec<u8>) =
-        sqlx::query_as(
-            "SELECT provider,hostname,sitekey,encrypted_secret FROM captcha_draft WHERE revision=?",
-        )
-        .bind(revision.to_string())
-        .fetch_optional(pool)
-        .await?
-        .ok_or("draft revision not found")?;
-    let stored = StoredCaptcha {
-        revision: revision.to_string(),
-        provider,
-        hostname,
-        sitekey,
-        encrypted_secret: envelope,
-    };
+    let verified = verify_draft(
+        pool,
+        key,
+        revision,
+        response,
+        #[cfg(test)]
+        fixture_endpoint,
+    )
+    .await?;
+    let mut tx = crate::db::admitted_write(pool).await?;
+    if !verified.mark(&mut tx).await? {
+        return Err("draft changed during verification".into());
+    }
+    tx.commit().await?;
+    Ok(())
+}
+pub(crate) struct VerifiedDraft(Uuid);
+pub(crate) async fn verify_draft(
+    pool: &SqlitePool,
+    key: &MasterKey,
+    revision: Uuid,
+    response: &str,
+    #[cfg(test)] fixture_endpoint: Option<&str>,
+) -> Result<VerifiedDraft, Box<dyn std::error::Error>> {
+    let stored:StoredCaptcha=sqlx::query_as("SELECT revision,provider,hostname,sitekey,encrypted_secret FROM captcha_draft WHERE revision=?").bind(revision.to_string()).fetch_one(pool).await?;
     stored
         .verify(
             key,
@@ -115,17 +125,20 @@ async fn test_revision(
             fixture_endpoint,
         )
         .await?;
-    let mut tx = crate::db::admitted_write(pool).await?;
-    let marked = sqlx::query("UPDATE captcha_draft SET tested_at=? WHERE revision=?")
-        .bind(super::time::format_timestamp(chrono::Utc::now()))
-        .bind(revision.to_string())
-        .execute(&mut **tx)
-        .await?;
-    if marked.rows_affected() != 1 {
-        return Err("draft changed during verification".into());
+    Ok(VerifiedDraft(revision))
+}
+impl VerifiedDraft {
+    pub(crate) async fn mark(
+        self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    ) -> Result<bool, sqlx::Error> {
+        let marked = sqlx::query("UPDATE captcha_draft SET tested_at=? WHERE revision=?")
+            .bind(super::time::format_timestamp(chrono::Utc::now()))
+            .bind(self.0.to_string())
+            .execute(&mut **tx)
+            .await?;
+        Ok(marked.rows_affected() == 1)
     }
-    tx.commit().await?;
-    Ok(())
 }
 
 #[derive(sqlx::FromRow)]

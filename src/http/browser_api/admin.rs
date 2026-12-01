@@ -28,6 +28,7 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
         .route("/api/v1/admin/registration/domain", post(domain_policy))
         .route("/api/v1/admin/registration/mode", post(registration_mode))
         .route("/api/v1/admin/captcha/draft", post(save_captcha_draft))
+        .route("/api/v1/admin/captcha/test", post(test_captcha))
         .route("/api/v1/admin/captcha/rollback", post(rollback_captcha))
         .route(
             "/api/v1/admin/captcha/disable",
@@ -860,6 +861,75 @@ async fn save_captcha_draft(
             ApiError::invalid_field("captcha", "Check the hostname, provider and keys")
         }
     })?;
+    tx.commit().await.map_err(|_| storage_unavailable())?;
+    Ok(no_store(ChangeBody { changed: true }))
+}
+
+async fn test_captcha(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Input {
+        revision: uuid::Uuid,
+        response: String,
+    }
+    let (parts, body) = request.into_parts();
+    installation_admin(&state, &parts).await?;
+    let token = authenticated_token(&state, &parts).await?;
+    let input: Input = read_json(body).await?;
+    let stale = || {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "captcha_changed",
+            "Review the current CAPTCHA draft",
+            false,
+        )
+    };
+    let verified = crate::auth::captcha_draft::verify_draft(
+        state.database.pool(),
+        &state.security.master_key(),
+        input.revision,
+        &input.response,
+        #[cfg(test)]
+        None,
+    )
+    .await
+    .map_err(|err| {
+        if matches!(
+            err.downcast_ref::<sqlx::Error>(),
+            Some(sqlx::Error::RowNotFound)
+        ) {
+            return stale();
+        }
+        if matches!(
+            err.downcast_ref::<crate::auth::recaptcha::VerificationError>(),
+            Some(crate::auth::recaptcha::VerificationError::Rejected)
+        ) {
+            return ApiError::invalid_field(
+                "response",
+                "Use a fresh widget response from the configured hostname",
+            );
+        }
+        ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "captcha_test_unavailable",
+            "Could not verify the CAPTCHA configuration",
+            false,
+        )
+    })?;
+    let mut tx = crate::db::admitted_write(state.database.pool())
+        .await
+        .map_err(|_| storage_unavailable())?;
+    authorize_settings(&state, &mut tx, &token).await?;
+    if !verified
+        .mark(&mut tx)
+        .await
+        .map_err(|_| storage_unavailable())?
+    {
+        return Err(stale());
+    }
     tx.commit().await.map_err(|_| storage_unavailable())?;
     Ok(no_store(ChangeBody { changed: true }))
 }

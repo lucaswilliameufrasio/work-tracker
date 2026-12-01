@@ -129,6 +129,7 @@
   let captchaHost = $state('');
   let captchaSiteKey = $state('');
   let captchaSecret = $state('');
+  let testResponse = $state('');
   let signupFlow = $state(false);
   let recoveryFlow = $state(false);
   let loginFlow = $state(false);
@@ -920,6 +921,40 @@
               }}>Ativar revisão testada</button
             >
           </fieldset>
+        {:else}
+          <form
+            onsubmit={(event) => {
+              event.preventDefault();
+              if (panel.captchaDraft)
+                void mutate(
+                  'captcha',
+                  '/api/v1/admin/captcha/test',
+                  {
+                    revision: panel.captchaDraft.revision,
+                    response: testResponse,
+                  },
+                  'Rascunho testado. A ativação continua separada.',
+                );
+              testResponse = '';
+            }}
+          >
+            <label
+              >Resposta de teste do widget<input
+                type="password"
+                required
+                autocomplete="off"
+                bind:value={testResponse}
+              /></label
+            >
+            <p>
+              Use uma resposta nova obtida em {panel.captchaDraft
+                .hostname}.{#if panel.captchaDraft.provider === 'turnstile'}
+                No Turnstile, use a ação <code>config_test</code>.{/if}
+            </p>
+            <button type="submit" disabled={busy || !testResponse}
+              >Testar revisão do CAPTCHA</button
+            >
+          </form>
         {/if}
       {:else}
         <p>Nenhum rascunho de CAPTCHA configurado.</p>
