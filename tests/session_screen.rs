@@ -282,6 +282,16 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
     for kind in ["work-light", "work-dark"] {
         let issued = sessions.issue(&reader, Utc::now()).await.unwrap();
         let mut fixture = json!({"kind": kind, "token": issued.token.expose(), "project_id": project.id, "private_project_id": private.id});
+        let applicant = user(&database).await;
+        let applicant_email = format!("applicant-{kind}@example.test");
+        sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,confirmed_at,created_at) VALUES(?,?,?,?,1,'now','now')").bind(Uuid::now_v7().to_string()).bind(&applicant).bind(&applicant_email).bind(&applicant_email).execute(database.pool()).await.unwrap();
+        sqlx::query("INSERT INTO pending_registrations(user_id,requested_at) VALUES(?,?)")
+            .bind(&applicant)
+            .bind(Utc::now().to_rfc3339())
+            .execute(database.pool())
+            .await
+            .unwrap();
+        fixture["applicant_email"] = json!(applicant_email);
         if kind == "work-light" {
             use puxiri::auth::{
                 PasswordService,

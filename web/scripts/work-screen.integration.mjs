@@ -52,7 +52,16 @@ export async function readWork(context, origin, fixture, artifacts) {
   });
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`${origin}/convites`);
-  const inviteEmail = `cancel-${randomUUID()}@example.test`;
+  const inviteEmail = fixture.applicant_email;
+  await page.getByRole('button', { name: 'Consultar cadastros' }).click();
+  const applicant = page
+    .getByRole('region', { name: 'Cadastros aguardando aprovação' })
+    .getByRole('listitem')
+    .filter({ hasText: inviteEmail });
+  await applicant.getByRole('button', { name: 'Usar no convite' }).click();
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue(
+    inviteEmail,
+  );
   await page.getByLabel('Papel', { exact: true }).selectOption('guest');
   await page.getByLabel('Projeto 1', { exact: true }).fill(fixture.project_id);
   await page
@@ -61,7 +70,6 @@ export async function readWork(context, origin, fixture, artifacts) {
   await expect(
     page.getByRole('button', { name: 'Remover projeto 1' }),
   ).toBeDisabled();
-  await page.getByLabel('Email', { exact: true }).fill(inviteEmail);
   await page.getByRole('button', { name: 'Emitir convite' }).click();
   await expect(
     page.getByText('Token de uso único:', { exact: false }),
@@ -69,7 +77,10 @@ export async function readWork(context, origin, fixture, artifacts) {
   await page
     .getByRole('button', { name: 'Consultar convites recentes' })
     .click();
-  const invite = page.getByRole('listitem').filter({ hasText: inviteEmail });
+  const invite = page
+    .getByRole('region', { name: 'Histórico de convites' })
+    .getByRole('listitem')
+    .filter({ hasText: inviteEmail });
   await expect(invite).toContainText('Pendente');
   await invite.getByRole('button', { name: 'Cancelar convite' }).click();
   await invite.getByRole('button', { name: 'Confirmar cancelamento' }).click();
