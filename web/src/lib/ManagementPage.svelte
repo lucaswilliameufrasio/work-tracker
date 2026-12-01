@@ -23,6 +23,7 @@
     acknowledgedTxid: string | undefined;
     acknowledgedAgeSeconds: number | undefined;
     uploadFailed: boolean;
+    retentionFailed: boolean;
   };
 
   type Action =
@@ -436,6 +437,8 @@
                 overview.replication.remote.timeout_seconds,
               ),
               uploadFailed: overview.replication.remote.upload_failed === true,
+              retentionFailed:
+                overview.replication.remote.retention_failed === true,
               acknowledgedAgeSeconds:
                 typeof overview.replication.remote.acknowledged_age_seconds ===
                 'number'
@@ -1211,6 +1214,10 @@
           {/if}
           {#if panel.replication.remote.uploadFailed}
             · o último envio falhou
+          {/if}
+          {#if panel.replication.remote.retentionFailed}
+            · a retenção falhou; a próxima captura com envio confirmado tentará
+            novamente
           {/if}
         </p>
         <p>

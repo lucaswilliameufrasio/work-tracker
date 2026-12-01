@@ -116,6 +116,7 @@ pub struct RemoteStatus {
     pub acknowledged_txid: Option<String>,
     pub acknowledged_age_seconds: Option<u64>,
     pub upload_failed: bool,
+    pub retention_failed: bool,
 }
 
 /// Operator-provided settings for an S3-compatible destination.
@@ -157,6 +158,7 @@ pub struct RemoteReplica {
     /// Cleared when a generation starts or a prune fails, so the next acknowledged upload prunes.
     pruned: AtomicBool,
     upload_failed: AtomicBool,
+    retention_failed: AtomicBool,
 }
 
 impl fmt::Debug for RemoteReplica {
@@ -233,6 +235,7 @@ impl RemoteReplica {
             remote_id,
             pruned: AtomicBool::new(false),
             upload_failed: AtomicBool::new(false),
+            retention_failed: AtomicBool::new(false),
         })
     }
 
@@ -486,12 +489,14 @@ async fn sync_and_prune(
         // Retention is reported independently from confirmation of the upload.
         match prune_remote(remote, generation, policy.retained_generations).await {
             Ok(removed) => {
+                remote.retention_failed.store(false, Ordering::Relaxed);
                 remote.pruned.store(true, Ordering::SeqCst);
                 if removed > 0 {
                     tracing::info!(removed, location = %remote.location(), "old replication generations removed");
                 }
             }
             Err(error) => {
+                remote.retention_failed.store(true, Ordering::Relaxed);
                 tracing::warn!(%error, location = %remote.location(), "replication retention failed");
             }
         }
@@ -740,6 +745,7 @@ fn read_status(
             acknowledged_txid: acknowledged,
             acknowledged_age_seconds,
             upload_failed: remote.upload_failed.load(Ordering::Relaxed),
+            retention_failed: remote.retention_failed.load(Ordering::Relaxed),
         }
     });
     ReplicationStatus {

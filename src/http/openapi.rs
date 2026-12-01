@@ -682,8 +682,8 @@ pub fn browser_document() -> Value {
         schemas.insert(
             "ReplicationRemoteStatus".into(),
             object(
-                json!({"location": {"type": "string", "minLength": 1},"endpoint":{"type":"string","format":"uri"},"region":{"type":"string"},"path_style":{"type":"boolean"},"timeout_seconds":{"type":"integer","minimum":1}, "acknowledged_txid": {"type": "string", "minLength": 1}, "acknowledged_age_seconds": {"type": "integer", "minimum": 0}, "upload_failed": {"type": "boolean"}}),
-                &["location", "upload_failed","region","path_style","timeout_seconds"],
+                json!({"location": {"type": "string", "minLength": 1},"endpoint":{"type":"string","format":"uri"},"region":{"type":"string"},"path_style":{"type":"boolean"},"timeout_seconds":{"type":"integer","minimum":1}, "acknowledged_txid": {"type": "string", "minLength": 1}, "acknowledged_age_seconds": {"type": "integer", "minimum": 0}, "upload_failed": {"type": "boolean"}, "retention_failed": {"type":"boolean","description":"The most recent retention attempt in this server process failed."}}),
+                &["location", "upload_failed","retention_failed","region","path_style","timeout_seconds"],
             ),
         );
         schemas.insert(

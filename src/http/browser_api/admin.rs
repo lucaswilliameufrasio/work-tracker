@@ -131,6 +131,7 @@ struct RemoteStatusBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     acknowledged_age_seconds: Option<u64>,
     upload_failed: bool,
+    retention_failed: bool,
 }
 
 #[derive(Serialize)]
@@ -291,6 +292,7 @@ async fn overview(
                 acknowledged_txid: remote.acknowledged_txid,
                 acknowledged_age_seconds: remote.acknowledged_age_seconds,
                 upload_failed: remote.upload_failed,
+                retention_failed: remote.retention_failed,
             }),
         },
     }))
