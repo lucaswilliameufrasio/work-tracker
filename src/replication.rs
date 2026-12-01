@@ -771,7 +771,20 @@ fn capture_blocking(
     policy: ReplicationPolicy,
 ) -> Result<(CaptureReport, Uuid), ReplicationError> {
     let gate = ProductGate { admission };
-    let current = current_generation(root).map_err(map_io)?;
+    let mut current = current_generation(root).map_err(map_io)?;
+    if let Some(id) = current {
+        match std::fs::symlink_metadata(generation_dir(root, id)) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => {
+                return Err(map_io(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "current generation is not a directory",
+                )));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => current = None,
+            Err(error) => return Err(map_io(error)),
+        }
+    }
     let due = match current.and_then(generation_started_millis) {
         None => true,
         Some(started) => {
@@ -889,9 +902,6 @@ fn current_generation(root: &Path) -> io::Result<Option<Uuid>> {
     };
     let generation = parse_generation_id(text.trim())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid current generation"))?;
-    if !generation_dir(root, generation).is_dir() {
-        return Ok(None);
-    }
     Ok(Some(generation))
 }
 

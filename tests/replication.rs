@@ -8,6 +8,31 @@ use tempfile::TempDir;
 mod recovery_drill;
 
 #[tokio::test]
+async fn missing_generation_does_not_restore_an_older_legacy_snapshot() {
+    let directory = TempDir::new().unwrap();
+    let database = Database::open(directory.path()).await.unwrap();
+    insert_probe(&database, 1, "legacy").await;
+    replication::capture(&database).await.unwrap();
+    let root = database.replication_dir();
+    let pointer = root.join("current-generation");
+    let generation = root
+        .join("generations")
+        .join(std::fs::read_to_string(&pointer).unwrap());
+    for entry in std::fs::read_dir(&generation).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::rename(entry.path(), root.join(entry.file_name())).unwrap();
+    }
+    std::fs::remove_dir(&generation).unwrap();
+    assert!(replication::restore_latest(&database).await.is_err());
+    std::fs::remove_file(&pointer).unwrap();
+    let legacy = replication::restore_latest(&database).await.unwrap();
+    assert_eq!(
+        labels(&directory.path().join("restores").join(legacy.file_name)),
+        ["legacy"]
+    );
+}
+
+#[tokio::test]
 async fn rotation_rejects_a_pointer_to_an_unrelated_local_directory() {
     let directory = TempDir::new().unwrap();
     let database = Database::open(directory.path())
