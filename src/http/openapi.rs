@@ -636,8 +636,8 @@ pub fn browser_document() -> Value {
         schemas.insert(
             "InstallationOverview".into(),
             object(
-                json!({"login_source": {"type": "string", "enum": ["puxiri", "muira"]}, "mail_configured": {"type": "boolean"}, "invitation_delivery": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}, "overdue_jobs": {"type": "integer", "minimum": 0}, "replication": {"$ref": "#/components/schemas/ReplicationStatus"}}),
-                &["mail_configured", "invitation_delivery", "overdue_jobs", "replication"],
+                json!({"registration_mode":{"type":"string","enum":["open","invite_only","disabled"]},"disposable_domain_count":{"type":"integer","minimum":0},"disposable_list_version":{"type":"string"},"login_source": {"type": "string", "enum": ["puxiri", "muira"]}, "mail_configured": {"type": "boolean"}, "invitation_delivery": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}, "overdue_jobs": {"type": "integer", "minimum": 0}, "replication": {"$ref": "#/components/schemas/ReplicationStatus"}}),
+                &["registration_mode","disposable_domain_count","mail_configured", "invitation_delivery", "overdue_jobs", "replication"],
             ),
         );
         schemas.insert(

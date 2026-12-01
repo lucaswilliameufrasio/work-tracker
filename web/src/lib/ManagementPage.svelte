@@ -56,6 +56,9 @@
   type Panel = {
     loginSource: string | undefined;
     mailConfigured: boolean;
+    registrationMode: 'open' | 'disabled' | 'invite_only';
+    disposableCount: number;
+    disposableVersion: string | undefined;
     overdueJobs: number;
     invitationDelivery: Record<string, number>;
     replication: Replication;
@@ -193,6 +196,12 @@
   ): Panel | undefined {
     if (
       typeof overview.mail_configured !== 'boolean' ||
+      (overview.registration_mode !== 'open' &&
+        overview.registration_mode !== 'invite_only' &&
+        overview.registration_mode !== 'disabled') ||
+      typeof overview.disposable_domain_count !== 'number' ||
+      (overview.disposable_list_version !== undefined &&
+        typeof overview.disposable_list_version !== 'string') ||
       !record(overview.replication) ||
       typeof overview.replication.snapshot !== 'boolean' ||
       typeof overview.replication.same_filesystem !== 'boolean' ||
@@ -247,6 +256,9 @@
     return {
       loginSource,
       mailConfigured: overview.mail_configured,
+      registrationMode: overview.registration_mode,
+      disposableCount: overview.disposable_domain_count,
+      disposableVersion: overview.disposable_list_version,
       overdueJobs:
         typeof overview.overdue_jobs === 'number' ? overview.overdue_jobs : 0,
       invitationDelivery: Object.fromEntries(
@@ -640,6 +652,18 @@
 
     <section aria-labelledby="overview-title">
       <h2 id="overview-title">Instalação</h2>
+      <p>
+        Cadastro: {panel.registrationMode === 'open'
+          ? 'aberto, com aprovação'
+          : panel.registrationMode === 'invite_only'
+            ? 'somente por convite'
+            : 'suspenso'}.
+      </p>
+      <p>
+        Lista de domínios temporários: {panel.disposableVersion === undefined
+          ? 'nenhuma lista importada'
+          : `versão ${panel.disposableVersion}, ${panel.disposableCount} domínios`}.
+      </p>
       <p>
         Entrada:
         {#if panel.loginSource === 'muira'}

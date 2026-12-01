@@ -40,6 +40,10 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
 
 #[derive(Serialize)]
 struct OverviewBody {
+    registration_mode: String,
+    disposable_domain_count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disposable_list_version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     login_source: Option<&'static str>,
     mail_configured: bool,
@@ -190,7 +194,12 @@ async fn overview(
             .fetch_all(state.database.pool())
             .await
             .map_err(|_| storage_unavailable())?;
+    let (registration_mode,disposable_domain_count,disposable_list_version)=sqlx::query_as("SELECT mode,(SELECT count(*) FROM disposable_domains),(SELECT version FROM disposable_list_state WHERE id=1) FROM registration_policy WHERE id=1")
+        .fetch_one(state.database.pool()).await.map_err(|_|storage_unavailable())?;
     Ok(no_store(OverviewBody {
+        registration_mode,
+        disposable_domain_count,
+        disposable_list_version,
         overdue_jobs: sqlx::query_scalar(
             "SELECT count(*) FROM jobs WHERE state = 'pending' AND available_at < ?",
         )
