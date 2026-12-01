@@ -349,17 +349,6 @@ impl InstallationEntry {
         now: DateTime<Utc>,
     ) -> Result<IssuedSession, EntryError> {
         let email = normalize_email_address(email).map_err(|_| EntryError::LoginUnavailable)?;
-        let source = sqlx::query("SELECT source FROM installation_login WHERE singleton = 1")
-            .fetch_optional(&self.pool)
-            .await?;
-        let configured = match source {
-            Some(row) => row.try_get::<String, _>("source")? == "puxiri",
-            None => false,
-        };
-        if !configured {
-            self.passwords.hash(password).await?;
-            return Err(EntryError::LoginUnavailable);
-        }
         let account = sqlx::query(
             "SELECT users.id, password_credentials.password_hash \
              FROM user_emails \
@@ -368,7 +357,8 @@ impl InstallationEntry {
              JOIN organization_members \
                ON organization_members.organization_id = 1 \
               AND organization_members.user_id = users.id \
-             WHERE user_emails.address_key = ? \
+              WHERE user_emails.address_key = ? \
+                AND EXISTS (SELECT 1 FROM installation_login WHERE singleton=1 AND source='puxiri') \
                AND user_emails.confirmed_at IS NOT NULL \
                AND users.state = 'active'",
         )
@@ -376,7 +366,12 @@ impl InstallationEntry {
         .fetch_optional(&self.pool)
         .await?;
         let Some(account) = account else {
-            self.passwords.hash(password).await?;
+            // A missing credential uses the same verifier and bounds as an
+            // existing credential. Never issue a session from this result.
+            const DUMMY_PHC: &str = "$argon2id$v=19$m=65536,t=3,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+            self.passwords
+                .verify(password, DUMMY_PHC.to_owned())
+                .await?;
             return Err(EntryError::LoginUnavailable);
         };
         let user_id: String = account.try_get("id")?;

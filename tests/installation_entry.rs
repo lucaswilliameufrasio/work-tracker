@@ -279,6 +279,12 @@ async fn built_in_setup_and_password_login_share_one_credential() {
         panic!("wrong password must be rejected");
     };
     assert!(matches!(rejected_password, EntryError::LoginUnavailable));
+    for address in ["ada@example.test", "missing@example.test"] {
+        assert!(matches!(
+            entry.login_puxiri(address, "short".to_owned(), now).await,
+            Err(EntryError::LoginUnavailable)
+        ));
+    }
     let Err(second_setup) = entry
         .complete_puxiri_setup(&token, builtin("puxiri-entry-passphrase"), now)
         .await
