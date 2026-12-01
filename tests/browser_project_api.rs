@@ -803,6 +803,74 @@ async fn assert_anonymous_entry(document: &Value) {
         json(status, StatusCode::OK).await["invitations_enabled"],
         false
     );
+    // A suspended installation still serves recovery. Mark a synthetic
+    // revision tested here; the HTTP-provider test covers that transition.
+    let key = MasterKeyStore::load_or_create(&directory.path().join("master.key")).unwrap();
+    let revision = puxiri::auth::captcha_draft::save(
+        database.pool(),
+        &key,
+        "turnstile",
+        "tracker.example.test",
+        "public-test-site",
+        "private-fixture-value",
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE captcha_draft SET tested_at=? WHERE revision=?")
+        .bind(Utc::now().to_rfc3339())
+        .bind(revision.to_string())
+        .execute(database.pool())
+        .await
+        .unwrap();
+    puxiri::auth::captcha_draft::configure(database.pool(), revision, true, true)
+        .await
+        .unwrap();
+    let public = json(
+        router
+            .clone()
+            .oneshot(request("/api/v1/setup/status", None))
+            .await
+            .unwrap(),
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(
+        public["recovery_captcha"],
+        serde_json::json!({"provider":"turnstile","sitekey":"public-test-site"})
+    );
+    assert!(public.get("signup_captcha").is_none());
+    let page = router.clone().oneshot(request("/", None)).await.unwrap();
+    let csp = page.headers()[header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .unwrap();
+    assert!(csp.contains("https://challenges.cloudflare.com"));
+    assert!(!csp.contains("google.com") && !csp.contains("hcaptcha.com"));
+    for email in ["ada@example.test", "unknown@example.test"] {
+        let response = router
+            .clone()
+            .oneshot(anonymous_json(
+                "/api/v1/auth/puxiri/reset/request",
+                serde_json::json!({"email":email}).to_string(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+    let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM password_reset_requests")
+        .fetch_one(database.pool())
+        .await
+        .unwrap();
+    assert_eq!(pending, 0);
+    puxiri::auth::captcha_draft::set_signup(database.pool(), revision, false)
+        .await
+        .unwrap();
+    let page = router.clone().oneshot(request("/", None)).await.unwrap();
+    assert!(
+        !page.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .contains("cloudflare.com")
+    );
     let denied = router
         .clone()
         .oneshot(anonymous_json(path, payload.clone()))
