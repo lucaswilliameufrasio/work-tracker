@@ -822,7 +822,7 @@ async fn assert_anonymous_entry(document: &Value) {
         .execute(database.pool())
         .await
         .unwrap();
-    puxiri::auth::captcha_draft::configure(database.pool(), revision, true, true)
+    puxiri::auth::captcha_draft::configure_flows(database.pool(), revision, true, true, true)
         .await
         .unwrap();
     let public = json(
@@ -839,6 +839,50 @@ async fn assert_anonymous_entry(document: &Value) {
         serde_json::json!({"provider":"turnstile","sitekey":"public-test-site"})
     );
     assert!(public.get("signup_captcha").is_none());
+    assert_eq!(public["login_captcha"], public["recovery_captcha"]);
+    // Use actual socket peers as the HTTP server does. A fresh identity or a
+    // different forwarded header must not reset a suspicious peer's window.
+    for (peer, email, expected) in [
+        (
+            "192.0.2.10:1001",
+            "one@example.test",
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "192.0.2.10:1002",
+            "two@example.test",
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "192.0.2.10:1003",
+            "three@example.test",
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            "192.0.2.10:1004",
+            "four@example.test",
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            "192.0.2.11:1001",
+            "five@example.test",
+            StatusCode::UNAUTHORIZED,
+        ),
+    ] {
+        let mut attempt = anonymous_json(
+            "/api/v1/auth/puxiri/login",
+            serde_json::json!({"email":email,"password":"invalid fixture password"}).to_string(),
+        );
+        attempt.extensions_mut().insert(axum::extract::ConnectInfo(
+            peer.parse::<std::net::SocketAddr>().unwrap(),
+        ));
+        attempt
+            .headers_mut()
+            .insert("x-forwarded-for", "198.51.100.15".parse().unwrap());
+        let response = router.clone().oneshot(attempt).await.unwrap();
+        assert_eq!(response.status(), expected);
+        assert!(!response.headers().contains_key(header::SET_COOKIE));
+    }
     let page = router.clone().oneshot(request("/", None)).await.unwrap();
     let csp = page.headers()[header::CONTENT_SECURITY_POLICY]
         .to_str()
