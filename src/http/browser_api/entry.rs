@@ -36,6 +36,8 @@ const MAX_CLIENT_SECRET_BYTES: usize = 512;
 
 #[derive(Serialize)]
 struct InstallationStatusBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    invitations_enabled: Option<bool>,
     setup_required: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     login: Option<&'static str>,
@@ -117,6 +119,7 @@ pub(super) async fn setup_status(
     }
     let status = state.entry.status().await.map_err(entry_error)?;
     Ok(no_store(InstallationStatusBody {
+        invitations_enabled: (!status.setup_required).then_some(status.invitations_enabled),
         setup_required: status.setup_required,
         login: match status.login {
             Some(crate::auth::entry::LoginSource::Puxiri) => Some("puxiri"),

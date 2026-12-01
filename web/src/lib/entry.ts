@@ -1,5 +1,6 @@
 export type InstallationStatus = {
   setup_required: boolean;
+  invitations_enabled?: boolean;
   login?: 'puxiri' | 'muira';
 };
 
@@ -88,17 +89,28 @@ function uuid(value: unknown): string {
 }
 
 export function parseInstallationStatus(value: unknown): InstallationStatus {
-  const body = fields(value, ['setup_required', 'login']);
+  const body = fields(value, [
+    'setup_required',
+    'login',
+    'invitations_enabled',
+  ]);
   if (typeof body.setup_required !== 'boolean') {
     return invalid();
   }
-  if (body.login === undefined) {
-    return { setup_required: body.setup_required };
-  }
-  if (body.login !== 'puxiri' && body.login !== 'muira') {
+  if (
+    body.login !== undefined &&
+    body.login !== 'puxiri' &&
+    body.login !== 'muira'
+  ) {
     return invalid();
   }
-  return { setup_required: body.setup_required, login: body.login };
+  const result: InstallationStatus = { setup_required: body.setup_required };
+  if (body.login !== undefined) result.login = body.login;
+  if (body.invitations_enabled !== undefined) {
+    if (typeof body.invitations_enabled !== 'boolean') return invalid();
+    result.invitations_enabled = body.invitations_enabled;
+  }
+  return result;
 }
 
 export function parseAuthorizationUrl(value: unknown): string {

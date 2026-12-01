@@ -781,6 +781,21 @@ async fn assert_anonymous_entry(document: &Value) {
         .execute(database.pool())
         .await
         .unwrap();
+    let status = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/setup/status")
+                .header(header::HOST, "tracker.example.test")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        json(status, StatusCode::OK).await["invitations_enabled"],
+        false
+    );
     let denied = router
         .clone()
         .oneshot(anonymous_json(path, payload.clone()))

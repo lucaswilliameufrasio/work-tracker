@@ -18,6 +18,17 @@ describe('installation status', () => {
       parseInstallationStatus({ setup_required: false, login: 'muira' }),
     ).toEqual({ setup_required: false, login: 'muira' });
   });
+  it('preserves a disabled invitation policy', () => {
+    const status = {
+      setup_required: false,
+      login: 'puxiri',
+      invitations_enabled: false,
+    };
+    expect(parseInstallationStatus(status)).toEqual(status);
+    expect(() =>
+      parseInstallationStatus({ ...status, invitations_enabled: 'false' }),
+    ).toThrow('Invalid entry API response');
+  });
 
   it('rejects an unknown field or login source', () => {
     expect(() =>

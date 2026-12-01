@@ -359,7 +359,7 @@
             autocomplete="one-time-code"
           /></label
         >{/if}
-      {#if mode === 'login'}<details>
+      {#if mode === 'login' && status.invitations_enabled !== false}<details>
           <summary>Já tenho conta e recebi um convite</summary><label
             >Token para entrar na organização<input
               type="password"
@@ -382,11 +382,11 @@
     </button>
   </form>
   {#if !status.setup_required && status.login === 'puxiri'}
-    <button
-      disabled={submitState.type === 'submitting'}
-      onclick={() => changeMode(mode === 'login' ? 'register' : 'login')}
-      >{mode !== 'login' ? 'Voltar ao login' : 'Tenho um convite'}</button
-    >
+    {#if mode !== 'login' || status.invitations_enabled !== false}<button
+        disabled={submitState.type === 'submitting'}
+        onclick={() => changeMode(mode === 'login' ? 'register' : 'login')}
+        >{mode !== 'login' ? 'Voltar ao login' : 'Tenho um convite'}</button
+      >{/if}
     {#if mode === 'login'}<button
         disabled={submitState.type === 'submitting'}
         onclick={() => changeMode('request')}>Esqueci minha senha</button
@@ -396,6 +396,10 @@
         >Tenho um token de recuperação</button
       >{/if}
   {/if}
+  {#if !status.setup_required && status.invitations_enabled === false}<p>
+      O cadastro por convite está suspenso. Quem já participa pode entrar
+      normalmente.
+    </p>{/if}
   <p>Não use dados reais nesta versão.</p>
 </section>
 

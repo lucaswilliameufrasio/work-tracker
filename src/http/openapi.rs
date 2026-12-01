@@ -852,7 +852,7 @@ pub fn browser_document() -> Value {
     document["components"]["schemas"]["BoardStatusPage"] = page("BoardStatus");
     document["components"]["schemas"]["IssueTypePage"] = page("IssueType");
     document["components"]["schemas"]["InstallationStatus"] = object(
-        json!({"setup_required": {"type": "boolean"}, "login": {"type": "string", "enum": ["puxiri", "muira"]}}),
+        json!({"setup_required": {"type": "boolean"}, "invitations_enabled":{"type":"boolean"},"login": {"type": "string", "enum": ["puxiri", "muira"]}}),
         &["setup_required"],
     );
     document["components"]["schemas"]["MuiraAuthorization"] = object(
