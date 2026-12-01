@@ -234,10 +234,12 @@ export async function loginPuxiri(
   email: string,
   password: string,
   signal: AbortSignal,
+  totp?: string,
 ): Promise<void> {
   const response = await send('/api/v1/auth/puxiri/login', 'POST', signal, {
     email,
     password,
+    totp,
   });
   if (response.status !== 200) {
     throw new EntryRequestError(response.status);

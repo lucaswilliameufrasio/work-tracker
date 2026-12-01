@@ -14,6 +14,83 @@ use puxiri::{
     invitations::{InvitationPolicy, OrganizationInvitationStore, OrganizationInviteRole},
 };
 use tempfile::TempDir;
+#[path = "support/totp.rs"]
+mod totp;
+
+#[tokio::test]
+async fn enrolled_local_login_requires_a_fresh_code() {
+    use puxiri::auth::mfa::{TotpSecretBox, store::TotpCredentialStore};
+    let (directory, db, entry) = harness().await;
+    let now = Utc::now();
+    let password = "local-authenticator-passphrase";
+    let token = SetupTokenStore::new(db.pool().clone())
+        .issue(now)
+        .await
+        .unwrap();
+    entry
+        .complete_puxiri_setup(&token, builtin(password), now)
+        .await
+        .unwrap();
+    let id: String = sqlx::query_scalar("SELECT user_id FROM installation_admins")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    let user = uuid::Uuid::parse_str(&id).unwrap();
+    let store = TotpCredentialStore::new(
+        db.pool().clone(),
+        TotpSecretBox::new(
+            MasterKeyStore::load_or_create(&directory.path().join("master.key")).unwrap(),
+        ),
+    );
+    let enrollment = store.begin_enrollment(user, now).await.unwrap();
+    let secret = enrollment.secret_for_display();
+    assert!(
+        store
+            .confirm_enrollment(user, &totp::code_for_secret(secret, now), now)
+            .await
+            .unwrap()
+    );
+    let later = now + TimeDelta::seconds(30);
+    let peer = "127.0.0.1".parse().unwrap();
+    let code = totp::code_for_secret(secret, later);
+    for factor in [None, Some("invalid")] {
+        assert!(matches!(
+            entry
+                .login_puxiri_with_factor("ada@example.test", password.into(), factor, peer, later)
+                .await,
+            Err(EntryError::LoginUnavailable)
+        ));
+    }
+    let session = entry
+        .login_puxiri_with_factor(
+            "ada@example.test",
+            password.into(),
+            Some(&code),
+            peer,
+            later,
+        )
+        .await
+        .unwrap();
+    let verified: bool =
+        sqlx::query_scalar("SELECT mfa_authenticated_at IS NOT NULL FROM sessions WHERE id=?")
+            .bind(session.id)
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert!(verified);
+    assert!(matches!(
+        entry
+            .login_puxiri_with_factor(
+                "ada@example.test",
+                password.into(),
+                Some(&code),
+                peer,
+                later
+            )
+            .await,
+        Err(EntryError::LoginUnavailable)
+    ));
+}
 
 fn policy() -> SessionPolicy {
     SessionPolicy::initial(TimeDelta::minutes(5)).unwrap()

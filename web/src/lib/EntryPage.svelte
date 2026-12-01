@@ -31,6 +31,7 @@
   let displayName = $state('');
   let email = $state('');
   let password = $state('');
+  let totp = $state('');
   let issuer = $state('');
   let clientId = $state('');
   let clientSecret = $state('');
@@ -130,7 +131,12 @@
           controller.signal,
         );
       } else {
-        await loginPuxiri(email, password, controller.signal);
+        await loginPuxiri(
+          email,
+          password,
+          controller.signal,
+          totp || undefined,
+        );
       }
       globalThis.location.assign('/projects');
     } catch (error) {
@@ -307,6 +313,15 @@
           bind:value={password}
         />
       </label>
+      {#if !registering}<label
+          >Código do autenticador (se ativado)<input
+            bind:value={totp}
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            autocomplete="one-time-code"
+          /></label
+        >{/if}
     {/if}
     <button type="submit" disabled={submitState.type === 'submitting'}>
       {status.setup_required

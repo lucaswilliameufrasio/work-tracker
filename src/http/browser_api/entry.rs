@@ -87,6 +87,7 @@ struct MuiraSetupBody {
 struct PuxiriLoginBody {
     email: String,
     password: String,
+    totp: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -234,7 +235,13 @@ pub(super) async fn login_puxiri(
         .unwrap_or(std::net::Ipv4Addr::LOCALHOST.into());
     let session = state
         .entry
-        .login_puxiri_from(&input.email, input.password, peer, now)
+        .login_puxiri_with_factor(
+            &input.email,
+            input.password,
+            input.totp.as_deref(),
+            peer,
+            now,
+        )
         .await
         .map_err(entry_error)?;
     session_response(&state, session, now).await
@@ -555,6 +562,7 @@ fn callback_error_code(error: &EntryError) -> &'static str {
         | EntryError::Invitation(_)
         | EntryError::Audit(_)
         | EntryError::RateLimit(_)
+        | EntryError::Factor(_)
         | EntryError::Throttled
         | EntryError::Password(_) => "indisponivel",
     }
@@ -725,7 +733,7 @@ fn entry_error(error: EntryError) -> ApiError {
             "Try again later",
             true,
         ),
-        EntryError::RateLimit(_) => storage_unavailable(),
+        EntryError::RateLimit(_) | EntryError::Factor(_) => storage_unavailable(),
         EntryError::SetupUnavailable => ApiError::new(
             StatusCode::CONFLICT,
             "setup_unavailable",

@@ -32,6 +32,8 @@ const MAX_CLIENT_SECRET_BYTES: usize = 512;
 
 #[derive(Debug, Error)]
 pub enum EntryError {
+    #[error("factor verification unavailable")]
+    Factor(#[from] super::mfa::store::TotpCredentialError),
     #[error("password login is temporarily rate limited")]
     Throttled,
     #[error("password login limiter is unavailable")]
@@ -364,6 +366,17 @@ impl InstallationEntry {
         peer: std::net::IpAddr,
         now: DateTime<Utc>,
     ) -> Result<IssuedSession, EntryError> {
+        self.login_puxiri_with_factor(email, password, None, peer, now)
+            .await
+    }
+    pub async fn login_puxiri_with_factor(
+        &self,
+        email: &str,
+        password: String,
+        code: Option<&str>,
+        peer: std::net::IpAddr,
+        now: DateTime<Utc>,
+    ) -> Result<IssuedSession, EntryError> {
         use super::rate_limit::{AuthRateLimitPolicies, AuthRateLimitPolicy, AuthRateLimiter};
         let email = normalize_email_address(email).map_err(|_| EntryError::LoginUnavailable)?;
         let limiter = self
@@ -449,6 +462,26 @@ impl InstallationEntry {
         if !allowed {
             return Err(EntryError::LoginUnavailable);
         }
+        let enrolled:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM mfa_credentials WHERE user_id=? AND activated_at IS NOT NULL)").bind(&user_id).fetch_one(&mut **tx).await?;
+        let mut mfa_at = None;
+        if enrolled {
+            let store = super::mfa::store::TotpCredentialStore::new(
+                self.pool.clone(),
+                super::mfa::TotpSecretBox::new(self.master_key.clone()),
+            );
+            let user = Uuid::parse_str(&user_id).map_err(|_| EntryError::LoginUnavailable)?;
+            if !store
+                .verify_in_transaction(&mut tx, user, code.unwrap_or_default(), now)
+                .await?
+            {
+                limiter
+                    .record_failure_in_transaction(&mut tx, peer, &email.key, now)
+                    .await?;
+                tx.commit().await?;
+                return Err(EntryError::LoginUnavailable);
+            }
+            mfa_at = Some(now);
+        }
         let session = self
             .sessions
             .issue_if_credential_matches_in_transaction(
@@ -457,7 +490,7 @@ impl InstallationEntry {
                 &email.key,
                 &password_hash,
                 now,
-                None,
+                mfa_at,
             )
             .await?
             .ok_or(EntryError::LoginUnavailable)?;
