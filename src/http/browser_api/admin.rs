@@ -648,12 +648,20 @@ async fn domain_policy(
         .await
         .map_err(|_| storage_unavailable())?;
     tx.commit().await.map_err(|_| storage_unavailable())?;
-    let (matched, decision) = match rule {
-        Some((name, action)) => (Some(name), action),
-        None => (None, "allow".into()),
+    let (matched, decision, source) = match rule {
+        Some(rule) => (
+            Some(rule.domain),
+            rule.action,
+            if rule.imported {
+                "imported"
+            } else {
+                "explicit"
+            },
+        ),
+        None => (None, "allow".into(), "default"),
     };
     Ok(no_store(
-        serde_json::json!({"domain":domain,"decision":decision,"matched":matched}),
+        serde_json::json!({"domain":domain,"decision":decision,"matched":matched,"source":source}),
     ))
 }
 async fn login_source(state: &BrowserState) -> Result<Option<&'static str>, ApiError> {

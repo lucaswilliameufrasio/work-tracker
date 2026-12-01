@@ -27,14 +27,21 @@ pub(crate) async fn denied(
         return Ok(true);
     };
     let rule = matching_rule(tx, domain).await?;
-    Ok(rule.is_some_and(|(_, action)| action == "deny"))
+    Ok(rule.is_some_and(|rule| rule.action == "deny"))
+}
+
+#[derive(sqlx::FromRow)]
+pub struct DomainRule {
+    pub domain: String,
+    pub action: String,
+    pub imported: bool,
 }
 
 /// The most specific explicit rule wins. Return its domain for diagnostics.
 pub async fn matching_rule(
     tx: &mut Transaction<'_, Sqlite>,
     domain: &str,
-) -> Result<Option<(String, String)>, sqlx::Error> {
+) -> Result<Option<DomainRule>, sqlx::Error> {
     sqlx::query_as(
         "WITH RECURSIVE suffix(name) AS (
             VALUES(?) UNION ALL SELECT substr(name,instr(name,'.')+1)
@@ -42,7 +49,8 @@ pub async fn matching_rule(
         ), matches(domain,action,priority) AS (
             SELECT domain,action,1 FROM suffix JOIN registration_domain_rules ON domain=name
             UNION ALL SELECT domain,'deny',0 FROM suffix JOIN disposable_domains ON domain=name
-        ) SELECT domain,action FROM matches ORDER BY priority DESC,length(domain) DESC LIMIT 1",
+        ) SELECT domain,action,priority=0 AS imported FROM matches
+          ORDER BY priority DESC,length(domain) DESC LIMIT 1",
     )
     .bind(domain.trim_end_matches('.').to_ascii_lowercase())
     .fetch_optional(&mut **tx)

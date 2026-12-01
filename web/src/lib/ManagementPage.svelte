@@ -492,7 +492,7 @@
       ) {
         const reason =
           typeof payload.matched === 'string'
-            ? `regra: ${payload.matched}`
+            ? `${payload.source === 'imported' ? 'lista importada' : 'regra'}: ${payload.matched}`
             : 'nenhuma regra correspondente';
         notice = `${payload.domain}: cadastro ${payload.decision === 'allow' ? 'permitido' : 'bloqueado'} (${reason}).`;
       }

@@ -216,7 +216,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let mut tx = puxiri::db::admitted_write(database.pool()).await?;
             if action == "check" {
                 match puxiri::auth::registration_domains::matching_rule(&mut tx, &domain).await? {
-                    Some((matched, decision)) => println!("{domain}: {decision} (rule: {matched})"),
+                    Some(rule) => {
+                        let source = if rule.imported {
+                            "imported list"
+                        } else {
+                            "explicit rule"
+                        };
+                        println!(
+                            "{domain}: {} (rule: {}) — {source}",
+                            rule.action, rule.domain
+                        );
+                    }
                     None => println!("{domain}: allow (no matching rule)"),
                 }
             } else if action == "remove" {
