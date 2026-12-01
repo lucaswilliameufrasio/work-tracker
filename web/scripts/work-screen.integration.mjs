@@ -581,9 +581,68 @@ export async function readWork(context, origin, fixture, artifacts) {
         .filter({ hasText: 'Esses dados não foram aceitos.' }),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Voltar ao login' }).click();
+    // Exercise the widget lifecycle without contacting an external provider.
+    await page.route(
+      '**/api/v1/setup/status',
+      async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          json: {
+            ...(await response.json()),
+            recovery_captcha: {
+              provider: 'turnstile',
+              sitekey: 'fixture-public',
+              language: 'pt-BR',
+            },
+          },
+        });
+      },
+      { times: 1 },
+    );
+    await page.addInitScript(() => {
+      globalThis.turnstile = {
+        render(node, options) {
+          for (const [label, callback] of [
+            [
+              `Resolver ${options.action} ${options.language}`,
+              () => options.callback('fixture-response'),
+            ],
+            ['Expirar desafio', options['expired-callback']],
+          ]) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            button.onclick = callback;
+            node.append(button);
+          }
+          return 0;
+        },
+        remove() {},
+      };
+    });
+    await page.reload();
     await page.getByRole('button', { name: 'Esqueci minha senha' }).click();
     await page.getByLabel('E-mail', { exact: true }).fill(fixture.reset_email);
+    const submitReset = page.getByRole('button', { name: 'Solicitar token' });
+    const solve = page.getByRole('button', {
+      name: 'Resolver password_reset pt-BR',
+    });
+    await expect(submitReset).toBeDisabled();
+    await solve.click();
+    await expect(submitReset).toBeEnabled();
+    await page.getByRole('button', { name: 'Expirar desafio' }).click();
+    await expect(submitReset).toBeDisabled();
+    await solve.click();
+    const resetRequest = page.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === '/api/v1/auth/puxiri/reset/request',
+    );
     await page.getByRole('button', { name: 'Solicitar token' }).click();
+    assert.equal(
+      (await resetRequest).postDataJSON().captcha_response,
+      'fixture-response',
+    );
     await expect(
       page.getByRole('status').filter({ hasText: 'enviaremos um token' }),
     ).toBeVisible();
