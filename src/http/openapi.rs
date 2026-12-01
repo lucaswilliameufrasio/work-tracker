@@ -948,7 +948,10 @@ pub fn browser_document() -> Value {
         json!({"accepted":{"type":"boolean","const":true}}),
         &["accepted"],
     );
-    document["paths"]["/api/v1/auth/puxiri/reset/request"] = json!({"post":anonymous_mutation("requestPasswordReset","ResetRequestReceipt","Request a local password reset. Eligibility and provider state are not disclosed.",object(json!({"email":{"type":"string"}}),&["email"]))});
+    document["components"]["schemas"]["InstallationStatus"]["properties"]["recovery_captcha"] =
+        document["components"]["schemas"]["InstallationStatus"]["properties"]["signup_captcha"]
+            .clone();
+    document["paths"]["/api/v1/auth/puxiri/reset/request"] = json!({"post":anonymous_mutation("requestPasswordReset","ResetRequestReceipt","Request a local password reset. Eligibility and provider state are not disclosed.",object(json!({"email":{"type":"string"},"captcha_response":{"type":"string"}}),&["email"]))});
     document["components"]["schemas"]["PasswordResetReceipt"] =
         object(json!({"reset":{"type":"boolean","const":true}}), &["reset"]);
     document["paths"]["/api/v1/auth/puxiri/reset"] = json!({"post":anonymous_mutation("resetPuxiriPassword","PasswordResetReceipt","Consume a password reset token and revoke existing sessions without starting a new session.",object(json!({"token":{"type":"string"},"password":{"type":"string"}}),&["token","password"]))});

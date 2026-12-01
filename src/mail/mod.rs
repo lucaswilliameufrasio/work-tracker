@@ -211,11 +211,27 @@ impl MailSenderStore {
     /// Only queue confirmed accounts. The HTTP response never reports whether
     /// this inserted a row; the provider is contacted by the periodic worker.
     pub async fn request_password_reset(&self, address: &str) -> Result<(), MailError> {
+        self.request_reset_for_revision(address, None)
+            .await
+            .map(|_| ())
+    }
+    pub(crate) async fn request_reset_for_revision(
+        &self,
+        address: &str,
+        revision: Option<&str>,
+    ) -> Result<bool, MailError> {
+        let mut tx = crate::db::admitted_write(&self.pool).await?;
+        let active: Option<String> =
+            sqlx::query_scalar("SELECT revision FROM signup_captcha WHERE protect_recovery=1")
+                .fetch_optional(&mut **tx)
+                .await?;
+        if active.as_deref() != revision {
+            return Ok(false);
+        }
         let Ok(email) = crate::auth::normalize_email_address(address) else {
-            return Ok(());
+            return Ok(true);
         };
         let now = chrono::Utc::now();
-        let mut tx = crate::db::admitted_write(&self.pool).await?;
         sqlx::query("INSERT INTO password_reset_requests(email_id,requested_at,pending)
             SELECT e.id,?,1 FROM user_emails e JOIN users u ON u.id=e.user_id
             JOIN password_credentials p ON p.user_id=u.id WHERE e.address_key=? AND e.confirmed_at IS NOT NULL AND u.state='active'
@@ -226,7 +242,7 @@ impl MailSenderStore {
             WHERE password_reset_requests.requested_at<=?")
             .bind(format_timestamp(now)).bind(email.key).bind(format_timestamp(now-chrono::TimeDelta::minutes(15))).execute(&mut **tx).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(true)
     }
 
     pub async fn resume_password_resets(&self, origin: &str) -> Result<(), MailError> {

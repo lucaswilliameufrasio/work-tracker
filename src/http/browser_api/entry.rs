@@ -39,6 +39,8 @@ struct InstallationStatusBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     signup_captcha: Option<PublicCaptcha>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    recovery_captcha: Option<PublicCaptcha>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     open_registration: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     invitations_enabled: Option<bool>,
@@ -129,6 +131,14 @@ pub(super) async fn setup_status(
     }
     let status = state.entry.status().await.map_err(entry_error)?;
     Ok(no_store(InstallationStatusBody {
+        recovery_captcha: if matches!(status.login, Some(crate::auth::entry::LoginSource::Puxiri)) {
+            sqlx::query_as("SELECT provider,sitekey FROM signup_captcha WHERE protect_recovery=1")
+                .fetch_optional(state.database.pool())
+                .await
+                .map_err(|_| storage_unavailable())?
+        } else {
+            None
+        },
         signup_captcha: if status.open_registration
             && matches!(status.login, Some(crate::auth::entry::LoginSource::Puxiri))
         {
@@ -297,6 +307,7 @@ struct PasswordResetBody {
 #[serde(deny_unknown_fields)]
 struct ResetRequest {
     email: String,
+    captcha_response: Option<String>,
 }
 pub(super) async fn request_password_reset(
     State(state): State<std::sync::Arc<BrowserState>>,
@@ -306,11 +317,21 @@ pub(super) async fn request_password_reset(
     authorize_anonymous(&state, &parts)?;
     reject_query(&parts)?;
     let input: ResetRequest = read_json(body).await?;
-    state
+    let revision =
+        verify_request_challenge(&state, input.captcha_response.as_deref(), true).await?;
+    if !state
         .mail
-        .request_password_reset(&input.email)
+        .request_reset_for_revision(&input.email, revision.as_deref())
         .await
-        .map_err(|_| storage_unavailable())?;
+        .map_err(|_| storage_unavailable())?
+    {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "captcha_changed",
+            "Reload to use the current challenge",
+            true,
+        ));
+    }
     Ok(no_store(serde_json::json!({"accepted":true})))
 }
 pub(super) async fn reset_password(
@@ -349,33 +370,9 @@ pub(super) async fn request_signup(
     let (parts, body) = request.into_parts();
     authorize_anonymous(&state, &parts)?;
     reject_query(&parts)?;
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct SignupRequest {
-        email: String,
-        captcha_response: Option<String>,
-    }
-    let input: SignupRequest = read_json(body).await?;
-    let revision = crate::auth::captcha_draft::verify_signup(
-        state.database.pool(),
-        &state.security.master_key(),
-        input.captcha_response.as_deref(),
-    )
-    .await
-    .map_err(|error| match error {
-        crate::auth::recaptcha::VerificationError::Rejected => ApiError::new(
-            StatusCode::FORBIDDEN,
-            "captcha_rejected",
-            "Complete the signup challenge",
-            false,
-        ),
-        _ => ApiError::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "captcha_unavailable",
-            "Signup verification unavailable",
-            true,
-        ),
-    })?;
+    let input: ResetRequest = read_json(body).await?;
+    let revision =
+        verify_request_challenge(&state, input.captcha_response.as_deref(), false).await?;
     if !state
         .mail
         .request_signup_for_revision(&input.email, revision.as_deref())
@@ -392,6 +389,33 @@ pub(super) async fn request_signup(
     Ok(no_store(serde_json::json!({"accepted":true})))
 }
 
+async fn verify_request_challenge(
+    state: &BrowserState,
+    response: Option<&str>,
+    recovery: bool,
+) -> Result<Option<String>, ApiError> {
+    crate::auth::captcha_draft::verify_request(
+        state.database.pool(),
+        &state.security.master_key(),
+        response,
+        recovery,
+    )
+    .await
+    .map_err(|error| match error {
+        crate::auth::recaptcha::VerificationError::Rejected => ApiError::new(
+            StatusCode::FORBIDDEN,
+            "captcha_rejected",
+            "Complete the challenge",
+            false,
+        ),
+        _ => ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "captcha_unavailable",
+            "Challenge verification unavailable",
+            true,
+        ),
+    })
+}
 pub(super) async fn complete_signup(
     State(state): State<std::sync::Arc<BrowserState>>,
     request: Request,

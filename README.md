@@ -60,6 +60,8 @@ Para proteger **Solicitar cadastro**, use o CLI com o servidor parado e o diret�
 
 Para ativar o autenticador de uma conta local, pare o servidor e execute `puxiri enroll-totp --data-dir /caminho/dos/dados --email pessoa@exemplo.org` em um terminal privado, usando a mesma chave mestra da instalação. Insira a chave exibida no aplicativo autenticador e confirme com o código de seis dígitos. No próximo login, use um código novo junto com a senha. O comando não substitui um autenticador já ativo.
 
+Para exigir o mesmo CAPTCHA também em **Esqueci minha senha**, acrescente `--protect-recovery` ao ativar a revisão com `signup-captcha`. Essa proteção continua valendo se o cadastro for suspenso. O Turnstile verifica a ação `password_reset` nesse formulário. Ativações sem a opção protegem apenas o pedido de cadastro.
+
 A sessão inicial de setup permite configurar a instalação. Para entrar novamente por senha, um administrador da instalação precisa ter o autenticador ativo, inclusive se a conta foi criada antes desta exigência. Membros sem o privilégio de administração da instalação podem continuar entrando apenas com senha se não tiverem ativado o autenticador.
 
 Após confirmar a ativação pelo terminal, guarde os oito códigos de recuperação em local privado fora do servidor. Eles são exibidos uma vez; o SQLite guarda apenas os hashes. Esses códigos não são aceitos no campo de login do autenticador.

@@ -1,4 +1,5 @@
 export type InstallationStatus = {
+  recovery_captcha?: InstallationStatus['signup_captcha'];
   signup_captcha?: {
     provider: 'turnstile' | 'hcaptcha' | 'recaptcha_v2';
     sitekey: string;
@@ -100,6 +101,7 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
     'invitations_enabled',
     'open_registration',
     'signup_captcha',
+    'recovery_captcha',
   ]);
   if (typeof body.setup_required !== 'boolean') {
     return invalid();
@@ -112,11 +114,9 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
     return invalid();
   }
   const result: InstallationStatus = { setup_required: body.setup_required };
-  if (body.signup_captcha !== undefined) {
-    const { provider, sitekey } = fields(body.signup_captcha, [
-      'provider',
-      'sitekey',
-    ]);
+  for (const key of ['signup_captcha', 'recovery_captcha'] as const) {
+    if (body[key] === undefined) continue;
+    const { provider, sitekey } = fields(body[key], ['provider', 'sitekey']);
     if (
       (provider !== 'turnstile' &&
         provider !== 'hcaptcha' &&
@@ -125,7 +125,7 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
       !sitekey
     )
       return invalid();
-    result.signup_captcha = { provider, sitekey };
+    result[key] = { provider, sitekey };
   }
   if (body.open_registration !== undefined) {
     if (typeof body.open_registration !== 'boolean') return invalid();
@@ -313,12 +313,13 @@ export async function resetPassword(
 export async function requestPasswordReset(
   email: string,
   signal: AbortSignal,
+  captcha_response?: string,
 ): Promise<void> {
   const response = await send(
     '/api/v1/auth/puxiri/reset/request',
     'POST',
     signal,
-    { email },
+    { email, captcha_response },
   );
   if (response.status !== 200) throw new EntryRequestError(response.status);
 }

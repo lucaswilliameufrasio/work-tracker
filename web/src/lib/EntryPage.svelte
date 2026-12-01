@@ -56,6 +56,13 @@
   const controller = new AbortController();
   let captchaToken = $state('');
   let captchaAttempt = $state(0);
+  let challenge = $derived(
+    mode === 'signupRequest'
+      ? status.signup_captcha
+      : mode === 'request'
+        ? status.recovery_captcha
+        : undefined,
+  );
 
   function changeMode(next: typeof mode) {
     captchaToken = '';
@@ -75,6 +82,12 @@
 
   function rejected(error: unknown): SubmitState {
     if (error instanceof EntryRequestError) {
+      if (mode === 'request' && (error.status === 403 || error.status === 409))
+        return {
+          type: 'rejected',
+          message:
+            'Recarregue a página e faça a verificação para solicitar a recuperação.',
+        };
       if (mode === 'signupRequest' && error.status === 409) {
         return {
           type: 'rejected',
@@ -206,7 +219,11 @@
         return;
       }
       if (mode === 'request') {
-        await requestPasswordReset(email, controller.signal);
+        await requestPasswordReset(
+          email,
+          controller.signal,
+          captchaToken || undefined,
+        );
         changeMode('reset');
         notice =
           'Se o endereço puder receber a mensagem, enviaremos um token válido por 30 minutos.';
@@ -230,7 +247,7 @@
       }
       globalThis.location.assign('/projects');
     } catch (error) {
-      if (mode === 'signupRequest') {
+      if (mode === 'signupRequest' || mode === 'request') {
         captchaToken = '';
         captchaAttempt++;
       }
@@ -452,16 +469,17 @@
           >
         </details>{/if}
     {/if}
-    {#if mode === 'signupRequest' && status.signup_captcha}
+    {#if challenge}
       {#key captchaAttempt}<SignupChallenge
-          config={status.signup_captcha}
+          config={challenge}
+          action={mode === 'request' ? 'password_reset' : 'signup'}
           change={(token) => (captchaToken = token)}
         />{/key}
     {/if}
     <button
       type="submit"
       disabled={submitState.type === 'submitting' ||
-        (mode === 'signupRequest' && !!status.signup_captcha && !captchaToken)}
+        (!!challenge && !captchaToken)}
     >
       {status.setup_required
         ? 'Continuar'

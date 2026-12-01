@@ -60,6 +60,9 @@ pub enum Command {
     },
     /// Activate a tested CAPTCHA on local signup requests or disable that active revision.
     SignupCaptcha {
+        /// Also require the widget when requesting a password reset.
+        #[arg(long)]
+        protect_recovery: bool,
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
         #[arg(long)]

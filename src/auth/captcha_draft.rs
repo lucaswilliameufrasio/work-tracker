@@ -178,25 +178,33 @@ pub async fn set_signup(
     revision: Uuid,
     enable: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    configure(pool, revision, enable, false).await
+}
+
+pub async fn configure(
+    pool: &SqlitePool,
+    revision: Uuid,
+    enable: bool,
+    recovery: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut tx = crate::db::admitted_write(pool).await?;
     let query = if enable {
-        "INSERT OR REPLACE INTO signup_captcha SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret FROM captcha_draft WHERE revision=? AND tested_at IS NOT NULL"
+        "INSERT OR REPLACE INTO signup_captcha(singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery) SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,?2 FROM captcha_draft WHERE revision=?1 AND tested_at IS NOT NULL"
     } else {
         "DELETE FROM signup_captcha WHERE revision=?"
     };
-    if sqlx::query(query)
-        .bind(revision.to_string())
-        .execute(&mut **tx)
-        .await?
-        .rows_affected()
-        != 1
-    {
+    let mut change = sqlx::query(query).bind(revision.to_string());
+    if enable {
+        change = change.bind(recovery);
+    }
+    if change.execute(&mut **tx).await?.rows_affected() != 1 {
         return Err("no matching tested draft or active revision".into());
     }
-    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at) VALUES(?,?,?)")
+    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery) VALUES(?,?,?,?)")
         .bind(revision.to_string())
         .bind(if enable { "activate" } else { "disable" })
         .bind(super::time::format_timestamp(chrono::Utc::now()))
+        .bind(enable && recovery)
         .execute(&mut **tx)
         .await?;
     tx.commit().await?;
@@ -208,14 +216,22 @@ pub async fn verify_signup(
     key: &MasterKey,
     response: Option<&str>,
 ) -> Result<Option<String>, super::recaptcha::VerificationError> {
+    verify_request(pool, key, response, false).await
+}
+pub async fn verify_request(
+    pool: &SqlitePool,
+    key: &MasterKey,
+    response: Option<&str>,
+    recovery: bool,
+) -> Result<Option<String>, super::recaptcha::VerificationError> {
     use super::recaptcha::VerificationError;
-    let active:Option<StoredCaptcha>=sqlx::query_as("SELECT revision,provider,hostname,sitekey,encrypted_secret FROM signup_captcha WHERE singleton=1").fetch_optional(pool).await.map_err(|_|VerificationError::Unavailable)?;
+    let active:Option<StoredCaptcha>=sqlx::query_as("SELECT revision,provider,hostname,sitekey,encrypted_secret FROM signup_captcha WHERE singleton=1 AND (NOT ? OR protect_recovery=1)").bind(recovery).fetch_optional(pool).await.map_err(|_|VerificationError::Unavailable)?;
     if let Some(active) = active {
         active
             .verify(
                 key,
                 response.ok_or(VerificationError::Rejected)?,
-                "signup",
+                if recovery { "password_reset" } else { "signup" },
                 #[cfg(test)]
                 None,
             )
@@ -280,7 +296,24 @@ mod tests {
         };
         assert!(tested().await.unwrap());
         set_signup(pool, revision, true).await.unwrap();
+        assert!(
+            verify_request(pool, &key, None, true)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        configure(pool, revision, true, true).await.unwrap();
+        assert!(matches!(
+            verify_request(pool, &key, None, true).await,
+            Err(super::super::recaptcha::VerificationError::Rejected)
+        ));
         let mail = crate::mail::MailSenderStore::new(pool.clone(), key.clone());
+        assert!(
+            !mail
+                .request_reset_for_revision("test@example.test", None)
+                .await
+                .unwrap()
+        );
         assert!(
             !mail
                 .request_signup_for_revision("test@example.test", None)

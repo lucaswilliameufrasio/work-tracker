@@ -11,9 +11,11 @@
   };
   let {
     config,
+    action,
     change,
   }: {
     config: NonNullable<InstallationStatus['signup_captcha']>;
+    action: 'signup' | 'password_reset';
     change: (token: string) => void;
   } = $props();
   let container: HTMLElement;
@@ -48,7 +50,7 @@
       try {
         id = widget.render(container, {
           sitekey: config.sitekey,
-          ...(config.provider === 'turnstile' ? { action: 'signup' } : {}),
+          ...(config.provider === 'turnstile' ? { action } : {}),
           callback: (value: string) => {
             if (mounted) {
               failed = false;
