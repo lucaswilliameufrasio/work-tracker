@@ -281,7 +281,40 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
     }
     for kind in ["work-light", "work-dark"] {
         let issued = sessions.issue(&reader, Utc::now()).await.unwrap();
-        fixtures.push(json!({"kind": kind, "token": issued.token.expose(), "project_id": project.id, "private_project_id": private.id}));
+        let mut fixture = json!({"kind": kind, "token": issued.token.expose(), "project_id": project.id, "private_project_id": private.id});
+        if kind == "work-light" {
+            use puxiri::auth::{
+                PasswordService,
+                credentials::CredentialStore,
+                password_reset::{PasswordResetPolicy, PasswordResetStore},
+            };
+            let account = user(&database).await;
+            let email = "reset-ui@example.test";
+            sqlx::query("INSERT INTO organization_members(organization_id,user_id,role,created_at) VALUES(1,?,'member','now')").bind(&account).execute(database.pool()).await.unwrap();
+            sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,confirmed_at,created_at) VALUES(?,?,?,?,1,'now','now')").bind(Uuid::now_v7().to_string()).bind(&account).bind(email).bind(email).execute(database.pool()).await.unwrap();
+            CredentialStore::new(database.pool().clone(), PasswordService::default())
+                .set_password(
+                    None,
+                    &account,
+                    "fixture-original-passphrase".into(),
+                    Utc::now(),
+                    None,
+                )
+                .await
+                .unwrap();
+            let reset = PasswordResetStore::new(
+                database.pool().clone(),
+                PasswordService::default(),
+                PasswordResetPolicy::new(TimeDelta::minutes(30)).unwrap(),
+            )
+            .issue_for_email(email, Utc::now())
+            .await
+            .unwrap()
+            .unwrap();
+            fixture["reset_token"] = json!(reset.token.expose());
+            fixture["reset_email"] = json!(email);
+        }
+        fixtures.push(fixture);
     }
     // Read/display fixture only; no production editing command is enabled.
     let journal_issue: String =
@@ -331,6 +364,9 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
     assert!(server.await.unwrap_err().is_cancelled());
     if !status.success() {
         for fixture in input["fixtures"].as_array().unwrap() {
+            if let Some(reset) = fixture["reset_token"].as_str() {
+                diagnostic = diagnostic.replace(reset, "[redacted synthetic reset]");
+            }
             diagnostic = diagnostic.replace(
                 fixture["token"].as_str().unwrap(),
                 "[redacted synthetic session]",

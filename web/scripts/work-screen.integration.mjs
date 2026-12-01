@@ -424,6 +424,33 @@ export async function readWork(context, origin, fixture, artifacts) {
     (await context.request.get(`${origin}/api/v1/auth/session`)).status(),
     200,
   );
+  if (fixture.reset_token) {
+    await context.clearCookies();
+    await page.goto(origin);
+    await page
+      .getByRole('button', { name: 'Tenho um token de recuperação' })
+      .click();
+    await page.getByLabel('Token de recuperação').fill(fixture.reset_token);
+    await page
+      .getByLabel('Senha', { exact: true })
+      .fill('fixture-replaced-passphrase');
+    await page
+      .getByRole('button', { name: 'Redefinir senha', exact: true })
+      .click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Senha redefinida.' }),
+    ).toBeVisible();
+    assert.equal(
+      (await context.request.get(`${origin}/api/v1/auth/session`)).status(),
+      401,
+    );
+    await page.getByLabel('E-mail', { exact: true }).fill(fixture.reset_email);
+    await page
+      .getByLabel('Senha', { exact: true })
+      .fill('fixture-replaced-passphrase');
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.waitForURL('**/projects');
+  }
   assert.ok(metadataRequests.length > 0);
   const unexpectedMetadata = [];
   for (const address of metadataRequests) {
