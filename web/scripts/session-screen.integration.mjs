@@ -132,6 +132,11 @@ try {
     if (fixture.kind === 'domain-admin') {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
+      await expect(
+        page.getByText(
+          /Região: us-east-1 · Bucket no caminho · Prazo por operação: 5 s/,
+        ),
+      ).toBeVisible();
       await page.getByRole('button', { name: 'Testar acesso ao S3' }).click();
       const probe = page.getByRole('status');
       await expect(probe).toContainText(

@@ -108,6 +108,10 @@ impl Default for ReplicationPolicy {
 #[derive(Debug)]
 pub struct RemoteStatus {
     pub location: String,
+    pub endpoint: Option<String>,
+    pub region: String,
+    pub path_style: bool,
+    pub timeout_seconds: u64,
     /// The newest point this destination acknowledged after confirmed uploads.
     pub acknowledged_txid: Option<String>,
     pub acknowledged_age_seconds: Option<u64>,
@@ -141,6 +145,9 @@ impl fmt::Debug for RemoteSettings {
 
 /// An S3-compatible destination for the local repository.
 pub struct RemoteReplica {
+    endpoint: Option<String>,
+    region: String,
+    path_style: bool,
     operation_timeout: Duration,
     client: aws_sdk_s3::Client,
     store: S3Store,
@@ -199,7 +206,7 @@ impl RemoteReplica {
                     .build(),
             )
             .behavior_version_latest()
-            .region(Region::new(region))
+            .region(Region::new(region.clone()))
             .force_path_style(path_style)
             .credentials_provider(Credentials::new(
                 access_key_id,
@@ -208,13 +215,16 @@ impl RemoteReplica {
                 None,
                 "puxiri-replication",
             ));
-        if let Some(endpoint) = endpoint {
+        if let Some(endpoint) = &endpoint {
             config = config.endpoint_url(endpoint);
         }
         let client = aws_sdk_s3::Client::from_conf(config.build());
         let store = S3Store::new(client.clone(), &bucket)
             .map_err(|error| invalid_input(&error.to_string()))?;
         Ok(Self {
+            endpoint,
+            region,
+            path_style,
             operation_timeout,
             client,
             store,
@@ -682,6 +692,10 @@ fn read_status(
         });
         RemoteStatus {
             location: remote.location(),
+            endpoint: remote.endpoint.clone(),
+            region: remote.region.clone(),
+            path_style: remote.path_style,
+            timeout_seconds: remote.operation_timeout.as_secs(),
             acknowledged_txid: acknowledged,
             acknowledged_age_seconds,
             upload_failed: remote.upload_failed.load(Ordering::Relaxed),

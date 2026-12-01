@@ -15,6 +15,10 @@
   };
 
   type Remote = {
+    endpoint: string | undefined;
+    region: string;
+    pathStyle: boolean;
+    timeoutSeconds: number;
     location: string;
     acknowledgedTxid: string | undefined;
     acknowledgedAgeSeconds: number | undefined;
@@ -238,7 +242,12 @@
         typeof overview.replication.capture_interval_seconds !== 'number') ||
       (overview.replication.remote !== undefined &&
         (!record(overview.replication.remote) ||
-          typeof overview.replication.remote.location !== 'string')) ||
+          typeof overview.replication.remote.location !== 'string' ||
+          typeof overview.replication.remote.region !== 'string' ||
+          typeof overview.replication.remote.timeout_seconds !== 'number' ||
+          typeof overview.replication.remote.path_style !== 'boolean' ||
+          (overview.replication.remote.endpoint !== undefined &&
+            typeof overview.replication.remote.endpoint !== 'string'))) ||
       !Array.isArray(people.data) ||
       typeof people.has_more !== 'boolean' ||
       !Array.isArray(catalog.data) ||
@@ -353,6 +362,12 @@
         remote: record(overview.replication.remote)
           ? {
               location: String(overview.replication.remote.location),
+              endpoint: text(overview.replication.remote.endpoint),
+              region: String(overview.replication.remote.region),
+              pathStyle: overview.replication.remote.path_style === true,
+              timeoutSeconds: Number(
+                overview.replication.remote.timeout_seconds,
+              ),
               uploadFailed: overview.replication.remote.upload_failed === true,
               acknowledgedAgeSeconds:
                 typeof overview.replication.remote.acknowledged_age_seconds ===
@@ -919,6 +934,16 @@
           {#if panel.replication.remote.uploadFailed}
             · o último envio falhou
           {/if}
+        </p>
+        <p>
+          Endpoint: <code
+            >{panel.replication.remote.endpoint ?? 'padrão da AWS'}</code
+          >
+          · Região: {panel.replication.remote.region} · Bucket no {panel
+            .replication.remote.pathStyle
+            ? 'caminho'
+            : 'host'} · Prazo por operação: {panel.replication.remote
+            .timeoutSeconds} s.
         </p>
         <p class="hint">
           Em buckets com versionamento, remover uma geração não libera o espaço

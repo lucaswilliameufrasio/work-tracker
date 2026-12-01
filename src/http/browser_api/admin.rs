@@ -94,6 +94,11 @@ struct ReplicationBody {
 
 #[derive(Serialize)]
 struct RemoteStatusBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    endpoint: Option<String>,
+    region: String,
+    path_style: bool,
+    timeout_seconds: u64,
     location: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     acknowledged_txid: Option<String>,
@@ -255,6 +260,7 @@ async fn overview(
                 .unwrap_or(u64::MAX),
             remote: replication.remote.map(|remote| RemoteStatusBody {
                 location: remote.location,
+                endpoint:remote.endpoint,region:remote.region,path_style:remote.path_style,timeout_seconds:remote.timeout_seconds,
                 acknowledged_txid: remote.acknowledged_txid,
                 acknowledged_age_seconds: remote.acknowledged_age_seconds,
                 upload_failed: remote.upload_failed,
