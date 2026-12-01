@@ -162,8 +162,15 @@ pub enum Command {
         #[command(flatten)]
         replication_s3: Box<ReplicationS3Args>,
     },
-    /// Recover the latest remote database to a new file without running a server or uploading data.
+    /// List published remote replication generations, newest first.
+    ListReplicationGenerations {
+        #[command(flatten)]
+        replication_s3: Box<ReplicationS3Args>,
+    },
+    /// Recover a remote database to a new file; defaults to the latest generation.
     RestoreRemote {
+        #[arg(long)]
+        generation: Option<uuid::Uuid>,
         #[arg(long)]
         output: PathBuf,
         #[command(flatten)]

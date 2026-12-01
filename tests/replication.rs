@@ -777,6 +777,34 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
         }
     }
     assert_eq!(generations.len(), 2, "{keys:?}");
+    let settings = remote_settings(&endpoint, &bucket);
+    let listing = replication_cli(&settings)
+        .arg("list-replication-generations")
+        .output()
+        .unwrap();
+    assert!(listing.status.success());
+    assert_eq!(
+        String::from_utf8(listing.stdout)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        generations.iter().rev().collect::<Vec<_>>()
+    );
+    let output = directory.path().join("older.sqlite3");
+    assert!(
+        replication_cli(&settings)
+            .args([
+                "restore-remote",
+                "--generation",
+                generations.first().unwrap(),
+                "--output"
+            ])
+            .arg(&output)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(labels(&output), ["first", "second"]);
     let history = client
         .list_object_versions()
         .bucket(&bucket)

@@ -418,7 +418,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("{}", remote.check_access().await?);
             Ok(())
         }
+        Command::ListReplicationGenerations { replication_s3 } => {
+            let remote = remote_replica(*replication_s3)?.ok_or("S3 destination is required")?;
+            for generation in puxiri::replication::published_generations(&remote).await? {
+                println!("{generation}");
+            }
+            Ok(())
+        }
         Command::RestoreRemote {
+            generation,
             output,
             replication_s3,
         } => {
@@ -431,7 +439,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let scratch = Database::open(stage.path())
                 .await?
                 .with_remote_replica(remote);
-            let restored = puxiri::replication::restore_latest_from_remote(&scratch).await?;
+            let restored =
+                puxiri::replication::restore_remote_generation(&scratch, generation).await?;
             scratch.close().await;
             let file = stage.path().join("restores").join(restored.file_name);
             for suffix in ["-wal", "-shm", "-journal"] {

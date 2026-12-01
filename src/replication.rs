@@ -650,6 +650,24 @@ pub async fn restore_latest(database: &Database) -> Result<RestoreReport, Replic
 pub async fn restore_latest_from_remote(
     database: &Database,
 ) -> Result<RestoreReport, ReplicationError> {
+    restore_remote_generation(database, None).await
+}
+
+pub async fn published_generations(remote: &RemoteReplica) -> io::Result<Vec<Uuid>> {
+    let mut generations = BTreeSet::new();
+    visit_generation_objects(remote, |generation, key| {
+        if key.ends_with("/_meta/repository.json") {
+            generations.insert(generation);
+        }
+    })
+    .await?;
+    Ok(generations.into_iter().rev().collect())
+}
+
+pub async fn restore_remote_generation(
+    database: &Database,
+    generation: Option<Uuid>,
+) -> Result<RestoreReport, ReplicationError> {
     let remote = database
         .remote_replica()
         .ok_or(ReplicationError::RemoteNotConfigured)?;
@@ -657,9 +675,19 @@ pub async fn restore_latest_from_remote(
         .replication_lock()
         .try_lock()
         .map_err(|_| ReplicationError::Busy)?;
-    let prefix = newest_remote_repository(&remote)
-        .await
-        .map_err(ReplicationError::Remote)?;
+    let prefix = match generation {
+        Some(id) if id.get_version_num() == 7 && id.get_variant() == uuid::Variant::RFC4122 => {
+            remote.generation_prefix(id)
+        }
+        Some(_) => {
+            return Err(ReplicationError::Remote(invalid_input(
+                "expected a UUIDv7 generation",
+            )));
+        }
+        None => newest_remote_repository(&remote)
+            .await
+            .map_err(ReplicationError::Remote)?,
+    };
     let restores = database.data_dir().join("restores");
     let (file_name, destination) =
         new_restore_destination(&restores, database.database_path()).map_err(map_io)?;
