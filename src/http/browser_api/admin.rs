@@ -903,14 +903,25 @@ async fn test_captcha(
         ) {
             return stale();
         }
-        if matches!(
-            err.downcast_ref::<crate::auth::recaptcha::VerificationError>(),
-            Some(crate::auth::recaptcha::VerificationError::Rejected)
-        ) {
-            return ApiError::invalid_field(
-                "response",
-                "Use a fresh widget response from the configured hostname",
-            );
+        use crate::auth::recaptcha::VerificationError;
+        match err.downcast_ref::<VerificationError>() {
+            Some(VerificationError::Rejected) => {
+                return ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "captcha_test_rejected",
+                    "Use a fresh widget response from the configured hostname",
+                    false,
+                );
+            }
+            Some(VerificationError::Configuration) => {
+                return ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "captcha_configuration_rejected",
+                    "The provider rejected the configured credential or site key",
+                    false,
+                );
+            }
+            _ => {}
         }
         ApiError::new(
             StatusCode::SERVICE_UNAVAILABLE,

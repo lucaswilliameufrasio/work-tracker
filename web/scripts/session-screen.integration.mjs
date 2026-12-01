@@ -235,6 +235,34 @@ try {
         '',
       );
       await expect(activate).toHaveCount(0);
+      for (const [code, status, message] of [
+        ['captcha_test_rejected', 422, 'O desafio foi recusado.'],
+        [
+          'captcha_configuration_rejected',
+          422,
+          'O provedor recusou as chaves.',
+        ],
+        [
+          'captcha_test_unavailable',
+          503,
+          'Não foi possível verificar o desafio agora.',
+        ],
+      ]) {
+        await page.route(
+          '**/api/v1/admin/captcha/test',
+          (route) =>
+            route.fulfill({ status, json: { code, message: 'fixture' } }),
+          { times: 1 },
+        );
+        const response = page.getByLabel('Resposta de teste do widget');
+        await response.fill('fixture-response');
+        await page
+          .getByRole('button', { name: 'Testar revisão do CAPTCHA' })
+          .click();
+        await expect(page.getByRole('status')).toContainText(message);
+        await expect(response).toHaveValue('');
+        await expect(activate).toHaveCount(0);
+      }
       assert.deepEqual(external, []);
       await context.close();
       continue;

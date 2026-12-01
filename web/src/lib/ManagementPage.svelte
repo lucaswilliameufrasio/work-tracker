@@ -713,6 +713,14 @@
     try {
       const payload: unknown = await response.json();
       if (record(payload) && typeof payload.message === 'string') {
+        switch (payload.code) {
+          case 'captcha_test_rejected':
+            return 'O desafio foi recusado. Obtenha uma resposta nova no domínio configurado.';
+          case 'captcha_configuration_rejected':
+            return 'O provedor recusou as chaves. Confira a chave pública e o segredo antes de salvar um novo rascunho.';
+          case 'captcha_test_unavailable':
+            return 'Não foi possível verificar o desafio agora. Para tentar novamente, obtenha uma resposta nova.';
+        }
         return payload.message;
       }
     } catch {
