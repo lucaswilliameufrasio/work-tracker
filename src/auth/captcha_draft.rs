@@ -62,6 +62,24 @@ pub async fn test(
     revision: Uuid,
     response: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    test_revision(
+        pool,
+        key,
+        revision,
+        response,
+        #[cfg(test)]
+        None,
+    )
+    .await
+}
+
+async fn test_revision(
+    pool: &SqlitePool,
+    key: &MasterKey,
+    revision: Uuid,
+    response: &str,
+    #[cfg(test)] fixture_endpoint: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
     use super::recaptcha::CheckboxProvider;
     let (provider, hostname, sitekey, envelope): (String, String, String, Vec<u8>) =
         sqlx::query_as(
@@ -88,7 +106,16 @@ pub async fn test(
         "hcaptcha" => CheckboxProvider::Hcaptcha(Uuid::parse_str(&sitekey)?),
         _ => return Err("unsupported provider".into()),
     };
-    verifier.redeem(secret, response, &hostname).await?;
+    #[cfg(test)]
+    let verified = match fixture_endpoint {
+        Some(endpoint) => {
+            super::recaptcha::verify_at(endpoint, secret, response, &hostname, verifier).await
+        }
+        None => verifier.redeem(secret, response, &hostname).await,
+    };
+    #[cfg(not(test))]
+    let verified = verifier.redeem(secret, response, &hostname).await;
+    verified?;
     let mut tx = crate::db::admitted_write(pool).await?;
     let marked = sqlx::query("UPDATE captcha_draft SET tested_at=? WHERE revision=?")
         .bind(super::time::format_timestamp(chrono::Utc::now()))
@@ -100,4 +127,60 @@ pub async fn test(
     }
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{Form, Json, Router, routing::post};
+    use std::collections::HashMap;
+    #[tokio::test]
+    async fn verifies_stored_secret_and_rejects_a_replaced_draft() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let db = crate::db::Database::open(dir.path()).await.unwrap();
+        let pool = db.pool();
+        let key =
+            crate::auth::master_key::MasterKeyStore::load_or_create(&dir.path().join("master.key"))
+                .unwrap();
+        let revision = save(
+            pool,
+            &key,
+            "turnstile",
+            "tracker.test",
+            "fixture-site",
+            "fixture-secret",
+        )
+        .await
+        .unwrap();
+        let server_pool = pool.clone();
+        let server_key = key.clone();
+        let app=Router::new().route("/",post(move |Form(fields):Form<HashMap<String,String>>|{
+            let pool=server_pool.clone();
+            let key=server_key.clone();
+            async move {
+                assert_eq!(fields["secret"],"fixture-secret");
+                if fields["response"]=="replace"{
+                    save(&pool,&key,"turnstile","tracker.test","other-site","other-secret").await.unwrap();
+                }
+                Json(serde_json::json!({"success":true,"action":"config_test","hostname":"tracker.test","challenge_ts":chrono::Utc::now().to_rfc3339()}))
+            }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        test_revision(pool, &key, revision, "verify", Some(&url))
+            .await
+            .unwrap();
+        let tested = || {
+            sqlx::query_scalar::<_, bool>("SELECT tested_at IS NOT NULL FROM captcha_draft")
+                .fetch_one(pool)
+        };
+        assert!(tested().await.unwrap());
+        let error = test_revision(pool, &key, revision, "replace", Some(&url))
+            .await
+            .unwrap_err();
+        assert_eq!(error.to_string(), "draft changed during verification");
+        assert!(!tested().await.unwrap());
+        server.abort();
+    }
 }

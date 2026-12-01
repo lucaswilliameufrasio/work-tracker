@@ -118,7 +118,7 @@ pub async fn verify_hcaptcha(
         .await
 }
 
-async fn verify_at(
+pub(super) async fn verify_at(
     endpoint: &str,
     secret: &str,
     response: &str,
