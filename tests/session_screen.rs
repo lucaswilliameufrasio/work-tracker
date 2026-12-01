@@ -307,6 +307,19 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
             .await
             .unwrap();
             fixture["existing_invite"] = json!(invite.token.expose());
+            use puxiri::auth::email_verification::{
+                EmailVerificationPolicy, EmailVerificationStore,
+            };
+            let secondary = Uuid::now_v7().to_string();
+            sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,created_at) VALUES(?,?,'confirm-ui@example.test','confirm-ui@example.test',0,'now')").bind(&secondary).bind(&account).execute(database.pool()).await.unwrap();
+            let verification = EmailVerificationStore::new(
+                database.pool().clone(),
+                EmailVerificationPolicy::new(TimeDelta::hours(1)).unwrap(),
+            )
+            .issue(&account, &secondary, Utc::now())
+            .await
+            .unwrap();
+            fixture["email_verification"] = json!(verification.token.expose());
             sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,confirmed_at,created_at) VALUES(?,?,?,?,1,'now','now')").bind(Uuid::now_v7().to_string()).bind(&account).bind(email).bind(email).execute(database.pool()).await.unwrap();
             CredentialStore::new(database.pool().clone(), PasswordService::default())
                 .set_password(
@@ -385,6 +398,9 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
             }
             if let Some(invite) = fixture["existing_invite"].as_str() {
                 diagnostic = diagnostic.replace(invite, "[redacted synthetic invitation]");
+            }
+            if let Some(token) = fixture["email_verification"].as_str() {
+                diagnostic = diagnostic.replace(token, "[redacted synthetic verification]");
             }
             diagnostic = diagnostic.replace(
                 fixture["token"].as_str().unwrap(),

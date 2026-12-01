@@ -427,6 +427,36 @@ export async function readWork(context, origin, fixture, artifacts) {
   if (fixture.reset_token) {
     await context.clearCookies();
     await page.goto(origin);
+    const verify = page.getByRole('button', {
+      name: 'Tenho um token de confirmação de e-mail',
+    });
+    await verify.click();
+    await page
+      .getByLabel('Token de confirmação de e-mail', { exact: true })
+      .fill(fixture.email_verification);
+    await page
+      .getByRole('button', { name: 'Confirmar e-mail', exact: true })
+      .click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'E-mail confirmado.' }),
+    ).toBeVisible();
+    assert.equal(
+      (await context.request.get(`${origin}/api/v1/auth/session`)).status(),
+      401,
+    );
+    await verify.click();
+    await page
+      .getByLabel('Token de confirmação de e-mail', { exact: true })
+      .fill(fixture.email_verification);
+    await page
+      .getByRole('button', { name: 'Confirmar e-mail', exact: true })
+      .click();
+    await expect(
+      page
+        .getByRole('alert')
+        .filter({ hasText: 'Esses dados não foram aceitos.' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Voltar ao login' }).click();
     await page.getByRole('button', { name: 'Esqueci minha senha' }).click();
     await page.getByLabel('E-mail', { exact: true }).fill(fixture.reset_email);
     await page.getByRole('button', { name: 'Solicitar token' }).click();
