@@ -50,6 +50,16 @@
       "preview_data":{"origin":"https://example.test","token":"EXEMPLO"}
     },
     {
+      "id":"puxiri-password-reset-en","application_id":null,"template_key":"puxiri-password-reset","name":"Password recovery","channel":"email","locale":"en","editor_mode":"text",
+      "subject_template":"Reset your Puxiri password","text_source":"Open {{origin}} and enter your password recovery token {{token}} within 30 minutes. If you did not request this, ignore this email.",
+      "variables":[{"key":"origin","label":"Installation URL","type":"url","required":true},{"key":"token","label":"Recovery token","type":"string","required":true}],"preview_data":{"origin":"https://example.test","token":"EXAMPLE"}
+    },
+    {
+      "id":"puxiri-signup-en","application_id":null,"template_key":"puxiri-signup","name":"Sign up for Puxiri","channel":"email","locale":"en","editor_mode":"text",
+      "subject_template":"Sign up for Puxiri","text_source":"Open {{origin}} and enter your sign-up token {{token}} within 30 minutes. If you did not request this, ignore this email.",
+      "variables":[{"key":"origin","label":"Installation URL","type":"url","required":true},{"key":"token","label":"Sign-up token","type":"string","required":true}],"preview_data":{"origin":"https://example.test","token":"EXAMPLE"}
+    },
+    {
       "id":"puxiri-invite-pt-br","application_id":null,"template_key":"organization-invite","name":"Convite para o Puxiri","channel":"email","locale":"pt-BR","editor_mode":"text",
       "subject_template":"Convite para o Puxiri","text_source":"Abra {{invite_url}} e use o endereço convidado e o token fornecido por quem enviou o convite.",
       "variables":[{"key":"invite_url","label":"Endereço da instalação","type":"url","required":true}],"preview_data":{"invite_url":"https://example.test"}

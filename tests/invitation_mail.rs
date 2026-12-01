@@ -467,6 +467,7 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
         serde_json::from_str(&calls.last().unwrap().body).unwrap()
     };
     assert_eq!(body["template"], "puxiri-password-reset");
+    assert_eq!(body["locale"], "en");
     assert_eq!(body["to"], "reset@example.test");
     use puxiri::auth::password_reset::{
         PasswordResetPolicy, PasswordResetStore, PasswordResetToken,
@@ -526,6 +527,7 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
         serde_json::from_str(&calls.last().unwrap().body).unwrap()
     };
     assert_eq!(signup["template"], "puxiri-signup");
+    assert_eq!(signup["locale"], "en");
     assert_eq!(signup["to"], "signup@example.test");
     let proof =
         puxiri::auth::SessionToken::parse(signup["data"]["token"].as_str().unwrap()).unwrap();

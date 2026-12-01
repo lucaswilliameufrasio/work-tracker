@@ -191,6 +191,11 @@ impl MailSenderStore {
             };
             let revision:Option<i64>=sqlx::query_scalar("SELECT MAX(revision) FROM mail_sender_revisions WHERE EXISTS(SELECT 1 FROM mail_sender)").fetch_one(&mut **tx).await?;
             let Some(revision) = revision else { break };
+            let english: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM organizations WHERE id=1 AND locale='en')",
+            )
+            .fetch_one(&mut **tx)
+            .await?;
             let token =
                 crate::auth::signup::issue_in_transaction(&mut tx, &address, chrono::Utc::now())
                     .await
@@ -200,12 +205,24 @@ impl MailSenderStore {
                 continue;
             };
             let content = Content {
-                locale: "pt-BR",
-                subject: "Cadastro no Puxiri".into(),
-                text: format!(
-                    "Abra {origin}, escolha Tenho um token de cadastro e use {} em até 30 minutos. Se não solicitou o cadastro, ignore esta mensagem.",
-                    token.expose()
-                ),
+                locale: if english { "en" } else { "pt-BR" },
+                subject: if english {
+                    "Sign up for Puxiri"
+                } else {
+                    "Cadastro no Puxiri"
+                }
+                .into(),
+                text: if english {
+                    format!(
+                        "Open {origin} and enter your sign-up token {} within 30 minutes. If you did not request this, ignore this email.",
+                        token.expose()
+                    )
+                } else {
+                    format!(
+                        "Abra {origin}, escolha Tenho um token de cadastro e use {} em até 30 minutos. Se não solicitou o cadastro, ignore esta mensagem.",
+                        token.expose()
+                    )
+                },
                 template: Some("puxiri-signup"),
                 variables: json!({"origin":origin,"token":token.expose()}),
             };
@@ -301,17 +318,33 @@ impl MailSenderStore {
                 .issue_for_recipient(&mut tx, &address, Some(&id), now)
                 .await
                 .map_err(|_| MailError::Unknown)?;
+            let english: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM organizations WHERE id=1 AND locale='en')",
+            )
+            .fetch_one(&mut **tx)
+            .await?;
             tx.commit().await?;
             let Some(reset) = reset else {
                 continue;
             };
             let token = reset.token.expose();
             let content = Content {
-                locale: "pt-BR",
-                subject: "Redefinição de senha do Puxiri".into(),
-                text: format!(
-                    "Abra {origin}, escolha Tenho um token de recuperação e use {token} em até 30 minutos. Se você não solicitou a troca, ignore esta mensagem."
-                ),
+                locale: if english { "en" } else { "pt-BR" },
+                subject: if english {
+                    "Reset your Puxiri password"
+                } else {
+                    "Redefinição de senha do Puxiri"
+                }
+                .into(),
+                text: if english {
+                    format!(
+                        "Open {origin} and enter your password recovery token {token} within 30 minutes. If you did not request this, ignore this email."
+                    )
+                } else {
+                    format!(
+                        "Abra {origin}, escolha Tenho um token de recuperação e use {token} em até 30 minutos. Se você não solicitou a troca, ignore esta mensagem."
+                    )
+                },
                 template: Some("puxiri-password-reset"),
                 variables: json!({"origin":origin,"token":token}),
             };
