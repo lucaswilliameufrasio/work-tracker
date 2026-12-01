@@ -100,6 +100,7 @@ pub enum LoginSource {
 }
 
 pub struct SetupStatus {
+    pub open_registration: bool,
     pub invitations_enabled: bool,
     pub setup_required: bool,
     pub login: Option<LoginSource>,
@@ -173,7 +174,7 @@ impl InstallationEntry {
 
     pub async fn status(&self) -> Result<SetupStatus, EntryError> {
         let row = sqlx::query(
-            "SELECT installation_state.setup_completed_at, installation_login.source, registration_policy.mode<>'disabled' AS invitations_enabled \
+            "SELECT installation_state.setup_completed_at, installation_login.source, registration_policy.mode<>'disabled' AS invitations_enabled, registration_policy.mode='open' AS open_registration \
              FROM installation_state \
              JOIN registration_policy ON registration_policy.id=installation_state.singleton \
              LEFT JOIN installation_login ON installation_login.singleton = installation_state.singleton \
@@ -191,6 +192,7 @@ impl InstallationEntry {
             None => None,
         };
         Ok(SetupStatus {
+            open_registration: row.try_get("open_registration")?,
             invitations_enabled: row.try_get("invitations_enabled")?,
             setup_required,
             login,

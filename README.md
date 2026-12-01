@@ -36,7 +36,9 @@ Quem já tem conta local, mas ainda não participa da organização, usa **Já t
 
 Para congelar cadastros, pare o servidor e execute `puxiri registration-mode --data-dir /caminho/dos/dados --mode disabled`. Contas que já participam da organização continuam entrando. O Puxiri suspende a emissão, o envio pendente e o aceite de convites. Para reabrir, use `--mode invite_only` (padrão); convites não cancelados permanecem sujeitos à validade original.
 
-Em instalações Muira, `--mode open` permite que uma nova identidade com email verificado solicite entrada. Sem convite, ela vê **Cadastro aguardando aprovação** e não recebe sessão nem acesso ao diretório ou aos projetos. Para aprovar, um owner ou admin da organização emite um convite ao endereço confirmado, com o papel e os projetos desejados. A pessoa entra novamente pelo Muira para concluir. O cadastro público por senha ainda não está disponível.
+Em instalações Muira, `--mode open` permite que uma nova identidade com email verificado solicite entrada. Com senha própria, configure primeiro o remetente de email (no Sabiá, também o template `puxiri-signup`). Em **Solicitar cadastro**, a pessoa pede um token válido por 30 minutos e o usa em **Tenho um token de cadastro** para definir nome e senha. O pedido de email não reserva o endereço nem define uma senha.
+
+Nos dois casos, a conta aguarda aprovação sem sessão nem acesso aos projetos. Um owner ou admin consulta os cadastros em `/convites` e emite um convite com os papéis desejados. Para concluir a entrada, a pessoa usa o Muira ou, na instalação com senha própria, o login com o token do convite.
 
 O login por senha conta falhas em uma janela de 15 minutos: 5 por endereço de email, 30 por IP de conexão e 300 na instalação. Ao atingir um limite, novas tentativas recebem HTTP 429 durante uma pausa que começa em 30 segundos e pode chegar a cinco minutos. Os contadores ficam no SQLite. Atrás de um proxy reverso, o limite por IP considera o proxy; cabeçalhos enviados pelo cliente não alteram a contagem.
 

@@ -1,6 +1,7 @@
 export type InstallationStatus = {
   setup_required: boolean;
   invitations_enabled?: boolean;
+  open_registration?: boolean;
   login?: 'puxiri' | 'muira';
 };
 
@@ -93,6 +94,7 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
     'setup_required',
     'login',
     'invitations_enabled',
+    'open_registration',
   ]);
   if (typeof body.setup_required !== 'boolean') {
     return invalid();
@@ -105,6 +107,10 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
     return invalid();
   }
   const result: InstallationStatus = { setup_required: body.setup_required };
+  if (body.open_registration !== undefined) {
+    if (typeof body.open_registration !== 'boolean') return invalid();
+    result.open_registration = body.open_registration;
+  }
   if (body.login !== undefined) result.login = body.login;
   if (body.invitations_enabled !== undefined) {
     if (typeof body.invitations_enabled !== 'boolean') return invalid();
@@ -303,6 +309,29 @@ export async function confirmEmail(
 ): Promise<void> {
   const response = await send('/api/v1/auth/email/confirm', 'POST', signal, {
     token,
+  });
+  if (response.status !== 200) throw new EntryRequestError(response.status);
+}
+
+export async function requestLocalSignup(email: string, signal: AbortSignal) {
+  const response = await send(
+    '/api/v1/auth/puxiri/signup/request',
+    'POST',
+    signal,
+    { email },
+  );
+  if (response.status !== 200) throw new EntryRequestError(response.status);
+}
+export async function completeLocalSignup(
+  token: string,
+  display_name: string,
+  password: string,
+  signal: AbortSignal,
+) {
+  const response = await send('/api/v1/auth/puxiri/signup', 'POST', signal, {
+    token,
+    display_name,
+    password,
   });
   if (response.status !== 200) throw new EntryRequestError(response.status);
 }

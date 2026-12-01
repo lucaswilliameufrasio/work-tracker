@@ -342,6 +342,8 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     | "resetPuxiriPassword"
                     | "confirmEmailAddress"
                     | "requestPasswordReset"
+                    | "requestLocalSignup"
+                    | "completeLocalSignup"
             ) {
                 continue;
             }
@@ -996,6 +998,40 @@ async fn assert_anonymous_entry(document: &Value) {
         .unwrap();
     assert_eq!(role, "member");
     let muira_directory = TempDir::new().unwrap();
+    sqlx::query("UPDATE registration_policy SET mode='open'")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    let signup_email = "signup@example.test";
+    let request = router
+        .clone()
+        .oneshot(anonymous_json(
+            "/api/v1/auth/puxiri/signup/request",
+            serde_json::json!({"email":signup_email}).to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(json(request, StatusCode::OK).await["accepted"], true);
+    let proof = puxiri::auth::signup::issue(database.pool(), signup_email, Utc::now())
+        .await
+        .unwrap()
+        .unwrap();
+    let body = serde_json::json!({"display_name":"Applicant","password":"signup-fixture-passphrase","token":proof.expose()});
+    for status in [StatusCode::OK, StatusCode::UNAUTHORIZED] {
+        let path = "/api/v1/auth/puxiri/signup";
+        let response = router
+            .clone()
+            .oneshot(anonymous_json(path, body.to_string()))
+            .await
+            .unwrap();
+        assert!(!response.headers().contains_key(header::SET_COOKIE));
+        assert_contract_shape(
+            document,
+            &document["paths"][path]["post"]["responses"][status.as_str()]["content"]["application/json"]
+                ["schema"],
+            &json(response, status).await,
+        );
+    }
     let email_id = uuid::Uuid::now_v7().to_string();
     sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,created_at) VALUES(?,?,'secondary@example.test','secondary@example.test',0,'now')").bind(&email_id).bind(&owner).execute(database.pool()).await.unwrap();
     use puxiri::auth::email_verification::{EmailVerificationPolicy, EmailVerificationStore};

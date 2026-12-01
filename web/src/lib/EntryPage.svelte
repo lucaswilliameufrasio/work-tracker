@@ -3,6 +3,8 @@
   import {
     completePuxiriSetup,
     confirmEmail,
+    requestLocalSignup,
+    completeLocalSignup,
     EntryRequestError,
     entryFailureMessage,
     loginPuxiri,
@@ -26,9 +28,15 @@
   let submitState = $state<SubmitState>({ type: 'idle' });
   let failure = $state<string | undefined>(undefined);
   let setupToken = $state('');
-  let mode = $state<'login' | 'register' | 'reset' | 'request' | 'verify'>(
-    'login',
-  );
+  let mode = $state<
+    | 'login'
+    | 'register'
+    | 'reset'
+    | 'request'
+    | 'verify'
+    | 'signupRequest'
+    | 'signup'
+  >('login');
   let verificationToken = $state('');
   let registering = $derived(mode === 'register');
   let resetting = $derived(mode === 'reset');
@@ -150,6 +158,25 @@
         globalThis.location.assign(url);
         return;
       }
+      if (mode === 'signupRequest') {
+        await requestLocalSignup(email, controller.signal);
+        changeMode('signup');
+        notice =
+          'Se o endereço puder receber a mensagem, enviaremos um token de cadastro válido por 30 minutos.';
+        return;
+      }
+      if (mode === 'signup') {
+        await completeLocalSignup(
+          invitationToken,
+          displayName,
+          password,
+          controller.signal,
+        );
+        changeMode('login');
+        notice =
+          'Cadastro aguardando aprovação. Após receber um convite, use sua senha e o token do convite para entrar.';
+        return;
+      }
       if (resetting) {
         await resetPassword(invitationToken, password, controller.signal);
         changeMode('login');
@@ -192,15 +219,19 @@
   <h2 id="entry-title">
     {status.setup_required
       ? 'Configurar a instalação'
-      : mode === 'verify'
-        ? 'Confirmar e-mail'
-        : mode === 'request'
-          ? 'Recuperar senha'
-          : resetting
-            ? 'Redefinir senha'
-            : registering
-              ? 'Criar conta por convite'
-              : 'Entrar'}
+      : mode === 'signupRequest'
+        ? 'Solicitar cadastro'
+        : mode === 'signup'
+          ? 'Concluir cadastro'
+          : mode === 'verify'
+            ? 'Confirmar e-mail'
+            : mode === 'request'
+              ? 'Recuperar senha'
+              : resetting
+                ? 'Redefinir senha'
+                : registering
+                  ? 'Criar conta por convite'
+                  : 'Entrar'}
   </h2>
   <p>
     O Muira confirma quem é a pessoa. O Puxiri decide o que ela pode ver. Sem
@@ -331,16 +362,20 @@
     {:else if status.login === 'muira'}
       <p>A instalação usa o Muira para confirmar a sua identidade.</p>
     {:else}
-      {#if registering || resetting}
+      {#if registering || resetting || mode === 'signup'}
         <label
-          >{resetting ? 'Token de recuperação' : 'Token do convite'}<input
+          >{resetting
+            ? 'Token de recuperação'
+            : mode === 'signup'
+              ? 'Token de cadastro'
+              : 'Token do convite'}<input
             type="password"
             required
             autocomplete="off"
             bind:value={invitationToken}
           /></label
         >
-        {#if registering}<label
+        {#if registering || mode === 'signup'}<label
             >Seu nome<input
               required
               maxlength="120"
@@ -360,7 +395,7 @@
           />
         </label>
       {/if}
-      {#if mode !== 'request'}<label>
+      {#if mode !== 'request' && mode !== 'signupRequest'}<label>
           Senha
           <input
             name="password"
@@ -394,17 +429,31 @@
     <button type="submit" disabled={submitState.type === 'submitting'}>
       {status.setup_required
         ? 'Continuar'
-        : mode === 'verify'
-          ? 'Confirmar e-mail'
-          : mode === 'request'
-            ? 'Solicitar token'
-            : resetting
-              ? 'Redefinir senha'
-              : registering
-                ? 'Criar conta'
-                : 'Entrar'}
+        : mode === 'signup'
+          ? 'Concluir cadastro'
+          : mode === 'signupRequest'
+            ? 'Enviar token de cadastro'
+            : mode === 'verify'
+              ? 'Confirmar e-mail'
+              : mode === 'request'
+                ? 'Solicitar token'
+                : resetting
+                  ? 'Redefinir senha'
+                  : registering
+                    ? 'Criar conta'
+                    : 'Entrar'}
     </button>
   </form>
+  {#if !status.setup_required && status.open_registration && status.login === 'puxiri' && mode === 'login'}
+    <button
+      disabled={submitState.type === 'submitting'}
+      onclick={() => changeMode('signupRequest')}>Solicitar cadastro</button
+    >
+    <button
+      disabled={submitState.type === 'submitting'}
+      onclick={() => changeMode('signup')}>Tenho um token de cadastro</button
+    >
+  {/if}
   {#if !status.setup_required && mode === 'login'}<button
       disabled={submitState.type === 'submitting'}
       onclick={() => changeMode('verify')}

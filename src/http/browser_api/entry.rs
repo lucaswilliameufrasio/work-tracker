@@ -37,6 +37,8 @@ const MAX_CLIENT_SECRET_BYTES: usize = 512;
 #[derive(Serialize)]
 struct InstallationStatusBody {
     #[serde(skip_serializing_if = "Option::is_none")]
+    open_registration: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     invitations_enabled: Option<bool>,
     setup_required: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -119,6 +121,7 @@ pub(super) async fn setup_status(
     }
     let status = state.entry.status().await.map_err(entry_error)?;
     Ok(no_store(InstallationStatusBody {
+        open_registration: (!status.setup_required).then_some(status.open_registration),
         invitations_enabled: (!status.setup_required).then_some(status.invitations_enabled),
         setup_required: status.setup_required,
         login: match status.login {
@@ -319,6 +322,47 @@ pub(super) async fn reset_password(
         })?
         .ok_or_else(denied)?;
     Ok(no_store(serde_json::json!({"reset":true})))
+}
+
+pub(super) async fn request_signup(
+    State(state): State<std::sync::Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    let (parts, body) = request.into_parts();
+    authorize_anonymous(&state, &parts)?;
+    reject_query(&parts)?;
+    let input: ResetRequest = read_json(body).await?;
+    state
+        .mail
+        .request_signup(&input.email)
+        .await
+        .map_err(|_| storage_unavailable())?;
+    Ok(no_store(serde_json::json!({"accepted":true})))
+}
+
+pub(super) async fn complete_signup(
+    State(state): State<std::sync::Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    let (parts, body) = request.into_parts();
+    authorize_anonymous(&state, &parts)?;
+    reject_query(&parts)?;
+    let input: InviteRegistration = read_json(body).await?;
+    let denied = || entry_error(EntryError::LoginUnavailable);
+    let token = SessionToken::parse(&input.token).map_err(|_| denied())?;
+    if !crate::auth::signup::register(
+        state.database.pool(),
+        &token,
+        &input.display_name,
+        input.password,
+        Utc::now(),
+    )
+    .await
+    .map_err(entry_error)?
+    {
+        return Err(denied());
+    }
+    Ok(no_store(serde_json::json!({"pending":true})))
 }
 
 #[derive(Deserialize)]

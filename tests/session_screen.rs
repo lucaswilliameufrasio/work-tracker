@@ -330,6 +330,19 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
             .await
             .unwrap();
             fixture["email_verification"] = json!(verification.token.expose());
+            sqlx::query("UPDATE registration_policy SET mode='open'")
+                .execute(database.pool())
+                .await
+                .unwrap();
+            let signup = puxiri::auth::signup::issue(
+                database.pool(),
+                "browser-signup@example.test",
+                Utc::now(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            fixture["signup_token"] = json!(signup.expose());
             sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,confirmed_at,created_at) VALUES(?,?,?,?,1,'now','now')").bind(Uuid::now_v7().to_string()).bind(&account).bind(email).bind(email).execute(database.pool()).await.unwrap();
             CredentialStore::new(database.pool().clone(), PasswordService::default())
                 .set_password(
@@ -411,6 +424,9 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
             }
             if let Some(token) = fixture["email_verification"].as_str() {
                 diagnostic = diagnostic.replace(token, "[redacted synthetic verification]");
+            }
+            if let Some(token) = fixture["signup_token"].as_str() {
+                diagnostic = diagnostic.replace(token, "[redacted signup]");
             }
             diagnostic = diagnostic.replace(
                 fixture["token"].as_str().unwrap(),

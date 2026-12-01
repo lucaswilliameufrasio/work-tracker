@@ -438,6 +438,32 @@ export async function readWork(context, origin, fixture, artifacts) {
   if (fixture.reset_token) {
     await context.clearCookies();
     await page.goto(origin);
+    await page
+      .getByRole('button', { name: 'Solicitar cadastro', exact: true })
+      .click();
+    await page
+      .getByLabel('E-mail', { exact: true })
+      .fill('browser-signup@example.test');
+    await page
+      .getByRole('button', { name: 'Enviar token de cadastro' })
+      .click();
+    await page
+      .getByLabel('Token de cadastro', { exact: true })
+      .fill(fixture.signup_token);
+    await page.getByLabel('Seu nome').fill('Pessoa aguardando');
+    await page
+      .getByLabel('Senha', { exact: true })
+      .fill('browser-signup-passphrase');
+    await page.getByRole('button', { name: 'Concluir cadastro' }).click();
+    await expect(
+      page
+        .getByRole('status')
+        .filter({ hasText: 'Cadastro aguardando aprovação' }),
+    ).toBeVisible();
+    assert.equal(
+      (await context.request.get(`${origin}/api/v1/auth/session`)).status(),
+      401,
+    );
     const verify = page.getByRole('button', {
       name: 'Tenho um token de confirmação de e-mail',
     });

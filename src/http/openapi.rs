@@ -852,7 +852,7 @@ pub fn browser_document() -> Value {
     document["components"]["schemas"]["BoardStatusPage"] = page("BoardStatus");
     document["components"]["schemas"]["IssueTypePage"] = page("IssueType");
     document["components"]["schemas"]["InstallationStatus"] = object(
-        json!({"setup_required": {"type": "boolean"}, "invitations_enabled":{"type":"boolean"},"login": {"type": "string", "enum": ["puxiri", "muira"]}}),
+        json!({"setup_required": {"type": "boolean"},"open_registration":{"type":"boolean"}, "invitations_enabled":{"type":"boolean"},"login": {"type": "string", "enum": ["puxiri", "muira"]}}),
         &["setup_required"],
     );
     document["components"]["schemas"]["MuiraAuthorization"] = object(
@@ -914,6 +914,12 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    document["components"]["schemas"]["PendingSignup"] = object(
+        json!({"pending":{"type":"boolean","const":true}}),
+        &["pending"],
+    );
+    document["paths"]["/api/v1/auth/puxiri/signup/request"] = json!({"post":anonymous_mutation("requestLocalSignup","ResetRequestReceipt","Request a single-use signup email without revealing eligibility.",object(json!({"email":{"type":"string"}}),&["email"]))});
+    document["paths"]["/api/v1/auth/puxiri/signup"] = json!({"post":anonymous_mutation("completeLocalSignup","PendingSignup","Verify email and create a pending account without issuing a session.",object(json!({"token":{"type":"string"},"display_name":{"type":"string"},"password":{"type":"string"}}),&["token","display_name","password"]))});
     document["components"]["schemas"]["EmailConfirmation"] = object(
         json!({"confirmed":{"type":"boolean","const":true}}),
         &["confirmed"],
