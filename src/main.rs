@@ -192,6 +192,26 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("Registration mode: {mode}");
             Ok(())
         }
+        Command::RegistrationDomain {
+            data_dir,
+            domain,
+            action,
+        } => {
+            let domain = puxiri::auth::registration_domains::normalize_domain(&domain)
+                .ok_or("expected a DNS domain")?;
+            let database = Database::open(&data_dir).await?;
+            let mut tx = puxiri::db::admitted_write(database.pool()).await?;
+            let query = if action == "deny" {
+                "INSERT INTO denied_registration_domains(domain) VALUES(?) ON CONFLICT(domain) DO NOTHING"
+            } else {
+                "DELETE FROM denied_registration_domains WHERE domain=?"
+            };
+            sqlx::query(query).bind(&domain).execute(&mut **tx).await?;
+            tx.commit().await?;
+            database.close().await;
+            println!("Registration domain rule: {action} {domain}");
+            Ok(())
+        }
         Command::InvitationLifetime { data_dir, days } => {
             let database = Database::open(&data_dir).await?;
             let mut tx = puxiri::db::admitted_write(database.pool()).await?;

@@ -20,6 +20,9 @@ pub async fn issue(
         return Ok(None);
     }
     let mut tx = crate::db::admitted_write(pool).await?;
+    if super::registration_domains::denied(&mut tx, &email.key).await? {
+        return Ok(None);
+    }
     let token = SessionToken::generate().map_err(|_| EntryError::LoginUnavailable)?;
     let result=sqlx::query("INSERT INTO local_signup_tokens(address_key,address,token_hash,issued_at,expires_at)
         SELECT ?1,?2,?3,?4,?5 WHERE EXISTS(SELECT 1 FROM registration_policy WHERE mode='open')
@@ -59,6 +62,9 @@ pub async fn register(
     let Some((address, key)) = email else {
         return Ok(false);
     };
+    if super::registration_domains::denied(&mut tx, &key).await? {
+        return Ok(false);
+    }
     let user = Uuid::now_v7().to_string();
     sqlx::query(
         "INSERT INTO users(id,display_name,state,created_at,updated_at) VALUES(?,?,'active',?,?)",

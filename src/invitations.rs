@@ -701,6 +701,9 @@ impl OrganizationInvitationStore {
 
         let mut preflight = self.pool.begin().await?;
         let invitation = load_pending_invitation(&mut preflight, token, now).await?;
+        if crate::auth::registration_domains::denied(&mut preflight, &invitation.email_key).await? {
+            return Err(OrganizationInvitationError::Disabled);
+        }
         ensure_invitation_email_is_unclaimed(&mut preflight, &invitation.email_key).await?;
         preflight.commit().await?;
 
@@ -719,6 +722,11 @@ impl OrganizationInvitationStore {
         }
         let invitation = load_pending_invitation(&mut transaction, token, now).await?;
         ensure_invitation_email_is_unclaimed(&mut transaction, &invitation.email_key).await?;
+        if crate::auth::registration_domains::denied(&mut transaction, &invitation.email_key)
+            .await?
+        {
+            return Err(OrganizationInvitationError::Disabled);
+        }
 
         sqlx::query(
             "INSERT INTO users \

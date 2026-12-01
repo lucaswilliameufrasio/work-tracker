@@ -122,6 +122,9 @@ impl MailSenderStore {
         }
         let now = chrono::Utc::now();
         let mut tx = crate::db::admitted_write(&self.pool).await?;
+        if crate::auth::registration_domains::denied(&mut tx, &email.key).await? {
+            return Ok(());
+        }
         sqlx::query("INSERT INTO signup_mail_requests(address_key,address,requested_at,pending)
             SELECT ?1,?2,?3,1 WHERE EXISTS(SELECT 1 FROM mail_sender)
             AND EXISTS(SELECT 1 FROM registration_policy WHERE mode='open')

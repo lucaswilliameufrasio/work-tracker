@@ -558,6 +558,37 @@ async fn local_signup_requires_mailbox_proof_and_creates_no_membership_or_sessio
         .await
         .unwrap();
     let token = signup::issue(db.pool(), email, now).await.unwrap().unwrap();
+    sqlx::query("INSERT INTO denied_registration_domains(domain) VALUES('example.test')")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    assert!(
+        signup::issue(db.pool(), "other@sub.EXAMPLE.test", now)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        signup::issue(db.pool(), "other@notexample.test", now)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        !signup::register(
+            db.pool(),
+            &token,
+            "Applicant",
+            "applicant-passphrase".into(),
+            now
+        )
+        .await
+        .unwrap()
+    );
+    sqlx::query("DELETE FROM denied_registration_domains")
+        .execute(db.pool())
+        .await
+        .unwrap();
     assert!(
         signup::issue(db.pool(), email, now)
             .await

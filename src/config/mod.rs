@@ -58,7 +58,16 @@ pub enum Command {
         #[arg(long,value_parser=clap::value_parser!(i64).range(1..=365))]
         days: i64,
     },
-    /// Set registration to invite_only or freeze invitations with disabled.
+    /// Deny new accounts on a domain, or remove that rule.
+    RegistrationDomain {
+        #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+        #[arg(long)]
+        domain: String,
+        #[arg(long,value_parser=["deny","remove"])]
+        action: String,
+    },
+    /// Set the installation's registration mode.
     RegistrationMode {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,

@@ -703,7 +703,9 @@ impl InstallationEntry {
                 .bind(&email.key)
                 .fetch_one(&mut **transaction)
                 .await?;
-                if claimed {
+                if claimed
+                    || super::registration_domains::denied(&mut transaction, &email.key).await?
+                {
                     return finish_without_access(transaction, &state_hash).await;
                 }
                 let invite =
