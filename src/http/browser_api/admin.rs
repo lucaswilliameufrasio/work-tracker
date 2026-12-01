@@ -44,6 +44,8 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
 struct OverviewBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     captcha_draft: Option<CaptchaDraftSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    active_captcha: Option<ActiveCaptchaSummary>,
     registration_mode: String,
     disposable_domain_count: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -62,6 +64,15 @@ struct CaptchaDraftSummary {
     provider: String,
     hostname: String,
     tested: bool,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct ActiveCaptchaSummary {
+    revision: String,
+    provider: String,
+    hostname: String,
+    protect_recovery: bool,
+    protect_login: bool,
 }
 
 #[derive(Serialize)]
@@ -209,6 +220,7 @@ async fn overview(
     let (registration_mode,disposable_domain_count,disposable_list_version)=sqlx::query_as("SELECT mode,(SELECT count(*) FROM disposable_domains),(SELECT version FROM disposable_list_state WHERE id=1) FROM registration_policy WHERE id=1")
         .fetch_one(state.database.pool()).await.map_err(|_|storage_unavailable())?;
     Ok(no_store(OverviewBody {
+        active_captcha:sqlx::query_as("SELECT revision,provider,hostname,protect_recovery,protect_login FROM signup_captcha WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         captcha_draft:sqlx::query_as("SELECT revision,provider,hostname,tested_at IS NOT NULL AS tested FROM captcha_draft WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         registration_mode,
         disposable_domain_count,

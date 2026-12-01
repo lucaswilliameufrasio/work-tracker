@@ -66,6 +66,14 @@
     registrationMode: 'open' | 'disabled' | 'invite_only';
     disposableCount: number;
     disposableVersion: string | undefined;
+    activeCaptcha:
+      | {
+          provider: string;
+          hostname: string;
+          revision: string;
+          flows: string[];
+        }
+      | undefined;
     captchaDraft:
       | {
           provider: string;
@@ -265,6 +273,28 @@
     }
     const loginSource = text(overview.login_source);
     let captchaDraft: Panel['captchaDraft'];
+    let activeCaptcha: Panel['activeCaptcha'];
+    const active = overview.active_captcha;
+    if (active !== undefined) {
+      if (
+        !record(active) ||
+        typeof active.provider !== 'string' ||
+        typeof active.hostname !== 'string' ||
+        typeof active.revision !== 'string' ||
+        typeof active.protect_recovery !== 'boolean' ||
+        typeof active.protect_login !== 'boolean'
+      )
+        return undefined;
+      const flows = ['cadastro'];
+      if (active.protect_recovery) flows.push('recuperação de senha');
+      if (active.protect_login) flows.push('login suspeito');
+      activeCaptcha = {
+        provider: active.provider,
+        hostname: active.hostname,
+        revision: active.revision,
+        flows,
+      };
+    }
     const draft = overview.captcha_draft;
     if (draft !== undefined) {
       if (
@@ -292,6 +322,7 @@
     return {
       loginSource,
       captchaDraft,
+      activeCaptcha,
       mailConfigured: overview.mail_configured,
       registrationMode: overview.registration_mode,
       disposableCount: overview.disposable_domain_count,
@@ -715,6 +746,16 @@
 
     <section aria-labelledby="overview-title">
       <h2 id="overview-title">Instalação</h2>
+      {#if panel.activeCaptcha}
+        <p>
+          CAPTCHA ativo: {panel.activeCaptcha.provider} em {panel.activeCaptcha
+            .hostname}. Fluxos configurados: {panel.activeCaptcha.flows.join(
+            ', ',
+          )}. Revisão ativa: <code>{panel.activeCaptcha.revision}</code>.
+        </p>
+      {:else}
+        <p>CAPTCHA desativado.</p>
+      {/if}
       {#if panel.captchaDraft}
         <p>
           Rascunho de CAPTCHA: {panel.captchaDraft.provider} em {panel

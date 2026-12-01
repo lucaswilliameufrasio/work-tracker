@@ -133,6 +133,9 @@ try {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
       await expect(
+        page.getByText('CAPTCHA desativado.', { exact: true }),
+      ).toBeVisible();
+      await expect(
         page.getByText(
           /Rascunho de CAPTCHA: turnstile em signup\.example\.test \(aguardando teste\)/,
         ),

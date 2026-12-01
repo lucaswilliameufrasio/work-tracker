@@ -649,6 +649,18 @@ pub fn browser_document() -> Value {
         );
         schemas
             .get_mut("InstallationOverview")
+            .expect("overview schema")["properties"]["active_captcha"] = object(
+            json!({"revision":{"type":"string","format":"uuid"},"provider":{"type":"string","enum":["turnstile","hcaptcha","recaptcha_v2"]},"hostname":{"type":"string"},"protect_recovery":{"type":"boolean"},"protect_login":{"type":"boolean"}}),
+            &[
+                "revision",
+                "provider",
+                "hostname",
+                "protect_recovery",
+                "protect_login",
+            ],
+        );
+        schemas
+            .get_mut("InstallationOverview")
             .expect("overview schema")["properties"]["captcha_draft"] = object(
             json!({"revision":{"type":"string","format":"uuid"},"provider":{"type":"string","enum":["turnstile","hcaptcha","recaptcha_v2"]},"hostname":{"type":"string"},"tested":{"type":"boolean"}}),
             &["revision", "provider", "hostname", "tested"],
