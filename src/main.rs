@@ -49,7 +49,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .init();
     match Cli::parse().command {
-        Command::Doctor { data_dir } => doctor(&data_dir).await,
+        Command::Doctor { data_dir, database } => {
+            doctor(&database.unwrap_or_else(|| data_dir.join("puxiri.sqlite3"))).await
+        }
         Command::CaptchaStatus { data_dir } => {
             use sqlx::{
                 Connection,
@@ -554,13 +556,13 @@ async fn shutdown_signal() {
     }
 }
 
-async fn doctor(data_dir: &std::path::Path) -> Result<(), Box<dyn Error>> {
+async fn doctor(database: &std::path::Path) -> Result<(), Box<dyn Error>> {
     use sqlx::{
         Connection,
         sqlite::{SqliteConnectOptions, SqliteConnection},
     };
     let options = SqliteConnectOptions::new()
-        .filename(data_dir.join("puxiri.sqlite3"))
+        .filename(database)
         .read_only(true);
     let mut db = SqliteConnection::connect_with(&options).await?;
     let mut tx = db.begin().await?;

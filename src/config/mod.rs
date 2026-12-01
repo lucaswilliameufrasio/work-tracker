@@ -67,6 +67,9 @@ pub enum Command {
     Doctor {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
+        /// Inspect this SQLite file instead of the installation's puxiri.sqlite3.
+        #[arg(long)]
+        database: Option<PathBuf>,
     },
     /// Activate a tested CAPTCHA, disable it, or restore the preceding configuration.
     SignupCaptcha {

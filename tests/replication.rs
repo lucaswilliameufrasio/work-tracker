@@ -580,6 +580,14 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     assert!(!exact.exists());
     assert!(restore(&first.txid).status.success());
     assert_eq!(labels(&exact), ["first"]);
+    let diagnostic = std::process::Command::new(env!("CARGO_BIN_EXE_puxiri"))
+        .args(["doctor", "--database"])
+        .arg(&exact)
+        .env("PUXIRI_DATA_DIR", directory.path().join("unused"))
+        .output()
+        .unwrap();
+    assert!(diagnostic.status.success(), "{:?}", diagnostic.stderr);
+    assert!(!directory.path().join("unused").exists());
     let status = replication::status(&database).await;
     assert_eq!(status.generation_id.unwrap().to_string(), generation);
     assert_eq!(
