@@ -331,7 +331,33 @@ pub(super) async fn request_signup(
     let (parts, body) = request.into_parts();
     authorize_anonymous(&state, &parts)?;
     reject_query(&parts)?;
-    let input: ResetRequest = read_json(body).await?;
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct SignupRequest {
+        email: String,
+        captcha_response: Option<String>,
+    }
+    let input: SignupRequest = read_json(body).await?;
+    crate::auth::captcha_draft::verify_signup(
+        state.database.pool(),
+        &state.security.master_key(),
+        input.captcha_response.as_deref(),
+    )
+    .await
+    .map_err(|error| match error {
+        crate::auth::recaptcha::VerificationError::Rejected => ApiError::new(
+            StatusCode::FORBIDDEN,
+            "captcha_rejected",
+            "Complete the signup challenge",
+            false,
+        ),
+        _ => ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "captcha_unavailable",
+            "Signup verification unavailable",
+            true,
+        ),
+    })?;
     state
         .mail
         .request_signup(&input.email)

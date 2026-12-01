@@ -937,7 +937,7 @@ pub fn browser_document() -> Value {
         json!({"pending":{"type":"boolean","const":true}}),
         &["pending"],
     );
-    document["paths"]["/api/v1/auth/puxiri/signup/request"] = json!({"post":anonymous_mutation("requestLocalSignup","ResetRequestReceipt","Request a single-use signup email without revealing eligibility.",object(json!({"email":{"type":"string"}}),&["email"]))});
+    document["paths"]["/api/v1/auth/puxiri/signup/request"] = json!({"post":anonymous_mutation("requestLocalSignup","ResetRequestReceipt","Request a single-use signup email without revealing eligibility. Active signup CAPTCHA requires captcha_response.",object(json!({"email":{"type":"string"},"captcha_response":{"type":"string"}}),&["email"]))});
     document["paths"]["/api/v1/auth/puxiri/signup"] = json!({"post":anonymous_mutation("completeLocalSignup","PendingSignup","Verify email and create a pending account without issuing a session.",object(json!({"token":{"type":"string"},"display_name":{"type":"string"},"password":{"type":"string"}}),&["token","display_name","password"]))});
     document["components"]["schemas"]["EmailConfirmation"] = object(
         json!({"confirmed":{"type":"boolean","const":true}}),

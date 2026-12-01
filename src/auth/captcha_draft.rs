@@ -80,7 +80,6 @@ async fn test_revision(
     response: &str,
     #[cfg(test)] fixture_endpoint: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use super::recaptcha::CheckboxProvider;
     let (provider, hostname, sitekey, envelope): (String, String, String, Vec<u8>) =
         sqlx::query_as(
             "SELECT provider,hostname,sitekey,encrypted_secret FROM captcha_draft WHERE revision=?",
@@ -89,33 +88,22 @@ async fn test_revision(
         .fetch_optional(pool)
         .await?
         .ok_or("draft revision not found")?;
-    let (nonce, body) = envelope
-        .split_at_checked(NONCE_LEN)
-        .ok_or("invalid provider secret envelope")?;
-    let nonce =
-        Nonce::try_assume_unique_for_key(nonce).map_err(|_| "invalid provider secret nonce")?;
-    let mut body = Zeroizing::new(body.to_vec());
-    let aad = associated_data(revision, &provider, &hostname, &sitekey);
-    let plain = cipher_for(key, revision)?
-        .open_in_place(nonce, Aad::from(aad.as_bytes()), &mut body)
-        .map_err(|_| "cannot open provider secret")?;
-    let secret = std::str::from_utf8(plain)?;
-    let verifier = match provider.as_str() {
-        "turnstile" => CheckboxProvider::Turnstile("config_test"),
-        "recaptcha_v2" => CheckboxProvider::RecaptchaV2,
-        "hcaptcha" => CheckboxProvider::Hcaptcha(Uuid::parse_str(&sitekey)?),
-        _ => return Err("unsupported provider".into()),
+    let stored = StoredCaptcha {
+        revision: revision.to_string(),
+        provider,
+        hostname,
+        sitekey,
+        encrypted_secret: envelope,
     };
-    #[cfg(test)]
-    let verified = match fixture_endpoint {
-        Some(endpoint) => {
-            super::recaptcha::verify_at(endpoint, secret, response, &hostname, verifier).await
-        }
-        None => verifier.redeem(secret, response, &hostname).await,
-    };
-    #[cfg(not(test))]
-    let verified = verifier.redeem(secret, response, &hostname).await;
-    verified?;
+    stored
+        .verify(
+            key,
+            response,
+            "config_test",
+            #[cfg(test)]
+            fixture_endpoint,
+        )
+        .await?;
     let mut tx = crate::db::admitted_write(pool).await?;
     let marked = sqlx::query("UPDATE captcha_draft SET tested_at=? WHERE revision=?")
         .bind(super::time::format_timestamp(chrono::Utc::now()))
@@ -126,6 +114,118 @@ async fn test_revision(
         return Err("draft changed during verification".into());
     }
     tx.commit().await?;
+    Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+struct StoredCaptcha {
+    revision: String,
+    provider: String,
+    hostname: String,
+    sitekey: String,
+    encrypted_secret: Vec<u8>,
+}
+impl StoredCaptcha {
+    async fn verify(
+        &self,
+        key: &MasterKey,
+        response: &str,
+        action: &str,
+        #[cfg(test)] fixture_endpoint: Option<&str>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use super::recaptcha::CheckboxProvider;
+        let Self {
+            revision,
+            provider,
+            hostname,
+            sitekey,
+            encrypted_secret: envelope,
+        } = self;
+        let revision = Uuid::parse_str(revision)?;
+        let (nonce, body) = envelope
+            .split_at_checked(NONCE_LEN)
+            .ok_or("invalid provider secret envelope")?;
+        let nonce =
+            Nonce::try_assume_unique_for_key(nonce).map_err(|_| "invalid provider secret nonce")?;
+        let mut body = Zeroizing::new(body.to_vec());
+        let aad = associated_data(revision, provider, hostname, sitekey);
+        let plain = cipher_for(key, revision)?
+            .open_in_place(nonce, Aad::from(aad.as_bytes()), &mut body)
+            .map_err(|_| "cannot open provider secret")?;
+        let secret = std::str::from_utf8(plain)?;
+        let verifier = match provider.as_str() {
+            "turnstile" => CheckboxProvider::Turnstile(action),
+            "recaptcha_v2" => CheckboxProvider::RecaptchaV2,
+            "hcaptcha" => CheckboxProvider::Hcaptcha(Uuid::parse_str(sitekey)?),
+            _ => return Err("unsupported provider".into()),
+        };
+        #[cfg(test)]
+        let verified = match fixture_endpoint {
+            Some(endpoint) => {
+                super::recaptcha::verify_at(endpoint, secret, response, hostname, verifier).await
+            }
+            None => verifier.redeem(secret, response, hostname).await,
+        };
+        #[cfg(not(test))]
+        let verified = verifier.redeem(secret, response, hostname).await;
+        verified?;
+        Ok(())
+    }
+}
+
+pub async fn set_signup(
+    pool: &SqlitePool,
+    revision: Uuid,
+    enable: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut tx = crate::db::admitted_write(pool).await?;
+    let query = if enable {
+        "INSERT OR REPLACE INTO signup_captcha SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret FROM captcha_draft WHERE revision=? AND tested_at IS NOT NULL"
+    } else {
+        "DELETE FROM signup_captcha WHERE revision=?"
+    };
+    if sqlx::query(query)
+        .bind(revision.to_string())
+        .execute(&mut **tx)
+        .await?
+        .rows_affected()
+        != 1
+    {
+        return Err("no matching tested draft or active revision".into());
+    }
+    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at) VALUES(?,?,?)")
+        .bind(revision.to_string())
+        .bind(if enable { "activate" } else { "disable" })
+        .bind(super::time::format_timestamp(chrono::Utc::now()))
+        .execute(&mut **tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn verify_signup(
+    pool: &SqlitePool,
+    key: &MasterKey,
+    response: Option<&str>,
+) -> Result<(), super::recaptcha::VerificationError> {
+    use super::recaptcha::VerificationError;
+    let active:Option<StoredCaptcha>=sqlx::query_as("SELECT revision,provider,hostname,sitekey,encrypted_secret FROM signup_captcha WHERE singleton=1").fetch_optional(pool).await.map_err(|_|VerificationError::Unavailable)?;
+    if let Some(active) = active {
+        active
+            .verify(
+                key,
+                response.ok_or(VerificationError::Rejected)?,
+                "signup",
+                #[cfg(test)]
+                None,
+            )
+            .await
+            .map_err(|err| {
+                err.downcast::<VerificationError>()
+                    .map(|err| *err)
+                    .unwrap_or(VerificationError::Unavailable)
+            })?;
+    }
     Ok(())
 }
 
@@ -168,6 +268,8 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        assert!(set_signup(pool, revision, true).await.is_err());
+        verify_signup(pool, &key, None).await.unwrap();
         test_revision(pool, &key, revision, "verify", Some(&url))
             .await
             .unwrap();
@@ -176,11 +278,19 @@ mod tests {
                 .fetch_one(pool)
         };
         assert!(tested().await.unwrap());
+        set_signup(pool, revision, true).await.unwrap();
+        assert!(matches!(
+            verify_signup(pool, &key, None).await,
+            Err(super::super::recaptcha::VerificationError::Rejected)
+        ));
         let error = test_revision(pool, &key, revision, "replace", Some(&url))
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), "draft changed during verification");
         assert!(!tested().await.unwrap());
+        assert!(verify_signup(pool, &key, None).await.is_err());
+        set_signup(pool, revision, false).await.unwrap();
+        verify_signup(pool, &key, None).await.unwrap();
         server.abort();
     }
 }
