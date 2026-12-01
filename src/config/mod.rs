@@ -58,6 +58,11 @@ pub enum Command {
         #[arg(long,value_parser=clap::value_parser!(i64).range(1..=365))]
         days: i64,
     },
+    /// Test a reCAPTCHA v2 checkbox without enabling it. Read secret and response on stdin.
+    CheckRecaptcha {
+        #[arg(long)]
+        hostname: String,
+    },
     /// Replace the local list of disposable email domains; preserve explicit rules.
     ImportRegistrationDomains {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]

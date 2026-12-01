@@ -22,6 +22,7 @@ pub mod muira_exchange;
 pub mod password_reset;
 pub mod rate_limit;
 pub mod reauthentication;
+pub mod recaptcha;
 pub mod recovery;
 pub mod registration_domains;
 pub mod registration_policy;

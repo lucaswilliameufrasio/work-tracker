@@ -19,6 +19,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .init();
     match Cli::parse().command {
+        Command::CheckRecaptcha { hostname } => {
+            use std::io::Read;
+            if std::io::stdin().is_terminal() {
+                return Err("pipe the secret and challenge response on separate lines from a private source".into());
+            }
+            let mut input = zeroize::Zeroizing::new(String::new());
+            std::io::stdin().take(16385).read_to_string(&mut input)?;
+            let mut lines = input.lines();
+            let (Some(secret), Some(response)) = (lines.next(), lines.next()) else {
+                return Err("expected two lines on stdin".into());
+            };
+            if input.len() > 16384 || lines.next().is_some() {
+                return Err("invalid challenge input".into());
+            }
+            puxiri::auth::recaptcha::verify(secret, response, &hostname).await?;
+            println!("Verified reCAPTCHA v2 checkbox for {hostname}");
+            Ok(())
+        }
         Command::Serve {
             bind,
             data_dir,
