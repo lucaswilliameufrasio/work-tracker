@@ -1132,6 +1132,45 @@ async fn assert_anonymous_entry(document: &Value) {
         .await
         .unwrap();
     let signup_email = "signup@example.test";
+    // With registration open, a recovery-only activation must not challenge
+    // signup in either the public status or the mail admission transaction.
+    puxiri::auth::captcha_draft::configure_flows(
+        database.pool(),
+        revision,
+        true,
+        puxiri::auth::captcha_draft::CaptchaFlows {
+            signup: false,
+            recovery: true,
+            login: false,
+        },
+    )
+    .await
+    .unwrap();
+    let public = json(
+        router
+            .clone()
+            .oneshot(request("/api/v1/setup/status", None))
+            .await
+            .unwrap(),
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(public["open_registration"], true);
+    assert!(public.get("signup_captcha").is_none());
+    assert!(public.get("login_captcha").is_none());
+    assert_eq!(public["recovery_captcha"]["provider"], "turnstile");
+    let reset = router
+        .clone()
+        .oneshot(anonymous_json(
+            "/api/v1/auth/puxiri/reset/request",
+            serde_json::json!({"email":signup_email}).to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        json(reset, StatusCode::FORBIDDEN).await["code"],
+        "captcha_rejected"
+    );
     let request = router
         .clone()
         .oneshot(anonymous_json(
@@ -1141,6 +1180,9 @@ async fn assert_anonymous_entry(document: &Value) {
         .await
         .unwrap();
     assert_eq!(json(request, StatusCode::OK).await["accepted"], true);
+    puxiri::auth::captcha_draft::set_signup(database.pool(), revision, false)
+        .await
+        .unwrap();
     let proof = puxiri::auth::signup::issue(database.pool(), signup_email, Utc::now())
         .await
         .unwrap()
