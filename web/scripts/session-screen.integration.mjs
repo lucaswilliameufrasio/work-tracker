@@ -133,6 +133,9 @@ try {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
       await expect(
+        page.getByText(/Última alteração de CAPTCHA: ativação/),
+      ).toContainText('Origem: CLI local.');
+      await expect(
         page.getByText(
           /Região: us-east-1 · Bucket no caminho · Prazo por operação: 5 s/,
         ),
@@ -173,6 +176,9 @@ try {
       await expect(
         page.getByText(/Última alteração de CAPTCHA: desativação/),
       ).toContainText(fixture.disabled_revision);
+      await expect(
+        page.getByText(/Última alteração de CAPTCHA: desativação/),
+      ).toContainText('Origem: painel administrativo. ID do administrador:');
       const rollback = page.getByRole('button', {
         name: 'Restaurar CAPTCHA anterior',
       });

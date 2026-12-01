@@ -74,6 +74,8 @@
           revision: string;
           changeNumber: number;
           rollbackAvailable: boolean;
+          origin: string;
+          actorId: string | undefined;
         }
       | undefined;
     loginSource: string | undefined;
@@ -306,6 +308,11 @@
       if (
         !record(change) ||
         typeof change.revision !== 'string' ||
+        (change.change_origin !== 'cli' &&
+          change.change_origin !== 'panel' &&
+          change.change_origin !== 'unknown') ||
+        (change.actor_user_id !== undefined &&
+          typeof change.actor_user_id !== 'string') ||
         typeof change.rollback_available !== 'boolean' ||
         typeof change.change_number !== 'number' ||
         !Number.isSafeInteger(change.change_number) ||
@@ -328,6 +335,12 @@
       lastCaptchaChange = {
         changeNumber: change.change_number,
         rollbackAvailable: change.rollback_available,
+        origin: {
+          cli: 'CLI local',
+          panel: 'painel administrativo',
+          unknown: 'não registrada',
+        }[change.change_origin],
+        actorId: change.actor_user_id,
         label: labels[change.action],
         changedAt: change.changed_at,
         revision: change.revision,
@@ -1029,7 +1042,11 @@
               'pt-BR',
             )}</time
           >. Alteração nº {panel.lastCaptchaChange.changeNumber}. Revisão:
-          <code>{panel.lastCaptchaChange.revision}</code>.
+          <code>{panel.lastCaptchaChange.revision}</code>. Origem: {panel
+            .lastCaptchaChange.origin}.
+          {#if panel.lastCaptchaChange.actorId}ID do administrador: <code
+              >{panel.lastCaptchaChange.actorId}</code
+            >.{/if}
         </p>
         {#if panel.lastCaptchaChange.rollbackAvailable}
           <button

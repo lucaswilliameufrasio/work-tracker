@@ -669,9 +669,10 @@ pub fn browser_document() -> Value {
         schemas
             .get_mut("InstallationOverview")
             .expect("overview schema")["properties"]["last_captcha_change"] = object(
-            json!({"rollback_available":{"type":"boolean"},"change_number":{"type":"integer","minimum":1},"revision":{"type":"string","format":"uuid"},"action":{"type":"string","enum":["activate","disable","rollback"]},"changed_at":{"type":"string","format":"date-time"}}),
+            json!({"change_origin":{"type":"string","enum":["cli","panel","unknown"]},"actor_user_id":{"type":"string","format":"uuid"},"rollback_available":{"type":"boolean"},"change_number":{"type":"integer","minimum":1},"revision":{"type":"string","format":"uuid"},"action":{"type":"string","enum":["activate","disable","rollback"]},"changed_at":{"type":"string","format":"date-time"}}),
             &[
                 "rollback_available",
+                "change_origin",
                 "change_number",
                 "revision",
                 "action",

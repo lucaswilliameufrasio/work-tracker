@@ -92,6 +92,9 @@ struct ActiveCaptchaSummary {
 
 #[derive(Serialize, sqlx::FromRow)]
 struct CaptchaChangeSummary {
+    change_origin: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    actor_user_id: Option<String>,
     rollback_available: bool,
     change_number: i64,
     revision: String,
@@ -249,7 +252,7 @@ async fn overview(
     let (registration_mode,disposable_domain_count,disposable_list_version)=sqlx::query_as("SELECT mode,(SELECT count(*) FROM disposable_domains),(SELECT version FROM disposable_list_state WHERE id=1) FROM registration_policy WHERE id=1")
         .fetch_one(state.database.pool()).await.map_err(|_|storage_unavailable())?;
     Ok(no_store(OverviewBody {
-        last_captcha_change:sqlx::query_as("SELECT id AS change_number,revision, CASE WHEN is_rollback THEN 'rollback' ELSE action END AS action,changed_at, EXISTS(SELECT 1 FROM previous_captcha) AND NOT is_rollback AS rollback_available FROM signup_captcha_changes ORDER BY id DESC LIMIT 1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
+        last_captcha_change:sqlx::query_as("SELECT id AS change_number,change_origin,actor_user_id,revision, CASE WHEN is_rollback THEN 'rollback' ELSE action END AS action,changed_at, EXISTS(SELECT 1 FROM previous_captcha) AND NOT is_rollback AS rollback_available FROM signup_captcha_changes ORDER BY id DESC LIMIT 1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         active_captcha:sqlx::query_as("SELECT revision,provider,hostname,protect_recovery,protect_login,protect_signup FROM signup_captcha WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         captcha_draft:sqlx::query_as("SELECT revision,provider,hostname,tested_at IS NOT NULL AS tested FROM captcha_draft WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         registration_mode,
