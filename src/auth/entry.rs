@@ -142,6 +142,7 @@ struct OwnerInsert<'a> {
 }
 
 pub enum MuiraLoginOutcome {
+    AwaitingApproval,
     Session(IssuedSession),
     InvitationRequired,
 }
@@ -172,7 +173,7 @@ impl InstallationEntry {
 
     pub async fn status(&self) -> Result<SetupStatus, EntryError> {
         let row = sqlx::query(
-            "SELECT installation_state.setup_completed_at, installation_login.source, registration_policy.mode='invite_only' AS invitations_enabled \
+            "SELECT installation_state.setup_completed_at, installation_login.source, registration_policy.mode<>'disabled' AS invitations_enabled \
              FROM installation_state \
              JOIN registration_policy ON registration_policy.id=installation_state.singleton \
              LEFT JOIN installation_login ON installation_login.singleton = installation_state.singleton \
@@ -663,6 +664,20 @@ impl InstallationEntry {
                     let Some(invite) =
                         pending_invitation_for_email(&mut transaction, &email.key, now).await?
                     else {
+                        let waiting: bool = sqlx::query_scalar(
+                            "SELECT EXISTS(SELECT 1 FROM pending_registrations WHERE user_id=?)",
+                        )
+                        .bind(&user_id)
+                        .fetch_one(&mut **transaction)
+                        .await?;
+                        if waiting {
+                            sqlx::query("DELETE FROM muira_login_attempts WHERE state_hash=?")
+                                .bind(state_hash.to_vec())
+                                .execute(&mut **transaction)
+                                .await?;
+                            transaction.commit().await?;
+                            return Ok(MuiraLoginOutcome::AwaitingApproval);
+                        }
                         return finish_without_access(transaction, &state_hash).await;
                     };
                     complete_invitation(&mut transaction, &user_id, &invite, now).await?;
@@ -689,11 +704,15 @@ impl InstallationEntry {
                 if claimed {
                     return finish_without_access(transaction, &state_hash).await;
                 }
-                let Some(invite) =
-                    pending_invitation_for_email(&mut transaction, &email.key, now).await?
-                else {
+                let invite =
+                    pending_invitation_for_email(&mut transaction, &email.key, now).await?;
+                let open: bool =
+                    sqlx::query_scalar("SELECT mode='open' FROM registration_policy WHERE id=1")
+                        .fetch_one(&mut **transaction)
+                        .await?;
+                if invite.is_none() && !open {
                     return finish_without_access(transaction, &state_hash).await;
-                };
+                }
                 let user_id = Uuid::now_v7().to_string();
                 let now_text = format_timestamp(now);
                 sqlx::query(
@@ -706,7 +725,6 @@ impl InstallationEntry {
                 .bind(&now_text)
                 .execute(&mut **transaction)
                 .await?;
-                complete_invitation(&mut transaction, &user_id, &invite, now).await?;
                 sqlx::query(
                     "INSERT INTO user_emails \
                      (id, user_id, address, address_key, is_primary, confirmed_at, created_at) \
@@ -728,11 +746,23 @@ impl InstallationEntry {
                     now,
                 )
                 .await?;
-                MuiraLoginOutcome::Session(
-                    self.sessions
-                        .issue_for_active_user_in_transaction(&mut transaction, &user_id, now)
-                        .await?,
-                )
+                if let Some(invite) = invite {
+                    complete_invitation(&mut transaction, &user_id, &invite, now).await?;
+                    MuiraLoginOutcome::Session(
+                        self.sessions
+                            .issue_for_active_user_in_transaction(&mut transaction, &user_id, now)
+                            .await?,
+                    )
+                } else {
+                    sqlx::query(
+                        "INSERT INTO pending_registrations(user_id,requested_at) VALUES(?,?)",
+                    )
+                    .bind(&user_id)
+                    .bind(&now_text)
+                    .execute(&mut **transaction)
+                    .await?;
+                    MuiraLoginOutcome::AwaitingApproval
+                }
             } else {
                 return finish_without_access(transaction, &state_hash).await;
             }

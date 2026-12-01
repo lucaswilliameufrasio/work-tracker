@@ -462,6 +462,7 @@ pub(super) async fn muira_callback(
             callback_terminal(&state, "projects", Some(session))
         }
         Ok(MuiraLoginOutcome::InvitationRequired) => callback_terminal(&state, "convite", None),
+        Ok(MuiraLoginOutcome::AwaitingApproval) => callback_terminal(&state, "aguardando", None),
         Err(error) => callback_terminal(&state, callback_error_code(&error), None),
     }
 }
@@ -630,6 +631,8 @@ fn callback_terminal(
         format!("{origin}/projects")
     } else if kind == "convite" {
         format!("{origin}/convite")
+    } else if kind == "aguardando" {
+        format!("{origin}/convite?aguardando=1")
     } else {
         format!("{origin}/?erro={kind}")
     };

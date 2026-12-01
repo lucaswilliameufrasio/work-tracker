@@ -36,6 +36,8 @@ Quem já tem conta local, mas ainda não participa da organização, usa **Já t
 
 Para congelar cadastros, pare o servidor e execute `puxiri registration-mode --data-dir /caminho/dos/dados --mode disabled`. Contas que já participam da organização continuam entrando. O Puxiri suspende a emissão, o envio pendente e o aceite de convites. Para reabrir, use `--mode invite_only` (padrão); convites não cancelados permanecem sujeitos à validade original.
 
+Em instalações Muira, `--mode open` permite que uma nova identidade com email verificado solicite entrada. Sem convite, ela vê **Cadastro aguardando aprovação** e não recebe sessão nem acesso ao diretório ou aos projetos. Para aprovar, um owner ou admin da organização emite um convite ao endereço confirmado, com o papel e os projetos desejados. A pessoa entra novamente pelo Muira para concluir. O cadastro público por senha ainda não está disponível.
+
 O login por senha conta falhas em uma janela de 15 minutos: 5 por endereço de email, 30 por IP de conexão e 300 na instalação. Ao atingir um limite, novas tentativas recebem HTTP 429 durante uma pausa que começa em 30 segundos e pode chegar a cinco minutos. Os contadores ficam no SQLite. Atrás de um proxy reverso, o limite por IP considera o proxy; cabeçalhos enviados pelo cliente não alteram a contagem.
 
 Para ativar o autenticador de uma conta local, pare o servidor e execute `puxiri enroll-totp --data-dir /caminho/dos/dados --email pessoa@exemplo.org` em um terminal privado, usando a mesma chave mestra da instalação. Insira a chave exibida no aplicativo autenticador e confirme com o código de seis dígitos. No próximo login, use um código novo junto com a senha. O comando não substitui um autenticador já ativo.

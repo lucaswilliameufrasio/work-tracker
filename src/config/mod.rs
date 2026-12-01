@@ -62,7 +62,7 @@ pub enum Command {
     RegistrationMode {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
-        #[arg(long,value_parser=["invite_only","disabled"])]
+        #[arg(long,value_parser=["invite_only","disabled","open"])]
         mode: String,
     },
     /// Set the installation's daily activity email attempt limit.

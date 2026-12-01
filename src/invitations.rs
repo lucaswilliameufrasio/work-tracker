@@ -337,6 +337,12 @@ impl OrganizationInvitationStore {
         {
             return Err(OrganizationInvitationError::Forbidden);
         }
+        if !is_organization_admin {
+            let pending:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pending_registrations p JOIN user_emails e ON e.user_id=p.user_id WHERE e.address_key=?)").bind(&email.key).fetch_one(&mut **transaction).await?;
+            if pending {
+                return Err(OrganizationInvitationError::Forbidden);
+            }
+        }
 
         for assignment in &projects {
             ensure_project_is_active(&mut transaction, &assignment.project_id).await?;
@@ -951,7 +957,7 @@ async fn invitations_enabled(
     tx: &mut Transaction<'_, sqlx::Sqlite>,
 ) -> Result<bool, OrganizationInvitationError> {
     Ok(
-        sqlx::query_scalar("SELECT mode='invite_only' FROM registration_policy WHERE id=1")
+        sqlx::query_scalar("SELECT mode<>'disabled' FROM registration_policy WHERE id=1")
             .fetch_one(&mut **tx)
             .await?,
     )
@@ -984,6 +990,10 @@ pub(crate) async fn complete_invitation(
     if consumed.rows_affected() != 1 {
         return Err(OrganizationInvitationError::InvitationNotPending);
     }
+    sqlx::query("DELETE FROM pending_registrations WHERE user_id=?")
+        .bind(user_id)
+        .execute(&mut **transaction)
+        .await?;
 
     sqlx::query(
         "INSERT INTO organization_members \

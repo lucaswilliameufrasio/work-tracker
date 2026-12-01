@@ -292,7 +292,7 @@ async fn muira_setup_login_requires_membership_or_an_invitation() {
         .unwrap()
     {
         MuiraLoginOutcome::Session(session) => session,
-        MuiraLoginOutcome::InvitationRequired => panic!("owner setup must issue a session"),
+        _ => panic!("owner setup must issue a session"),
     };
     assert_eq!(session.token.expose().len(), 43);
     let status = entry.status().await.unwrap();
@@ -384,7 +384,7 @@ async fn muira_setup_login_requires_membership_or_an_invitation() {
         .unwrap()
     {
         MuiraLoginOutcome::Session(session) => session,
-        MuiraLoginOutcome::InvitationRequired => panic!("matching invite must issue a session"),
+        _ => panic!("matching invite must issue a session"),
     };
     assert_eq!(invited_session.token.expose().len(), 43);
     assert_eq!(count!(&database, "SELECT COUNT(*) FROM users"), 2);
@@ -478,6 +478,57 @@ async fn muira_setup_login_requires_membership_or_an_invitation() {
             "SELECT COUNT(*) FROM organization_invites WHERE email_key='other@example.test' AND accepted_at IS NULL"
         ),
         1
+    );
+    sqlx::query("UPDATE registration_policy SET mode='open' WHERE id=1")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    let callback = "https://tracker.example.test/api/v1/auth/muira/callback";
+    let waiting = identity("pending-subject", Some("pending@example.test"), true);
+    let sessions_before = count!(&database, "SELECT COUNT(*) FROM sessions");
+    for _ in 0..2 {
+        let start = entry.begin_muira_login(callback, now).await.unwrap();
+        assert!(matches!(
+            entry
+                .finish_muira_callback(&state_from(&start.url), &waiting, now)
+                .await
+                .unwrap(),
+            MuiraLoginOutcome::AwaitingApproval
+        ));
+    }
+    assert_eq!(
+        count!(&database, "SELECT COUNT(*) FROM pending_registrations"),
+        1
+    );
+    assert_eq!(
+        count!(&database, "SELECT COUNT(*) FROM organization_members"),
+        2
+    );
+    assert_eq!(
+        count!(&database, "SELECT COUNT(*) FROM sessions"),
+        sessions_before
+    );
+    invites
+        .issue(
+            &owner,
+            "pending@example.test",
+            OrganizationInviteRole::Member,
+            &[],
+            now,
+        )
+        .await
+        .unwrap();
+    let start = entry.begin_muira_login(callback, now).await.unwrap();
+    assert!(matches!(
+        entry
+            .finish_muira_callback(&state_from(&start.url), &waiting, now)
+            .await
+            .unwrap(),
+        MuiraLoginOutcome::Session(_)
+    ));
+    assert_eq!(
+        count!(&database, "SELECT COUNT(*) FROM pending_registrations"),
+        0
     );
 }
 

@@ -169,6 +169,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Command::RegistrationMode { data_dir, mode } => {
             let database = Database::open(&data_dir).await?;
             let mut tx = puxiri::db::admitted_write(database.pool()).await?;
+            if mode == "open"
+                && !sqlx::query_scalar::<_, bool>(
+                    "SELECT EXISTS(SELECT 1 FROM installation_login WHERE source='muira')",
+                )
+                .fetch_one(&mut **tx)
+                .await?
+            {
+                return Err(
+                    "open registration currently requires a configured Muira installation".into(),
+                );
+            }
             sqlx::query("UPDATE registration_policy SET mode=? WHERE id=1")
                 .bind(&mode)
                 .execute(&mut **tx)
