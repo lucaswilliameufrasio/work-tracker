@@ -112,6 +112,8 @@ struct ReplicationBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     generation_started_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    generation_id: Option<uuid::Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     capture_interval_seconds: Option<u64>,
     generation_hours: u64,
     retained_generations: u64,
@@ -276,6 +278,7 @@ async fn overview(
             snapshot: replication.snapshot,
             txid: replication.txid,
             same_filesystem: replication.same_filesystem,
+            generation_id: replication.generation_id,
             generation_unavailable: replication.generation_unavailable,
             generation_started_at: replication
                 .generation_started_at_millis

@@ -80,6 +80,7 @@ pub struct ReplicationStatus {
     pub same_filesystem: bool,
     /// When the current generation began, in Unix milliseconds.
     pub generation_started_at_millis: Option<i64>,
+    pub generation_id: Option<Uuid>,
     pub policy: ReplicationPolicy,
     /// Absent when no S3-compatible destination is configured.
     pub remote: Option<RemoteStatus>,
@@ -416,6 +417,7 @@ pub async fn status(database: &Database) -> ReplicationStatus {
             txid: None,
             same_filesystem: true,
             generation_started_at_millis: None,
+            generation_id: None,
             policy: fallback_policy,
             remote: None,
         })
@@ -796,6 +798,7 @@ fn read_status(
         txid,
         same_filesystem: same_filesystem(source, root),
         generation_started_at_millis: generation.and_then(generation_started_millis),
+        generation_id: generation,
         policy,
         remote,
     }

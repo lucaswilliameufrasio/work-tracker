@@ -581,6 +581,7 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     assert!(restore(&first.txid).status.success());
     assert_eq!(labels(&exact), ["first"]);
     let status = replication::status(&database).await;
+    assert_eq!(status.generation_id.unwrap().to_string(), generation);
     assert_eq!(
         status.remote.unwrap().acknowledged_txid.as_deref(),
         Some(second.txid.as_str())

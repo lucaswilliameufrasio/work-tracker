@@ -11,6 +11,7 @@
     generationUnavailable: boolean;
     remote: Remote | undefined;
     generationStartedAt: string | undefined;
+    generationId: string | undefined;
     captureIntervalSeconds: number | undefined;
     generationHours: number;
     retainedGenerations: number;
@@ -425,6 +426,7 @@
         generationUnavailable:
           overview.replication.generation_unavailable === true,
         generationStartedAt: text(overview.replication.generation_started_at),
+        generationId: text(overview.replication.generation_id),
         captureIntervalSeconds:
           typeof overview.replication.capture_interval_seconds === 'number'
             ? overview.replication.capture_interval_seconds
@@ -1227,6 +1229,15 @@
             novamente
           {/if}
         </p>
+        {#if panel.replication.generationId && panel.replication.remote.acknowledgedTxid}
+          <p>
+            Ponto confirmado para restauração pelo CLI:
+            <code
+              >--generation {panel.replication.generationId} --txid {panel
+                .replication.remote.acknowledgedTxid}</code
+            >
+          </p>
+        {/if}
         <p>
           Endpoint: <code
             >{panel.replication.remote.endpoint ?? 'padrão da AWS'}</code
