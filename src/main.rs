@@ -192,6 +192,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("Registration mode: {mode}");
             Ok(())
         }
+        Command::ImportRegistrationDomains {
+            data_dir,
+            file,
+            list_version,
+        } => {
+            let db = Database::open(&data_dir).await?;
+            let count =
+                puxiri::auth::registration_domains::import_list(db.pool(), &file, &list_version)
+                    .await?;
+            db.close().await;
+            println!("Imported {count} disposable domains (version {list_version})");
+            Ok(())
+        }
         Command::RegistrationDomain {
             data_dir,
             domain,

@@ -44,6 +44,8 @@ Para impedir **novas contas** de um domínio e seus subdomínios, pare o servido
 
 Use `--action allow` para criar uma exceção, por exemplo em `escola.example.org`. A regra mais específica prevalece. `--action check` informa a decisão e a regra correspondente sem gravar uma alteração. Sem regra aplicável, o domínio é permitido.
 
+Com o servidor parado, `puxiri import-registration-domains --data-dir /caminho/dos/dados --file dominios.txt --list-version 2026-12-01` substitui a lista local de domínios temporários. Use um domínio por linha (até 8 MiB); linhas vazias e comentários iniciados por `#` são ignorados. Um arquivo vazio remove a lista importada. Uma linha inválida preserva a versão anterior. Regras explícitas têm prioridade sobre a lista, que começa vazia; nenhum endereço é enviado a um serviço externo.
+
 O login por senha conta falhas em uma janela de 15 minutos: 5 por endereço de email, 30 por IP de conexão e 300 na instalação. Ao atingir um limite, novas tentativas recebem HTTP 429 durante uma pausa que começa em 30 segundos e pode chegar a cinco minutos. Os contadores ficam no SQLite. Atrás de um proxy reverso, o limite por IP considera o proxy; cabeçalhos enviados pelo cliente não alteram a contagem.
 
 Para ativar o autenticador de uma conta local, pare o servidor e execute `puxiri enroll-totp --data-dir /caminho/dos/dados --email pessoa@exemplo.org` em um terminal privado, usando a mesma chave mestra da instalação. Insira a chave exibida no aplicativo autenticador e confirme com o código de seis dígitos. No próximo login, use um código novo junto com a senha. O comando não substitui um autenticador já ativo.

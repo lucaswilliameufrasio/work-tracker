@@ -58,6 +58,15 @@ pub enum Command {
         #[arg(long,value_parser=clap::value_parser!(i64).range(1..=365))]
         days: i64,
     },
+    /// Replace the local list of disposable email domains; preserve explicit rules.
+    ImportRegistrationDomains {
+        #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        list_version: String,
+    },
     /// Allow, deny, remove, or check a new-account domain rule.
     RegistrationDomain {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
