@@ -662,8 +662,11 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
         "installations/test/generations/not-a-generation/keep.txt",
         "installations/test/generations/00000000-0000-0000-0000-000000000001/0000/notes.ltx",
         "installations/test/generations/ffffffff-ffff-ffff-ffff-ffffffffffff/_meta/notes.json",
+        // Even repository-shaped objects outside the UUIDv7 namespace are not Puxiri generations.
+        "installations/test/generations/00000000-0000-4000-8000-000000000001/_meta/repository.json",
+        "installations/test/generations/ffffffff-ffff-4000-8000-ffffffffffff/_meta/repository.json",
         // A newer upload which never published its manifest is not a restore point.
-        "installations/test/generations/ffffffff-ffff-ffff-ffff-fffffffffffe/0000/0000000000000001-0000000000000001.ltx",
+        "installations/test/generations/ffffffff-ffff-7fff-bfff-fffffffffffe/0000/0000000000000001-0000000000000001.ltx",
         "installations/test/notes.txt",
     ];
     for key in foreign {
@@ -708,7 +711,7 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
     for key in &keys {
         if let Some(rest) = key.strip_prefix("installations/test/generations/")
             && let Some((generation, "_meta/repository.json")) = rest.split_once('/')
-            && uuid::Uuid::parse_str(generation).is_ok()
+            && uuid::Uuid::parse_str(generation).is_ok_and(|id| id.get_version_num() == 7)
         {
             generations.insert(generation.to_owned());
         }

@@ -602,7 +602,11 @@ async fn visit_generation_objects(
                 continue;
             };
             // Only the exact form Puxiri writes; another spelling of the same UUID is not ours.
-            if generation.hyphenated().to_string() != segment || !is_replication_object(rest) {
+            if generation.get_version_num() != 7
+                || generation.get_variant() != uuid::Variant::RFC4122
+                || generation.hyphenated().to_string() != segment
+                || !is_replication_object(rest)
+            {
                 continue;
             }
             visit(generation, key);
