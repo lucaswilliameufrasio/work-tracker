@@ -223,6 +223,7 @@ fn json_admission(method: &axum::http::Method, path: &str) -> JsonAdmission {
                 | "/api/v1/auth/muira/login"
                 | "/api/v1/auth/puxiri/login"
                 | "/api/v1/auth/puxiri/register"
+                | "/api/v1/auth/puxiri/reset"
         )
     {
         return JsonAdmission::Anonymous;

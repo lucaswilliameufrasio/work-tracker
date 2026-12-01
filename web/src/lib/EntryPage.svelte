@@ -6,6 +6,7 @@
     entryFailureMessage,
     loginPuxiri,
     registerPuxiri,
+    resetPassword,
     startMuiraLogin,
     startMuiraSetup,
     type InstallationStatus,
@@ -23,7 +24,10 @@
   let submitState = $state<SubmitState>({ type: 'idle' });
   let failure = $state<string | undefined>(undefined);
   let setupToken = $state('');
-  let registering = $state(false);
+  let mode = $state<'login' | 'register' | 'reset'>('login');
+  let registering = $derived(mode === 'register');
+  let resetting = $derived(mode === 'reset');
+  let notice = $state('');
   let invitationToken = $state('');
   let organizationName = $state('');
   let locale = $state<'pt-BR' | 'en'>('pt-BR');
@@ -36,6 +40,15 @@
   let clientId = $state('');
   let clientSecret = $state('');
   const controller = new AbortController();
+
+  function changeMode(next: typeof mode) {
+    mode = next;
+    password = '';
+    totp = '';
+    invitationToken = '';
+    notice = '';
+    submitState = { type: 'idle' };
+  }
 
   onMount(() => {
     failure = entryFailureMessage(globalThis.location.search);
@@ -125,6 +138,12 @@
         globalThis.location.assign(url);
         return;
       }
+      if (resetting) {
+        await resetPassword(invitationToken, password, controller.signal);
+        changeMode('login');
+        notice = 'Senha redefinida. Entre com a nova senha.';
+        return;
+      }
       if (registering) {
         await registerPuxiri(
           invitationToken,
@@ -153,9 +172,11 @@
   <h2 id="entry-title">
     {status.setup_required
       ? 'Configurar a instalação'
-      : registering
-        ? 'Criar conta por convite'
-        : 'Entrar'}
+      : resetting
+        ? 'Redefinir senha'
+        : registering
+          ? 'Criar conta por convite'
+          : 'Entrar'}
   </h2>
   <p>
     O Muira confirma quem é a pessoa. O Puxiri decide o que ela pode ver. Sem
@@ -167,6 +188,7 @@
   {#if submitState.type === 'rejected'}
     <p role="alert">{submitState.message}</p>
   {/if}
+  {#if notice}<p role="status">{notice}</p>{/if}
   <form
     onsubmit={(event) => {
       event.preventDefault();
@@ -276,23 +298,23 @@
     {:else if status.login === 'muira'}
       <p>A instalação usa o Muira para confirmar a sua identidade.</p>
     {:else}
-      {#if registering}
+      {#if registering || resetting}
         <label
-          >Token do convite<input
+          >{resetting ? 'Token de recuperação' : 'Token do convite'}<input
             type="password"
             required
             autocomplete="off"
             bind:value={invitationToken}
           /></label
         >
-        <label
-          >Seu nome<input
-            required
-            maxlength="120"
-            autocomplete="name"
-            bind:value={displayName}
-          /></label
-        >
+        {#if registering}<label
+            >Seu nome<input
+              required
+              maxlength="120"
+              autocomplete="name"
+              bind:value={displayName}
+            /></label
+          >{/if}
       {:else}
         <label>
           E-mail
@@ -310,12 +332,12 @@
         <input
           name="password"
           type="password"
-          autocomplete={registering ? 'new-password' : 'current-password'}
+          autocomplete={mode !== 'login' ? 'new-password' : 'current-password'}
           required
           bind:value={password}
         />
       </label>
-      {#if !registering}<label
+      {#if mode === 'login'}<label
           >Código do autenticador (se ativado)<input
             bind:value={totp}
             inputmode="numeric"
@@ -328,21 +350,24 @@
     <button type="submit" disabled={submitState.type === 'submitting'}>
       {status.setup_required
         ? 'Continuar'
-        : registering
-          ? 'Criar conta'
-          : 'Entrar'}
+        : resetting
+          ? 'Redefinir senha'
+          : registering
+            ? 'Criar conta'
+            : 'Entrar'}
     </button>
   </form>
   {#if !status.setup_required && status.login === 'puxiri'}
     <button
       disabled={submitState.type === 'submitting'}
-      onclick={() => {
-        registering = !registering;
-        password = '';
-        invitationToken = '';
-        submitState = { type: 'idle' };
-      }}>{registering ? 'Voltar ao login' : 'Tenho um convite'}</button
+      onclick={() => changeMode(mode === 'login' ? 'register' : 'login')}
+      >{mode !== 'login' ? 'Voltar ao login' : 'Tenho um convite'}</button
     >
+    {#if mode === 'login'}<button
+        disabled={submitState.type === 'submitting'}
+        onclick={() => changeMode('reset')}
+        >Tenho um token de recuperação</button
+      >{/if}
   {/if}
   <p>Não use dados reais nesta versão.</p>
 </section>

@@ -144,6 +144,7 @@ pub(super) fn routes(
         .route("/api/v1/auth/muira/callback", get(entry::muira_callback))
         .route("/api/v1/auth/puxiri/login", post(entry::login_puxiri))
         .route("/api/v1/auth/puxiri/register", post(entry::register_puxiri))
+        .route("/api/v1/auth/puxiri/reset", post(entry::reset_password))
         .route(
             "/api/v1/projects",
             get(accessible_projects).post(entry::create_project),
@@ -645,6 +646,7 @@ async fn method_not_allowed(request: Request) -> Response {
                             | "/api/v1/auth/muira/login"
                             | "/api/v1/auth/puxiri/login"
                             | "/api/v1/auth/puxiri/register"
+                            | "/api/v1/auth/puxiri/reset"
                     )
                 })
             {

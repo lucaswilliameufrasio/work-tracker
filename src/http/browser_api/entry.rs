@@ -254,6 +254,42 @@ struct InviteRegistration {
     display_name: String,
     password: String,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PasswordResetBody {
+    token: String,
+    password: String,
+}
+
+pub(super) async fn reset_password(
+    State(state): State<std::sync::Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    use crate::auth::password_reset::{
+        PasswordResetError, PasswordResetPolicy, PasswordResetStore, PasswordResetToken,
+    };
+    let (parts, body) = request.into_parts();
+    authorize_anonymous(&state, &parts)?;
+    reject_query(&parts)?;
+    let input: PasswordResetBody = read_json(body).await?;
+    let denied = || entry_error(EntryError::LoginUnavailable);
+    let token = PasswordResetToken::parse(&input.token).map_err(|_| denied())?;
+    let store = PasswordResetStore::new(
+        state.database.pool().clone(),
+        crate::auth::PasswordService::default(),
+        PasswordResetPolicy::new(chrono::TimeDelta::minutes(30)).map_err(|_| unexpected())?,
+    );
+    store
+        .reset_password(&token, input.password, Utc::now())
+        .await
+        .map_err(|error| match error {
+            PasswordResetError::Password(error) => entry_error(EntryError::Password(error)),
+            _ => storage_unavailable(),
+        })?
+        .ok_or_else(denied)?;
+    Ok(no_store(serde_json::json!({"reset":true})))
+}
+
 pub(super) async fn register_puxiri(
     State(state): State<std::sync::Arc<BrowserState>>,
     request: Request,

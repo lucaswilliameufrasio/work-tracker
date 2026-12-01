@@ -339,6 +339,7 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     | "beginMuiraLogin"
                     | "loginPuxiri"
                     | "registerPuxiri"
+                    | "resetPuxiriPassword"
             ) {
                 continue;
             }
@@ -859,6 +860,35 @@ async fn assert_anonymous_entry(document: &Value) {
         &error,
     );
 
+    use puxiri::auth::password_reset::{PasswordResetPolicy, PasswordResetStore};
+    let reset = PasswordResetStore::new(
+        database.pool().clone(),
+        puxiri::auth::PasswordService::default(),
+        PasswordResetPolicy::new(chrono::TimeDelta::minutes(30)).unwrap(),
+    )
+    .issue_for_email("new@example.test", Utc::now())
+    .await
+    .unwrap()
+    .unwrap();
+    let reset_path = "/api/v1/auth/puxiri/reset";
+    let payload =
+        serde_json::json!({"token":reset.token.expose(),"password":"a new long passphrase"})
+            .to_string();
+    for expected in [StatusCode::OK, StatusCode::UNAUTHORIZED] {
+        let response = router
+            .clone()
+            .oneshot(anonymous_json(reset_path, payload.clone()))
+            .await
+            .unwrap();
+        assert!(!response.headers().contains_key(header::SET_COOKIE));
+        let body = json(response, expected).await;
+        assert_contract_shape(
+            document,
+            &document["paths"][reset_path]["post"]["responses"][expected.as_str()]["content"]["application/json"]
+                ["schema"],
+            &body,
+        );
+    }
     let muira_directory = TempDir::new().unwrap();
     let muira_database = Arc::new(Database::open(muira_directory.path()).await.unwrap());
     let muira = app(&muira_directory, muira_database.clone());
