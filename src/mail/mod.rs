@@ -114,16 +114,33 @@ pub struct MailSenderStore {
 
 impl MailSenderStore {
     pub async fn request_signup(&self, address: &str) -> Result<(), MailError> {
+        self.request_signup_for_revision(address, None)
+            .await
+            .map(|_| ())
+    }
+
+    pub(crate) async fn request_signup_for_revision(
+        &self,
+        address: &str,
+        revision: Option<&str>,
+    ) -> Result<bool, MailError> {
+        let mut tx = crate::db::admitted_write(&self.pool).await?;
+        let active: Option<String> =
+            sqlx::query_scalar("SELECT revision FROM signup_captcha WHERE singleton=1")
+                .fetch_optional(&mut **tx)
+                .await?;
+        if active.as_deref() != revision {
+            return Ok(false);
+        }
         let Ok(email) = crate::auth::normalize_email_address(address) else {
-            return Ok(());
+            return Ok(true);
         };
         if email.address.len() > 254 {
-            return Ok(());
+            return Ok(true);
         }
         let now = chrono::Utc::now();
-        let mut tx = crate::db::admitted_write(&self.pool).await?;
         if crate::auth::registration_domains::denied(&mut tx, &email.key).await? {
-            return Ok(());
+            return Ok(true);
         }
         sqlx::query("INSERT INTO signup_mail_requests(address_key,address,requested_at,pending)
             SELECT ?1,?2,?3,1 WHERE EXISTS(SELECT 1 FROM mail_sender)
@@ -136,7 +153,7 @@ impl MailSenderStore {
             WHERE signup_mail_requests.requested_at<=?4")
             .bind(email.key).bind(email.address).bind(format_timestamp(now)).bind(format_timestamp(now-chrono::TimeDelta::hours(1))).execute(&mut **tx).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(true)
     }
 
     pub async fn resume_signups(&self, origin: &str) -> Result<(), MailError> {

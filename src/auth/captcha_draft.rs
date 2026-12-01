@@ -207,7 +207,7 @@ pub async fn verify_signup(
     pool: &SqlitePool,
     key: &MasterKey,
     response: Option<&str>,
-) -> Result<(), super::recaptcha::VerificationError> {
+) -> Result<Option<String>, super::recaptcha::VerificationError> {
     use super::recaptcha::VerificationError;
     let active:Option<StoredCaptcha>=sqlx::query_as("SELECT revision,provider,hostname,sitekey,encrypted_secret FROM signup_captcha WHERE singleton=1").fetch_optional(pool).await.map_err(|_|VerificationError::Unavailable)?;
     if let Some(active) = active {
@@ -225,8 +225,9 @@ pub async fn verify_signup(
                     .map(|err| *err)
                     .unwrap_or(VerificationError::Unavailable)
             })?;
+        return Ok(Some(active.revision));
     }
-    Ok(())
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -279,6 +280,13 @@ mod tests {
         };
         assert!(tested().await.unwrap());
         set_signup(pool, revision, true).await.unwrap();
+        let mail = crate::mail::MailSenderStore::new(pool.clone(), key.clone());
+        assert!(
+            !mail
+                .request_signup_for_revision("test@example.test", None)
+                .await
+                .unwrap()
+        );
         assert!(matches!(
             verify_signup(pool, &key, None).await,
             Err(super::super::recaptcha::VerificationError::Rejected)
@@ -290,6 +298,12 @@ mod tests {
         assert!(!tested().await.unwrap());
         assert!(verify_signup(pool, &key, None).await.is_err());
         set_signup(pool, revision, false).await.unwrap();
+        assert!(
+            !mail
+                .request_signup_for_revision("test@example.test", Some(&revision.to_string()))
+                .await
+                .unwrap()
+        );
         verify_signup(pool, &key, None).await.unwrap();
         server.abort();
     }

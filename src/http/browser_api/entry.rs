@@ -356,7 +356,7 @@ pub(super) async fn request_signup(
         captcha_response: Option<String>,
     }
     let input: SignupRequest = read_json(body).await?;
-    crate::auth::captcha_draft::verify_signup(
+    let revision = crate::auth::captcha_draft::verify_signup(
         state.database.pool(),
         &state.security.master_key(),
         input.captcha_response.as_deref(),
@@ -376,11 +376,19 @@ pub(super) async fn request_signup(
             true,
         ),
     })?;
-    state
+    if !state
         .mail
-        .request_signup(&input.email)
+        .request_signup_for_revision(&input.email, revision.as_deref())
         .await
-        .map_err(|_| storage_unavailable())?;
+        .map_err(|_| storage_unavailable())?
+    {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "captcha_changed",
+            "Reload to use the current signup challenge",
+            true,
+        ));
+    }
     Ok(no_store(serde_json::json!({"accepted":true})))
 }
 
