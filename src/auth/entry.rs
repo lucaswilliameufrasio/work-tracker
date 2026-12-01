@@ -644,11 +644,31 @@ impl InstallationEntry {
             .fetch_optional(&mut **transaction)
             .await?;
             if let Some(existing) = existing {
+                let user_id: String = existing.try_get("id")?;
                 let member: i64 = existing.try_get("member")?;
                 if member != 1 {
-                    return finish_without_access(transaction, &state_hash).await;
+                    let Some(email) = identity
+                        .email
+                        .as_deref()
+                        .filter(|_| identity.email_verified)
+                        .and_then(|address| normalize_email_address(address).ok())
+                    else {
+                        return finish_without_access(transaction, &state_hash).await;
+                    };
+                    let owned:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM user_emails WHERE user_id=? AND address_key=? AND confirmed_at IS NOT NULL)")
+                        .bind(&user_id).bind(&email.key).fetch_one(&mut **transaction).await?;
+                    if !owned
+                        || !accept_pending_invitation_for_email(
+                            &mut transaction,
+                            &user_id,
+                            &email.key,
+                            now,
+                        )
+                        .await?
+                    {
+                        return finish_without_access(transaction, &state_hash).await;
+                    }
                 }
-                let user_id: String = existing.try_get("id")?;
                 MuiraLoginOutcome::Session(
                     self.sessions
                         .issue_for_active_user_in_transaction(&mut transaction, &user_id, now)

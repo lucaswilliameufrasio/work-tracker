@@ -398,6 +398,45 @@ async fn muira_setup_login_requires_membership_or_an_invitation() {
             .unwrap(),
         MuiraLoginOutcome::Session(_)
     ));
+    sqlx::query("DELETE FROM organization_members WHERE user_id=(SELECT user_id FROM auth_identities WHERE subject='guest-subject')").execute(database.pool()).await.unwrap();
+    let invites =
+        OrganizationInvitationStore::new(database.pool().clone(), InvitationPolicy::initial());
+    for email in ["other@example.test", "guest@example.test"] {
+        invites
+            .issue(&owner, email, OrganizationInviteRole::Member, &[], now)
+            .await
+            .unwrap();
+    }
+    for (email, verified, allowed) in [
+        ("other@example.test", true, false),
+        ("guest@example.test", false, false),
+        ("Guest@Example.test", true, true),
+    ] {
+        let start = entry
+            .begin_muira_login(
+                "https://tracker.example.test/api/v1/auth/muira/callback",
+                now,
+            )
+            .await
+            .unwrap();
+        let outcome = entry
+            .finish_muira_callback(
+                &state_from(&start.url),
+                &identity("guest-subject", Some(email), verified),
+                now,
+            )
+            .await
+            .unwrap();
+        assert_eq!(matches!(outcome, MuiraLoginOutcome::Session(_)), allowed);
+    }
+    assert_eq!(count!(&database, "SELECT COUNT(*) FROM users"), 2);
+    assert_eq!(
+        count!(
+            &database,
+            "SELECT COUNT(*) FROM organization_invites WHERE email_key='other@example.test' AND accepted_at IS NULL"
+        ),
+        1
+    );
 }
 
 #[tokio::test]
