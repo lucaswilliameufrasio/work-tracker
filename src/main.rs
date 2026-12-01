@@ -430,6 +430,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             output,
             replication_s3,
         } => {
+            check_restore_output(&output)?;
             let remote = remote_replica(*replication_s3)?.ok_or("S3 destination is required")?;
             let parent = output
                 .parent()
@@ -443,17 +444,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 puxiri::replication::restore_remote_generation(&scratch, generation).await?;
             scratch.close().await;
             let file = stage.path().join("restores").join(restored.file_name);
-            for suffix in ["-wal", "-shm", "-journal"] {
-                let mut sidecar = output.as_os_str().to_os_string();
-                sidecar.push(suffix);
-                match std::fs::symlink_metadata(sidecar) {
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(error) => return Err(error.into()),
-                    Ok(_) => return Err("destination has an existing SQLite sidecar".into()),
-                }
-            }
             // Publish a complete restore without replacing an existing database.
             std::fs::File::open(&file)?.sync_all()?;
+            check_restore_output(&output)?;
             std::fs::hard_link(file, &output)?;
             std::fs::File::open(parent)?.sync_all()?;
             println!("Recovered database: {}", output.display());
@@ -557,6 +550,27 @@ async fn shutdown_signal() {
         () = ctrl_c => {},
         () = terminate => {},
     }
+}
+
+fn check_restore_output(output: &std::path::Path) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let mut path = output.as_os_str().to_owned();
+        path.push(suffix);
+        match std::fs::symlink_metadata(path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+            Ok(_) => {
+                let reason = if suffix.is_empty() {
+                    "destination already exists"
+                } else {
+                    "destination has an existing SQLite sidecar"
+                };
+                return Err(Error::new(ErrorKind::AlreadyExists, reason));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn remote_replica(

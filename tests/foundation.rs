@@ -18,6 +18,27 @@ async fn application() -> (TempDir, Arc<Database>, Router) {
 }
 
 #[test]
+fn occupied_restore_destinations_are_rejected_before_accessing_s3() {
+    let directory = TempDir::new().unwrap();
+    let destination = directory.path().join("recovered.sqlite3");
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let existing = directory.path().join(format!("recovered.sqlite3{suffix}"));
+        std::fs::write(&existing, b"keep").unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_puxiri"))
+            .args(["restore-remote", "--output"])
+            .arg(&destination)
+            .env_remove("PUXIRI_REPLICATION_S3_BUCKET")
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("AlreadyExists"));
+        assert_eq!(std::fs::read(&existing).unwrap(), b"keep");
+        assert_eq!(directory.path().read_dir().unwrap().count(), 1);
+        std::fs::remove_file(existing).unwrap();
+    }
+}
+
+#[test]
 fn explicit_empty_replication_prefix_disables_s3_before_loading_credentials() {
     let output = Command::new(env!("CARGO_BIN_EXE_puxiri"))
         .arg("check-replication-s3")
