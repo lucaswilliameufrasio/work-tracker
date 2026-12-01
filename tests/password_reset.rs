@@ -84,6 +84,40 @@ fn reset_policy_requires_a_positive_lifetime() {
 }
 
 #[tokio::test]
+async fn changing_a_password_invalidates_previously_issued_reset_tokens() {
+    let _guard = PASSWORD_RESET_KDF_LOCK.lock().await;
+    let directory = TempDir::new().unwrap();
+    let db = Database::open(directory.path()).await.unwrap();
+    let email = "change@example.test";
+    let (user, _) = create_account(&db, email, "active", true, true).await;
+    let resets = store(&db, PasswordService::default());
+    let now = Utc::now();
+    let pending = resets.issue_for_email(email, now).await.unwrap().unwrap();
+    let credentials = puxiri::auth::credentials::CredentialStore::new(
+        db.pool().clone(),
+        PasswordService::default(),
+    );
+    credentials
+        .set_password(
+            Some(&user),
+            &user,
+            "updated local password".into(),
+            now,
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(
+        resets
+            .reset_password(&pending.token, "another local password".into(), now)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(resets.issue_for_email(email, now).await.unwrap().is_some());
+}
+
+#[tokio::test]
 async fn reset_issue_is_confirmed_account_scoped_digest_only_and_reissue_invalidates_old_token() {
     let directory = TempDir::new().unwrap();
     let database = Database::open(directory.path()).await.unwrap();

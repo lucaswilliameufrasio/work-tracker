@@ -82,6 +82,15 @@ impl CredentialStore {
         .execute(&mut **transaction)
         .await?;
 
+        sqlx::query(
+            "UPDATE password_reset_tokens SET invalidated_at = ? \
+             WHERE user_id = ? AND consumed_at IS NULL AND invalidated_at IS NULL",
+        )
+        .bind(&changed_at)
+        .bind(user_id)
+        .execute(&mut **transaction)
+        .await?;
+
         let revoked = sqlx::query(
             "UPDATE sessions SET revoked_at = ? \
              WHERE user_id = ? AND revoked_at IS NULL \
