@@ -819,6 +819,33 @@ async fn assert_anonymous_entry(document: &Value) {
         &error,
     );
 
+    for _ in 0..4 {
+        let failed = router
+            .clone()
+            .oneshot(anonymous_json(
+                "/api/v1/auth/puxiri/login",
+                r#"{"email":"ada@example.test","password":"wrong-passphrase"}"#.to_owned(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(failed.status(), StatusCode::UNAUTHORIZED);
+    }
+    let blocked = router
+        .clone()
+        .oneshot(anonymous_json(
+            "/api/v1/auth/puxiri/login",
+            r#"{"email":"ada@example.test","password":"puxiri-entry-passphrase"}"#.to_owned(),
+        ))
+        .await
+        .unwrap();
+    assert!(!blocked.headers().contains_key(header::SET_COOKIE));
+    let error = json(blocked, StatusCode::TOO_MANY_REQUESTS).await;
+    assert_contract_shape(
+        document,
+        &puxiri_login["responses"]["429"]["content"]["application/json"]["schema"],
+        &error,
+    );
+
     let muira_directory = TempDir::new().unwrap();
     let muira_database = Arc::new(Database::open(muira_directory.path()).await.unwrap());
     let muira = app(&muira_directory, muira_database.clone());

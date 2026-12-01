@@ -264,9 +264,10 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
                     assert!(operation["responses"].get(status).is_some());
                 }
             }
-            assert!(
-                operation["responses"].get("429").is_none(),
-                "rate budgets are not implemented"
+            assert_eq!(
+                operation["responses"].get("429").is_some(),
+                path == "/api/v1/auth/puxiri/login" && method == "post",
+                "unexpected login rate-limit contract for {method} {path}"
             );
             if method == "delete" {
                 assert!(operation["responses"].get("200").is_none());
