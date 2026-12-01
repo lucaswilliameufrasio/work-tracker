@@ -796,6 +796,9 @@ fn capture_blocking(
                 return Ok((report(captured, true, true)?, generation));
             }
             Err(ReplicationError::Unavailable(error)) if current.is_some() => {
+                if current_generation(root).map_err(map_io)? != current {
+                    return Err(ReplicationError::Unavailable(error));
+                }
                 // Keep protecting the database in the generation that still works.
                 tracing::warn!(%error, "new replication generation failed; capturing into the current one");
             }
@@ -820,9 +823,21 @@ fn start_generation(
     crate::db::create_private_directory(&repository).map_err(map_io)?;
     let started = sqlite_replication_core::snapshot(source, &repository)
         .and_then(|_| sqlite_replication_core::capture_once(source, &repository, gate))
+        .and_then(|captured| {
+            std::fs::File::open(root.join(GENERATIONS))?
+                .sync_all()
+                .map(|()| captured)
+        })
         .and_then(|captured| write_current_generation(root, generation).map(|()| captured));
     match started {
-        Ok(captured) => Ok((generation, captured)),
+        Ok(captured) => {
+            // The pointer is visible after rename. A directory sync failure
+            // makes its durability uncertain; preserve both generations.
+            std::fs::File::open(root)
+                .and_then(|dir| dir.sync_all())
+                .map_err(map_io)?;
+            Ok((generation, captured))
+        }
         Err(error) => {
             // An unfinished generation is never pointed to; remove it so it cannot be mistaken for one.
             let _ = std::fs::remove_dir_all(&repository);
@@ -888,8 +903,7 @@ fn write_current_generation(root: &Path, generation: Uuid) -> io::Result<()> {
             .open(&staged)?;
         file.write_all(generation.to_string().as_bytes())?;
         file.sync_all()?;
-        std::fs::rename(&staged, root.join(CURRENT_GENERATION))?;
-        std::fs::File::open(root)?.sync_all()
+        std::fs::rename(&staged, root.join(CURRENT_GENERATION))
     })();
     if written.is_err() {
         let _ = std::fs::remove_file(&staged);
