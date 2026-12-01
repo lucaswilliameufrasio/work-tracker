@@ -63,41 +63,46 @@ before(async () => {
   deniedSite = await site();
   // Floci receives only documented dummy credentials and keeps its S3 data in
   // a private, bounded tmpfs. The API is published on loopback only.
-  const created = await run(
-    'docker',
-    [
-      'run',
-      '-d',
-      '--rm',
-      '--name',
-      `puxiri-s3-${randomUUID()}`,
-      '--label',
-      'puxiri.test=s3-spike',
-      '--tmpfs',
-      '/app/data:rw,nosuid,nodev,size=128m,mode=1777',
-      '-p',
-      '127.0.0.1::4566',
-      '-e',
-      'FLOCI_STORAGE_MODE=persistent',
-      '-e',
-      'FLOCI_STORAGE_PERSISTENT_PATH=/app/data',
-      '-e',
-      'FLOCI_AUTH_VALIDATE_SIGNATURES=true',
-      '-e',
-      'FLOCI_SERVICES_S3_ENFORCE_AUTH=true',
-      image,
-    ],
-    {
-      timeout: 60000,
-    },
-  ).catch((error) => {
-    const detail = String(error.stderr || error.code || 'unknown error').slice(
-      0,
-      1000,
-    );
-    throw new Error(`Could not start pinned disposable Floci: ${detail}`);
-  });
-  container = created.stdout.trim();
+  const name = `puxiri-s3-${randomUUID()}`;
+  const args = [
+    'run',
+    '-d',
+    '--rm',
+    '--name',
+    name,
+    '--label',
+    'puxiri.test=s3-spike',
+    '--tmpfs',
+    '/app/data:rw,nosuid,nodev,size=128m,mode=1777',
+    '-p',
+    '127.0.0.1::4566',
+    '-e',
+    'FLOCI_STORAGE_MODE=persistent',
+    '-e',
+    'FLOCI_STORAGE_PERSISTENT_PATH=/app/data',
+    '-e',
+    'FLOCI_AUTH_VALIDATE_SIGNATURES=true',
+    '-e',
+    'FLOCI_SERVICES_S3_ENFORCE_AUTH=true',
+    image,
+  ];
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const created = await run('docker', args, { timeout: 60000 });
+      container = created.stdout.trim();
+      break;
+    } catch (error) {
+      const detail = String(error.stderr || error.code || 'unknown error');
+      if (!detail.includes('bind: address already in use')) {
+        throw new Error(
+          `Could not start pinned disposable Floci: ${detail.slice(0, 1000)}`,
+          { cause: error },
+        );
+      }
+      await run('docker', ['rm', '--force', '--volumes', name]).catch(() => {});
+      if (attempt === 3) throw error;
+    }
+  }
   const published = await run('docker', ['port', container, '4566/tcp']);
   endpoint = `http://${published.stdout.trim()}`;
   for (let attempt = 0; attempt < 100; attempt++) {
