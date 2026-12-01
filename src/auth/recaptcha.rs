@@ -160,7 +160,10 @@ pub(super) async fn verify_at(
         .send()
         .await
         .map_err(|_| VerificationError::Unavailable)?;
-    if !reply.status().is_success() {
+    let status = reply.status();
+    // Some providers use HTTP 400 as well as a JSON error code for invalid
+    // credentials or responses. Never accept a challenge on a failed request.
+    if !status.is_success() && status != reqwest::StatusCode::BAD_REQUEST {
         return Err(VerificationError::Unavailable);
     }
     let mut body = Vec::new();
@@ -176,12 +179,49 @@ pub(super) async fn verify_at(
     }
     let verification: Verification =
         serde_json::from_slice(&body).map_err(|_| VerificationError::Unavailable)?;
+    if !status.is_success() && (verification.success || verification.errors.is_empty()) {
+        return Err(VerificationError::Unavailable);
+    }
     verification.check(&hostname, Utc::now(), provider)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn bad_request_can_explain_rejection_but_never_confirm_a_response() {
+        use axum::{Json, Router, http::StatusCode, routing::post};
+        let app=Router::new()
+            .route("/credential",post(||async{(StatusCode::BAD_REQUEST,Json(serde_json::json!({"success":false,"error-codes":["invalid-input-secret"]})))}))
+            .route("/response",post(||async{(StatusCode::BAD_REQUEST,Json(serde_json::json!({"success":false,"error-codes":["invalid-input-response"]})))}))
+            .route("/contradiction",post(||async{(StatusCode::BAD_REQUEST,Json(serde_json::json!({"success":true,"hostname":"tracker.example.test","challenge_ts":Utc::now().to_rfc3339()})))}));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let check = |path: &'static str| async move {
+            verify_at(
+                &format!("http://{addr}/{path}"),
+                "fixture",
+                "response",
+                "tracker.example.test",
+                CheckboxProvider::RecaptchaV2,
+            )
+            .await
+        };
+        assert!(matches!(
+            check("credential").await,
+            Err(VerificationError::Configuration)
+        ));
+        assert!(matches!(
+            check("response").await,
+            Err(VerificationError::Rejected)
+        ));
+        assert!(matches!(
+            check("contradiction").await,
+            Err(VerificationError::Unavailable)
+        ));
+        server.abort();
+    }
     #[tokio::test]
     async fn posts_once_per_check_and_respects_provider_rejection() {
         use axum::{Form, Json, Router, routing::post};
