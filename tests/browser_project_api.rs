@@ -826,9 +826,18 @@ async fn assert_anonymous_entry(document: &Value) {
         .execute(database.pool())
         .await
         .unwrap();
-    puxiri::auth::captcha_draft::configure_flows(database.pool(), revision, true, true, true)
-        .await
-        .unwrap();
+    puxiri::auth::captcha_draft::configure_flows(
+        database.pool(),
+        revision,
+        true,
+        puxiri::auth::captcha_draft::CaptchaFlows {
+            signup: true,
+            recovery: true,
+            login: true,
+        },
+    )
+    .await
+    .unwrap();
     let public = json(
         router
             .clone()

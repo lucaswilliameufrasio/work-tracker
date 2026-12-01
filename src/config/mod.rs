@@ -66,6 +66,9 @@ pub enum Command {
         /// Challenge local logins after repeated failures from the same peer.
         #[arg(long)]
         protect_login: bool,
+        /// Leave signup unprotected when activating a recovery or login challenge.
+        #[arg(long)]
+        skip_signup: bool,
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
         #[arg(long)]

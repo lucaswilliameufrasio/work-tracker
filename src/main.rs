@@ -52,13 +52,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Command::SignupCaptcha {
             protect_recovery,
             protect_login,
+            skip_signup,
             data_dir,
             revision,
             action,
         } => {
             let db = Database::open(&data_dir).await?;
             if action == "rollback" {
-                if protect_recovery || protect_login {
+                if protect_recovery || protect_login || skip_signup {
                     return Err("rollback restores the saved flows; omit protection flags".into());
                 }
                 puxiri::auth::captcha_draft::rollback(db.pool(), revision).await?;
@@ -67,8 +68,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     db.pool(),
                     revision,
                     action == "activate",
-                    protect_recovery,
-                    protect_login,
+                    puxiri::auth::captcha_draft::CaptchaFlows {
+                        signup: !skip_signup,
+                        recovery: protect_recovery,
+                        login: protect_login,
+                    },
                 )
                 .await?;
             }

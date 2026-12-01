@@ -187,23 +187,45 @@ pub async fn configure(
     enable: bool,
     recovery: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    configure_flows(pool, revision, enable, recovery, false).await
+    configure_flows(
+        pool,
+        revision,
+        enable,
+        CaptchaFlows {
+            signup: true,
+            recovery,
+            login: false,
+        },
+    )
+    .await
+}
+pub struct CaptchaFlows {
+    pub signup: bool,
+    pub recovery: bool,
+    pub login: bool,
 }
 pub async fn configure_flows(
     pool: &SqlitePool,
     revision: Uuid,
     enable: bool,
-    recovery: bool,
-    login: bool,
+    flows: CaptchaFlows,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let CaptchaFlows {
+        signup,
+        recovery,
+        login,
+    } = flows;
+    if enable && !(signup || recovery || login) {
+        return Err("select at least one CAPTCHA flow".into());
+    }
     let mut tx = crate::db::admitted_write(pool).await?;
     let query = if enable {
-        let unchanged:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM signup_captcha a JOIN captcha_draft d ON d.revision=a.revision WHERE a.revision=? AND d.tested_at IS NOT NULL AND a.protect_recovery=? AND a.protect_login=?)")
-            .bind(revision.to_string()).bind(recovery).bind(login).fetch_one(&mut **tx).await?;
+        let unchanged:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM signup_captcha a JOIN captcha_draft d ON d.revision=a.revision WHERE a.revision=? AND d.tested_at IS NOT NULL AND a.protect_recovery=? AND a.protect_login=? AND a.protect_signup=?)")
+            .bind(revision.to_string()).bind(recovery).bind(login).bind(signup).fetch_one(&mut **tx).await?;
         if unchanged {
             return Ok(());
         }
-        "INSERT OR REPLACE INTO signup_captcha(singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login) SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,?2,?3 FROM captcha_draft WHERE revision=?1 AND tested_at IS NOT NULL"
+        "INSERT OR REPLACE INTO signup_captcha(singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login,protect_signup) SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,?2,?3,?4 FROM captcha_draft WHERE revision=?1 AND tested_at IS NOT NULL"
     } else {
         "DELETE FROM signup_captcha WHERE revision=?"
     };
@@ -211,19 +233,20 @@ pub async fn configure_flows(
     sqlx::query("DELETE FROM previous_captcha")
         .execute(&mut **tx)
         .await?;
-    sqlx::query("INSERT INTO previous_captcha SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login FROM signup_captcha").execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO previous_captcha SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login,protect_signup FROM signup_captcha").execute(&mut **tx).await?;
     if enable {
-        change = change.bind(recovery).bind(login);
+        change = change.bind(recovery).bind(login).bind(signup);
     }
     if change.execute(&mut **tx).await?.rows_affected() != 1 {
         return Err("no matching tested draft or active revision".into());
     }
-    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery,protect_login) VALUES(?,?,?,?,?)")
+    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery,protect_login,protect_signup) VALUES(?,?,?,?,?,?)")
         .bind(revision.to_string())
         .bind(if enable { "activate" } else { "disable" })
         .bind(super::time::format_timestamp(chrono::Utc::now()))
         .bind(enable && recovery)
         .bind(enable && login)
+        .bind(enable && signup)
         .execute(&mut **tx)
         .await?;
     tx.commit().await?;
@@ -240,13 +263,13 @@ pub async fn rollback(pool: &SqlitePool, expected: Uuid) -> Result<(), Box<dyn s
     if latest != Some((expected.to_string(), false)) {
         return Err("latest CAPTCHA change does not match the requested revision".into());
     }
-    let restored=sqlx::query("INSERT OR REPLACE INTO signup_captcha(singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login)
-        SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login FROM previous_captcha").execute(&mut **tx).await?;
+    let restored=sqlx::query("INSERT OR REPLACE INTO signup_captcha(singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login,protect_signup)
+        SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login,protect_signup FROM previous_captcha").execute(&mut **tx).await?;
     if restored.rows_affected() != 1 {
         return Err("no previous active CAPTCHA configuration".into());
     }
-    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery,protect_login,is_rollback)
-        SELECT revision,'activate',?,protect_recovery,protect_login,1 FROM previous_captcha").bind(super::time::format_timestamp(chrono::Utc::now())).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery,protect_login,is_rollback,protect_signup)
+        SELECT revision,'activate',?,protect_recovery,protect_login,1,protect_signup FROM previous_captcha").bind(super::time::format_timestamp(chrono::Utc::now())).execute(&mut **tx).await?;
     sqlx::query("DELETE FROM previous_captcha")
         .execute(&mut **tx)
         .await?;
@@ -268,7 +291,7 @@ pub async fn verify_request(
     recovery: bool,
 ) -> Result<Option<String>, super::recaptcha::VerificationError> {
     use super::recaptcha::VerificationError;
-    let active:Option<StoredCaptcha>=sqlx::query_as("SELECT revision,provider,hostname,sitekey,encrypted_secret FROM signup_captcha WHERE singleton=1 AND (NOT ? OR protect_recovery=1)").bind(recovery).fetch_optional(pool).await.map_err(|_|VerificationError::Unavailable)?;
+    let active:Option<StoredCaptcha>=sqlx::query_as("SELECT revision,provider,hostname,sitekey,encrypted_secret FROM signup_captcha WHERE singleton=1 AND CASE WHEN ? THEN protect_recovery ELSE protect_signup END").bind(recovery).fetch_optional(pool).await.map_err(|_|VerificationError::Unavailable)?;
     verify_active(
         active,
         key,
@@ -374,9 +397,32 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
-        configure_flows(pool, revision, true, true, true)
-            .await
-            .unwrap();
+        configure_flows(
+            pool,
+            revision,
+            true,
+            CaptchaFlows {
+                signup: false,
+                recovery: true,
+                login: false,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(verify_signup(pool, &key, None).await.unwrap().is_none());
+        assert!(verify_request(pool, &key, None, true).await.is_err());
+        configure_flows(
+            pool,
+            revision,
+            true,
+            CaptchaFlows {
+                signup: true,
+                recovery: true,
+                login: true,
+            },
+        )
+        .await
+        .unwrap();
         let now = chrono::Utc::now();
         let peer = "127.0.0.1".parse().unwrap();
         suspicious_login(pool, &key, peer, None, now).await.unwrap();

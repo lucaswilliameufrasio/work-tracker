@@ -125,10 +125,11 @@ impl MailSenderStore {
         revision: Option<&str>,
     ) -> Result<bool, MailError> {
         let mut tx = crate::db::admitted_write(&self.pool).await?;
-        let active: Option<String> =
-            sqlx::query_scalar("SELECT revision FROM signup_captcha WHERE singleton=1")
-                .fetch_optional(&mut **tx)
-                .await?;
+        let active: Option<String> = sqlx::query_scalar(
+            "SELECT revision FROM signup_captcha WHERE singleton=1 AND protect_signup=1",
+        )
+        .fetch_optional(&mut **tx)
+        .await?;
         if active.as_deref() != revision {
             return Ok(false);
         }

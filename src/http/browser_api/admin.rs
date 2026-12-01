@@ -71,6 +71,7 @@ struct CaptchaDraftSummary {
 
 #[derive(Serialize, sqlx::FromRow)]
 struct ActiveCaptchaSummary {
+    protect_signup: bool,
     revision: String,
     provider: String,
     hostname: String,
@@ -236,7 +237,7 @@ async fn overview(
         .fetch_one(state.database.pool()).await.map_err(|_|storage_unavailable())?;
     Ok(no_store(OverviewBody {
         last_captcha_change:sqlx::query_as("SELECT revision, CASE WHEN is_rollback THEN 'rollback' ELSE action END AS action,changed_at FROM signup_captcha_changes ORDER BY id DESC LIMIT 1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
-        active_captcha:sqlx::query_as("SELECT revision,provider,hostname,protect_recovery,protect_login FROM signup_captcha WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
+        active_captcha:sqlx::query_as("SELECT revision,provider,hostname,protect_recovery,protect_login,protect_signup FROM signup_captcha WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         captcha_draft:sqlx::query_as("SELECT revision,provider,hostname,tested_at IS NOT NULL AS tested FROM captcha_draft WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         registration_mode,
         disposable_domain_count,

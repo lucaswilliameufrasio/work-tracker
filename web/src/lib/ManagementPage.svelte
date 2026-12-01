@@ -321,10 +321,12 @@
         typeof active.hostname !== 'string' ||
         typeof active.revision !== 'string' ||
         typeof active.protect_recovery !== 'boolean' ||
-        typeof active.protect_login !== 'boolean'
+        typeof active.protect_login !== 'boolean' ||
+        typeof active.protect_signup !== 'boolean'
       )
         return undefined;
-      const flows = ['cadastro'];
+      const flows: string[] = [];
+      if (active.protect_signup) flows.push('cadastro');
       if (active.protect_recovery) flows.push('recuperação de senha');
       if (active.protect_login) flows.push('login suspeito');
       activeCaptcha = {

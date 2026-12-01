@@ -134,23 +134,23 @@ pub(super) async fn setup_status(
         return Err(malformed_query());
     }
     let status = state.entry.status().await.map_err(entry_error)?;
-    let settings: Option<(String, String, String, bool, bool)> = if matches!(
+    let settings: Option<(String, String, String, bool, bool, bool)> = if matches!(
         status.login,
         Some(crate::auth::entry::LoginSource::Puxiri)
     ) {
-        sqlx::query_as("SELECT c.provider,c.sitekey,o.locale,c.protect_login,c.protect_recovery FROM signup_captcha c JOIN organizations o ON o.id=1 WHERE c.singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?
+        sqlx::query_as("SELECT c.provider,c.sitekey,o.locale,c.protect_login,c.protect_recovery,c.protect_signup FROM signup_captcha c JOIN organizations o ON o.id=1 WHERE c.singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?
     } else {
         None
     };
     let (signup_captcha, login_captcha, recovery_captcha) = match settings {
-        Some((provider, sitekey, language, login, recovery)) => {
+        Some((provider, sitekey, language, login, recovery, signup)) => {
             let public = PublicCaptcha {
                 provider,
                 sitekey,
                 language,
             };
             (
-                status.open_registration.then(|| public.clone()),
+                (signup && status.open_registration).then(|| public.clone()),
                 login.then(|| public.clone()),
                 recovery.then_some(public),
             )
