@@ -140,6 +140,7 @@ impl fmt::Debug for RemoteSettings {
 
 /// An S3-compatible destination for the local repository.
 pub struct RemoteReplica {
+    client: aws_sdk_s3::Client,
     store: S3Store,
     bucket: String,
     prefix: String,
@@ -202,9 +203,11 @@ impl RemoteReplica {
         if let Some(endpoint) = endpoint {
             config = config.endpoint_url(endpoint);
         }
-        let store = S3Store::new(aws_sdk_s3::Client::from_conf(config.build()), &bucket)
+        let client = aws_sdk_s3::Client::from_conf(config.build());
+        let store = S3Store::new(client.clone(), &bucket)
             .map_err(|error| invalid_input(&error.to_string()))?;
         Ok(Self {
+            client,
             store,
             bucket,
             prefix,
@@ -212,6 +215,73 @@ impl RemoteReplica {
             pruned: AtomicBool::new(false),
             upload_failed: AtomicBool::new(false),
         })
+    }
+
+    /// Exercise a unique disposable key, never a snapshot or generation.
+    pub async fn check_access(&self) -> io::Result<String> {
+        let key = format!("{}/checks/{}", self.prefix, Uuid::now_v7());
+        let payload = Uuid::now_v7().to_string();
+        let put = self
+            .client
+            .put_object()
+            .bucket(&self.bucket)
+            .key(&key)
+            .body(payload.as_bytes().to_vec().into())
+            .send()
+            .await;
+        let version = put.as_ref().ok().and_then(|output| output.version_id());
+        let head = self
+            .client
+            .head_object()
+            .bucket(&self.bucket)
+            .key(&key)
+            .set_version_id(version.map(str::to_owned))
+            .send()
+            .await;
+        let read = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(&key)
+            .set_version_id(version.map(str::to_owned))
+            .range(format!("bytes=0-{}", payload.len()))
+            .send()
+            .await;
+        let matches = match read {
+            Ok(object) => object
+                .body
+                .collect()
+                .await
+                .is_ok_and(|bytes| bytes.into_bytes().as_ref() == payload.as_bytes()),
+            Err(_) => false,
+        };
+        let delete = self
+            .client
+            .delete_object()
+            .bucket(&self.bucket)
+            .key(&key)
+            .set_version_id(version.map(str::to_owned))
+            .send()
+            .await;
+        let results = [
+            ("PUT", put.is_ok()),
+            (
+                "HEAD",
+                head.is_ok_and(|h| h.content_length() == Some(payload.len() as i64)),
+            ),
+            ("GET", matches),
+            ("DELETE", delete.is_ok()),
+        ];
+        let summary = results
+            .iter()
+            .map(|(op, ok)| format!("{op}={}", if *ok { "ok" } else { "unconfirmed" }))
+            .collect::<Vec<_>>()
+            .join(" ");
+        if results.iter().all(|(_, ok)| *ok) {
+            Ok(summary)
+        } else {
+            Err(io::Error::other(format!("{summary}; probe key: {key}")))
+        }
     }
 
     fn generations_prefix(&self) -> String {

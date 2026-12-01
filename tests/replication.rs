@@ -289,11 +289,27 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     );
     client.create_bucket().bucket(&bucket).send().await.unwrap();
 
+    let remote = replication::RemoteReplica::new(settings).unwrap();
+    assert_eq!(
+        remote.check_access().await.unwrap(),
+        "PUT=ok HEAD=ok GET=ok DELETE=ok"
+    );
+    assert!(
+        client
+            .list_objects_v2()
+            .bucket(&bucket)
+            .send()
+            .await
+            .unwrap()
+            .contents()
+            .is_empty()
+    );
+
     let directory = TempDir::new().unwrap();
     let database = Database::open(directory.path())
         .await
         .unwrap()
-        .with_remote_replica(replication::RemoteReplica::new(settings).unwrap());
+        .with_remote_replica(remote);
     insert_probe(&database, 1, "first").await;
     let first = replication::capture(&database).await.unwrap();
     let Some(replication::RemoteSync::Synced { txid, .. }) = first.remote else {

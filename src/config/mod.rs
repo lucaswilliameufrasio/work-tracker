@@ -146,6 +146,11 @@ pub enum Command {
         #[arg(long,value_parser=clap::value_parser!(i64).range(0..=1000000))]
         limit: i64,
     },
+    /// Check object access and cleanup using one disposable key under the configured prefix.
+    CheckReplicationS3 {
+        #[command(flatten)]
+        replication_s3: Box<ReplicationS3Args>,
+    },
     /// Recover the latest remote database to a new file without running a server or uploading data.
     RestoreRemote {
         #[arg(long)]

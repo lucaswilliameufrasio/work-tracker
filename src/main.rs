@@ -379,6 +379,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("New invitation lifetime: {days} days");
             Ok(())
         }
+        Command::CheckReplicationS3 { replication_s3 } => {
+            let remote = remote_replica(*replication_s3)?.ok_or("S3 destination is required")?;
+            println!("{}", remote.check_access().await?);
+            Ok(())
+        }
         Command::RestoreRemote {
             output,
             replication_s3,

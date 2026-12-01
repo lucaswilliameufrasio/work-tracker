@@ -118,6 +118,8 @@ Tudo vem do ambiente, segredos inclusive. Ciphera, Infisical e Vault entram pelo
 
 Saúde: `GET /health/live` e `GET /health/ready`.
 
+Com as variáveis `PUXIRI_REPLICATION_S3_*` do destino configuradas, execute `puxiri check-replication-s3` para testar escrita, metadados, leitura e exclusão. O comando cria um objeto exclusivo em `<prefixo>/checks/`, confere seu conteúdo e solicita a exclusão mesmo quando a leitura falha. Em caso de falha, retorna código diferente de zero e informa a chave para inspeção. Esse teste não cria uma réplica nem substitui o ensaio de restauração.
+
 ### Recuperar depois de perder o servidor
 
 Em um host isolado, use a mesma versão do Puxiri, as variáveis `PUXIRI_REPLICATION_S3_*` do destino e um diretório novo e privado. Não inicie `serve` no volume vazio: uma captura automática poderia publicar outra geração no mesmo prefixo.
