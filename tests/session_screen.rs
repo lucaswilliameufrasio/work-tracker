@@ -510,6 +510,18 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         }
         panic!("isolated browser fixture failed: {diagnostic}");
     }
+    let origins: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT change_origin,actor_user_id FROM signup_captcha_changes ORDER BY id",
+    )
+    .fetch_all(database.pool())
+    .await
+    .unwrap();
+    assert_eq!(origins.first(), Some(&("cli".to_owned(), None)));
+    assert_eq!(origins.len(), 5);
+    for (origin, actor) in &origins[1..] {
+        assert_eq!(origin, "panel");
+        assert_eq!(actor.as_deref(), Some(stranger.as_str()));
+    }
     for (actor, expected) in owners {
         let revoked: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sessions WHERE user_id = ? AND revoked_at IS NOT NULL",

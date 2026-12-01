@@ -247,7 +247,7 @@ pub async fn configure_if_current(
     expected_change: Option<i64>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut tx = crate::db::admitted_write(pool).await?;
-    configure_in_transaction(&mut tx, revision, enable, flows, expected_change).await?;
+    configure_in_transaction(&mut tx, revision, enable, flows, expected_change, None).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -258,6 +258,7 @@ pub(crate) async fn configure_in_transaction(
     enable: bool,
     flows: CaptchaFlows,
     expected_change: Option<i64>,
+    actor: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let CaptchaFlows {
         signup,
@@ -289,13 +290,14 @@ pub(crate) async fn configure_in_transaction(
     if change.execute(&mut **tx).await?.rows_affected() != 1 {
         return Err("no matching tested draft or active revision".into());
     }
-    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery,protect_login,protect_signup) VALUES(?,?,?,?,?,?)")
+    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery,protect_login,protect_signup,change_origin,actor_user_id) VALUES(?,?,?,?,?,?,?,?)")
         .bind(revision.to_string())
         .bind(if enable { "activate" } else { "disable" })
         .bind(super::time::format_timestamp(chrono::Utc::now()))
         .bind(enable && recovery)
         .bind(enable && login)
         .bind(enable && signup)
+        .bind(if actor.is_some(){"panel"}else{"cli"}).bind(actor)
         .execute(&mut **tx)
         .await?;
     Ok(())
@@ -327,7 +329,7 @@ pub async fn rollback_if_current(
     expected_change: Option<i64>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut tx = crate::db::admitted_write(pool).await?;
-    rollback_in_transaction(&mut tx, expected, expected_change).await?;
+    rollback_in_transaction(&mut tx, expected, expected_change, None).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -335,6 +337,7 @@ pub(crate) async fn rollback_in_transaction(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     expected: Uuid,
     expected_change: Option<i64>,
+    actor: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     check_change(tx, expected_change).await?;
     let latest: Option<(String, bool)> = sqlx::query_as(
@@ -350,8 +353,8 @@ pub(crate) async fn rollback_in_transaction(
     if restored.rows_affected() != 1 {
         return Err("no previous active CAPTCHA configuration".into());
     }
-    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery,protect_login,is_rollback,protect_signup)
-        SELECT revision,'activate',?,protect_recovery,protect_login,1,protect_signup FROM previous_captcha").bind(super::time::format_timestamp(chrono::Utc::now())).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery,protect_login,is_rollback,protect_signup,change_origin,actor_user_id)
+        SELECT revision,'activate',?,protect_recovery,protect_login,1,protect_signup,?,? FROM previous_captcha").bind(super::time::format_timestamp(chrono::Utc::now())).bind(if actor.is_some(){"panel"}else{"cli"}).bind(actor).execute(&mut **tx).await?;
     sqlx::query("DELETE FROM previous_captcha")
         .execute(&mut **tx)
         .await?;

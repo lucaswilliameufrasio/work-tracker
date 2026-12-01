@@ -738,7 +738,7 @@ async fn configure_captcha<const ENABLE: bool>(
     let mut tx = crate::db::admitted_write(state.database.pool())
         .await
         .map_err(|_| storage_unavailable())?;
-    authorize_settings(&state, &mut tx, &token).await?;
+    let actor = authorize_settings(&state, &mut tx, &token).await?;
     let flows = match (ENABLE, input.flows) {
         (true, Some(flows)) if flows.signup || flows.recovery || flows.login => flows,
         (false, None) => crate::auth::captcha_draft::CaptchaFlows {
@@ -759,6 +759,7 @@ async fn configure_captcha<const ENABLE: bool>(
         ENABLE,
         flows,
         Some(input.expected_change),
+        Some(&actor),
     )
     .await
     .map_err(captcha_change_error)?;
@@ -796,11 +797,12 @@ async fn rollback_captcha(
     let mut tx = crate::db::admitted_write(state.database.pool())
         .await
         .map_err(|_| storage_unavailable())?;
-    authorize_settings(&state, &mut tx, &token).await?;
+    let actor = authorize_settings(&state, &mut tx, &token).await?;
     crate::auth::captcha_draft::rollback_in_transaction(
         &mut tx,
         input.revision,
         Some(input.expected_change),
+        Some(&actor),
     )
     .await
     .map_err(captcha_change_error)?;
@@ -949,7 +951,7 @@ async fn authorize_settings(
     state: &BrowserState,
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     token: &crate::auth::SessionToken,
-) -> Result<(), ApiError> {
+) -> Result<String, ApiError> {
     let actor = super::inbox::recipient(state, tx, token).await?;
     let context = AccessStore::load_organization_context_in_transaction(tx, &actor, false)
         .await
@@ -957,7 +959,7 @@ async fn authorize_settings(
         .ok_or_else(forbidden)?;
     authorize(&context, AccessCapability::ConfigureInstallationSettings)
         .map_err(|_| forbidden())?;
-    Ok(())
+    Ok(actor)
 }
 
 async fn domain_policy(
