@@ -570,6 +570,7 @@ async fn list_generation_objects(remote: &RemoteReplica) -> io::Result<Vec<(Uuid
     let prefix = remote.generations_prefix();
     let mut objects = Vec::new();
     let mut cursor: Option<String> = None;
+    let mut seen_tokens = std::collections::HashSet::new();
     loop {
         let page = remote
             .store
@@ -595,10 +596,25 @@ async fn list_generation_objects(remote: &RemoteReplica) -> io::Result<Vec<(Uuid
             }
             objects.push((generation, key.to_owned()));
         }
-        match page.next_continuation_token() {
-            Some(next) if page.is_truncated() == Some(true) => cursor = Some(next.to_owned()),
-            _ => break,
+        if page.is_truncated() != Some(true) {
+            break;
         }
+        let next = page
+            .next_continuation_token()
+            .filter(|token| !token.is_empty())
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "truncated S3 listing omitted its continuation token",
+                )
+            })?;
+        if !seen_tokens.insert(next.to_owned()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "S3 listing repeated a continuation token",
+            ));
+        }
+        cursor = Some(next.to_owned());
     }
     Ok(objects)
 }

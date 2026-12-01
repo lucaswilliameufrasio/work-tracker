@@ -197,6 +197,40 @@ fn remote_settings(endpoint: &str, bucket: &str) -> replication::RemoteSettings 
 }
 
 #[tokio::test]
+async fn incomplete_generation_listings_cannot_select_a_restore_point() {
+    for token in ["", "<NextContinuationToken>A</NextContinuationToken>"] {
+        let app = axum::Router::new().route(
+            "/replica/",
+            axum::routing::get(move || async move {
+                format!(
+                    "<ListBucketResult><IsTruncated>true</IsTruncated>{token}</ListBucketResult>"
+                )
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let directory = TempDir::new().unwrap();
+        let database = Database::open(directory.path())
+            .await
+            .unwrap()
+            .with_remote_replica(
+                replication::RemoteReplica::new(remote_settings(&endpoint, "replica")).unwrap(),
+            );
+        let result = tokio::time::timeout(
+            Duration::from_secs(10),
+            replication::restore_latest_from_remote(&database),
+        )
+        .await
+        .unwrap();
+        assert!(
+            matches!(result,Err(replication::ReplicationError::Remote(e)) if e.kind()==std::io::ErrorKind::InvalidData)
+        );
+        server.abort();
+    }
+}
+
+#[tokio::test]
 async fn an_unreadable_legacy_manifest_is_not_reported_as_missing() {
     use axum::{
         Router,
