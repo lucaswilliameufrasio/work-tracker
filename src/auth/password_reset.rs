@@ -113,7 +113,8 @@ impl PasswordResetStore {
              FROM user_emails \
              JOIN users ON users.id = user_emails.user_id \
              JOIN password_credentials ON password_credentials.user_id = users.id \
-             WHERE user_emails.address_key = ? \
+              WHERE user_emails.address_key = ? \
+                AND EXISTS (SELECT 1 FROM installation_login WHERE singleton = 1 AND source = 'puxiri') \
                AND user_emails.confirmed_at IS NOT NULL \
                AND users.state = 'active'",
         )
@@ -271,7 +272,8 @@ impl PasswordResetStore {
              JOIN user_emails ON user_emails.id = tokens.email_id \
                             AND user_emails.user_id = tokens.user_id \
              JOIN password_credentials ON password_credentials.user_id = users.id \
-             WHERE tokens.token_hash = ? AND tokens.consumed_at IS NULL \
+              WHERE tokens.token_hash = ? AND tokens.consumed_at IS NULL \
+                AND EXISTS (SELECT 1 FROM installation_login WHERE singleton = 1 AND source = 'puxiri') \
                AND tokens.invalidated_at IS NULL AND users.state = 'active' \
                AND user_emails.confirmed_at IS NOT NULL",
         )
@@ -296,7 +298,8 @@ impl PasswordResetStore {
              JOIN user_emails ON user_emails.id = tokens.email_id \
                             AND user_emails.user_id = tokens.user_id \
              JOIN password_credentials ON password_credentials.user_id = users.id \
-             WHERE tokens.token_hash = ? AND tokens.consumed_at IS NULL \
+              WHERE tokens.token_hash = ? AND tokens.consumed_at IS NULL \
+                AND EXISTS (SELECT 1 FROM installation_login WHERE singleton = 1 AND source = 'puxiri') \
                AND tokens.invalidated_at IS NULL AND users.state = 'active' \
                AND user_emails.confirmed_at IS NOT NULL",
         )

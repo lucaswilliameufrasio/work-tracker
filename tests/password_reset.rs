@@ -13,6 +13,15 @@ use uuid::Uuid;
 
 static PASSWORD_RESET_KDF_LOCK: Mutex<()> = Mutex::const_new(());
 
+async fn local_installation(directory: &TempDir) -> Database {
+    let db = Database::open(directory.path()).await.unwrap();
+    sqlx::query("INSERT INTO installation_login(singleton,source) VALUES(1,'puxiri')")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    db
+}
+
 fn at(timestamp: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(timestamp)
         .unwrap()
@@ -84,10 +93,31 @@ fn reset_policy_requires_a_positive_lifetime() {
 }
 
 #[tokio::test]
+async fn switching_to_muira_disables_local_reset_issuance_and_consumption() {
+    let directory = TempDir::new().unwrap();
+    let db = local_installation(&directory).await;
+    let email = "member@example.test";
+    create_account(&db, email, "active", true, true).await;
+    let resets = store(&db, PasswordService::default());
+    let now = Utc::now();
+    let pending = resets.issue_for_email(email, now).await.unwrap().unwrap();
+    sqlx::query("UPDATE installation_login SET source='muira', muira_issuer='https://issuer.test', muira_client_id='test', muira_client_secret_envelope=X'01' WHERE singleton=1")
+        .execute(db.pool()).await.unwrap();
+    assert!(resets.issue_for_email(email, now).await.unwrap().is_none());
+    assert!(
+        resets
+            .reset_password(&pending.token, "updated local password".into(), now)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
 async fn changing_a_password_invalidates_previously_issued_reset_tokens() {
     let _guard = PASSWORD_RESET_KDF_LOCK.lock().await;
     let directory = TempDir::new().unwrap();
-    let db = Database::open(directory.path()).await.unwrap();
+    let db = local_installation(&directory).await;
     let email = "change@example.test";
     let (user, _) = create_account(&db, email, "active", true, true).await;
     let resets = store(&db, PasswordService::default());
@@ -120,7 +150,7 @@ async fn changing_a_password_invalidates_previously_issued_reset_tokens() {
 #[tokio::test]
 async fn reset_issue_is_confirmed_account_scoped_digest_only_and_reissue_invalidates_old_token() {
     let directory = TempDir::new().unwrap();
-    let database = Database::open(directory.path()).await.unwrap();
+    let database = local_installation(&directory).await;
     create_account(&database, "active@example.test", "active", true, true).await;
     create_account(&database, "pending@example.test", "active", false, true).await;
     create_account(&database, "banned@example.test", "banned", true, true).await;
@@ -215,7 +245,7 @@ async fn reset_issue_is_confirmed_account_scoped_digest_only_and_reissue_invalid
 async fn valid_reset_changes_password_and_revokes_sessions_and_other_reset_tokens_atomically() {
     let _guard = PASSWORD_RESET_KDF_LOCK.lock().await;
     let directory = TempDir::new().unwrap();
-    let database = Database::open(directory.path()).await.unwrap();
+    let database = local_installation(&directory).await;
     let (user_id, _email_id) =
         create_account(&database, "reset@example.test", "active", true, true).await;
     let (other_user_id, _other_email_id) =
@@ -319,7 +349,7 @@ async fn valid_reset_changes_password_and_revokes_sessions_and_other_reset_token
 #[tokio::test]
 async fn malformed_future_and_expired_persisted_reset_times_fail_closed_without_hashing() {
     let directory = TempDir::new().unwrap();
-    let database = Database::open(directory.path()).await.unwrap();
+    let database = local_installation(&directory).await;
     create_account(&database, "timestamp@example.test", "active", true, true).await;
     let store = store(&database, PasswordService::default());
     let now = at("2026-10-10T12:00:00Z");
@@ -397,7 +427,7 @@ async fn malformed_future_and_expired_persisted_reset_times_fail_closed_without_
 async fn password_reset_and_session_revocation_roll_back_together() {
     let _guard = PASSWORD_RESET_KDF_LOCK.lock().await;
     let directory = TempDir::new().unwrap();
-    let database = Database::open(directory.path()).await.unwrap();
+    let database = local_installation(&directory).await;
     let (user_id, _) = create_account(&database, "atomic@example.test", "active", true, true).await;
     let password_service = PasswordService::default();
     let store = store(&database, password_service);
@@ -471,7 +501,7 @@ async fn password_reset_and_session_revocation_roll_back_together() {
 async fn concurrent_reset_attempts_with_one_token_have_one_winner() {
     let _guard = PASSWORD_RESET_KDF_LOCK.lock().await;
     let directory = TempDir::new().unwrap();
-    let database = Database::open(directory.path()).await.unwrap();
+    let database = local_installation(&directory).await;
     create_account(&database, "race@example.test", "active", true, true).await;
     let store = store(&database, PasswordService::default());
     let now = at("2026-10-10T12:00:00Z");
