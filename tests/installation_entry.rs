@@ -407,6 +407,35 @@ async fn muira_setup_login_requires_membership_or_an_invitation() {
             .await
             .unwrap();
     }
+    let unrelated = entry
+        .begin_muira_login(
+            "https://tracker.example.test/api/v1/auth/muira/callback",
+            now,
+        )
+        .await
+        .unwrap();
+    let state = state_from(&unrelated.url);
+    let different_subject = identity("different-subject", Some("Guest@Example.test"), true);
+    assert!(matches!(
+        entry
+            .finish_muira_callback(&state, &different_subject, now)
+            .await
+            .unwrap(),
+        MuiraLoginOutcome::InvitationRequired
+    ));
+    assert!(
+        entry
+            .finish_muira_callback(&state, &different_subject, now)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        count!(
+            &database,
+            "SELECT COUNT(*) FROM auth_identities WHERE subject='different-subject'"
+        ),
+        0
+    );
     for (email, verified, allowed) in [
         ("other@example.test", true, false),
         ("guest@example.test", false, false),

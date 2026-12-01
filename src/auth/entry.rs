@@ -682,6 +682,15 @@ impl InstallationEntry {
                     Ok(email) => email,
                     Err(_) => return Err(close_rejected_attempt(transaction, &state_hash).await),
                 };
+                let claimed: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM user_emails WHERE address_key=?)",
+                )
+                .bind(&email.key)
+                .fetch_one(&mut **transaction)
+                .await?;
+                if claimed {
+                    return finish_without_access(transaction, &state_hash).await;
+                }
                 let user_id = Uuid::now_v7().to_string();
                 let now_text = format_timestamp(now);
                 sqlx::query(
