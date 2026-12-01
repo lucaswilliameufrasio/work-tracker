@@ -24,7 +24,12 @@ async fn missing_generation_does_not_restore_an_older_legacy_snapshot() {
     }
     std::fs::remove_dir(&generation).unwrap();
     assert!(replication::restore_latest(&database).await.is_err());
+    std::fs::write(&pointer, "invalid").unwrap();
+    let status = replication::status(&database).await;
+    assert!(!status.snapshot);
+    assert!(status.txid.is_none());
     std::fs::remove_file(&pointer).unwrap();
+    assert!(replication::status(&database).await.snapshot);
     let legacy = replication::restore_latest(&database).await.unwrap();
     assert_eq!(
         labels(&directory.path().join("restores").join(legacy.file_name)),

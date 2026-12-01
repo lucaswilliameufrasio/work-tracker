@@ -706,28 +706,33 @@ fn read_status(
     policy: ReplicationPolicy,
     remote: Option<&RemoteReplica>,
 ) -> ReplicationStatus {
-    let generation = current_generation(root).ok().flatten();
-    let repository = match generation {
-        Some(generation) => generation_dir(root, generation),
-        None => root.to_path_buf(),
+    let current = current_generation(root);
+    let repository = match &current {
+        Ok(Some(generation)) => Some(generation_dir(root, *generation)),
+        Ok(None) => Some(root.to_path_buf()),
+        Err(_) => None,
     };
-    let snapshot = sqlite_replication_core::initial_snapshot_path(&repository).is_file();
-    let txid = sqlite_replication_spool::read_watermark(&repository)
-        .ok()
+    let generation = current.ok().flatten();
+    let snapshot = repository
+        .as_ref()
+        .is_some_and(|path| sqlite_replication_core::initial_snapshot_path(path).is_file());
+    let txid = repository
+        .as_ref()
+        .and_then(|path| sqlite_replication_spool::read_watermark(path).ok())
         .map(|watermark| watermark.txid.to_string());
     let remote = remote.map(|remote| {
         // An acknowledgement written for another destination or generation says nothing about this one.
         let acknowledged = generation
             .and_then(|generation| {
                 acknowledged_txid(
-                    &repository,
+                    repository.as_ref()?,
                     &remote.remote_id,
                     &remote.generation_prefix(generation),
                 )
             })
             .map(|txid| txid.to_string());
         let acknowledged_age_seconds = acknowledged.as_ref().and_then(|_| {
-            std::fs::metadata(repository.join("_meta/remote-ack.json"))
+            std::fs::metadata(repository.as_ref()?.join("_meta/remote-ack.json"))
                 .ok()?
                 .modified()
                 .ok()?
