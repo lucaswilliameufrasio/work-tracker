@@ -50,7 +50,9 @@
       try {
         id = widget.render(container, {
           sitekey: config.sitekey,
-          ...(config.provider === 'turnstile' ? { action } : {}),
+          ...(config.provider === 'turnstile'
+            ? { action, language: config.language ?? 'auto' }
+            : {}),
           callback: (value: string) => {
             if (mounted) {
               failed = false;
@@ -77,6 +79,13 @@
       apis.puxiriChallengeReady = render;
       script = createScript();
       script.src = `${urls[config.provider]}?render=explicit&onload=puxiriChallengeReady`;
+      if (config.language && config.provider !== 'turnstile') {
+        const language =
+          config.provider === 'hcaptcha' && config.language === 'pt-BR'
+            ? 'pt'
+            : config.language;
+        script.src += `&hl=${encodeURIComponent(language)}`;
+      }
       script.onerror = unavailable;
       document.head.append(script);
     }

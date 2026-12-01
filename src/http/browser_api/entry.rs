@@ -51,10 +51,11 @@ struct InstallationStatusBody {
     login: Option<&'static str>,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Clone, Serialize)]
 struct PublicCaptcha {
     provider: String,
     sitekey: String,
+    language: String,
 }
 
 #[derive(Serialize)]
@@ -133,33 +134,33 @@ pub(super) async fn setup_status(
         return Err(malformed_query());
     }
     let status = state.entry.status().await.map_err(entry_error)?;
+    let settings: Option<(String, String, String, bool, bool)> = if matches!(
+        status.login,
+        Some(crate::auth::entry::LoginSource::Puxiri)
+    ) {
+        sqlx::query_as("SELECT c.provider,c.sitekey,o.locale,c.protect_login,c.protect_recovery FROM signup_captcha c JOIN organizations o ON o.id=1 WHERE c.singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?
+    } else {
+        None
+    };
+    let (signup_captcha, login_captcha, recovery_captcha) = match settings {
+        Some((provider, sitekey, language, login, recovery)) => {
+            let public = PublicCaptcha {
+                provider,
+                sitekey,
+                language,
+            };
+            (
+                status.open_registration.then(|| public.clone()),
+                login.then(|| public.clone()),
+                recovery.then_some(public),
+            )
+        }
+        None => (None, None, None),
+    };
     Ok(no_store(InstallationStatusBody {
-        login_captcha: if matches!(status.login, Some(crate::auth::entry::LoginSource::Puxiri)) {
-            sqlx::query_as("SELECT provider,sitekey FROM signup_captcha WHERE protect_login=1")
-                .fetch_optional(state.database.pool())
-                .await
-                .map_err(|_| storage_unavailable())?
-        } else {
-            None
-        },
-        recovery_captcha: if matches!(status.login, Some(crate::auth::entry::LoginSource::Puxiri)) {
-            sqlx::query_as("SELECT provider,sitekey FROM signup_captcha WHERE protect_recovery=1")
-                .fetch_optional(state.database.pool())
-                .await
-                .map_err(|_| storage_unavailable())?
-        } else {
-            None
-        },
-        signup_captcha: if status.open_registration
-            && matches!(status.login, Some(crate::auth::entry::LoginSource::Puxiri))
-        {
-            sqlx::query_as("SELECT provider,sitekey FROM signup_captcha WHERE singleton=1")
-                .fetch_optional(state.database.pool())
-                .await
-                .map_err(|_| storage_unavailable())?
-        } else {
-            None
-        },
+        signup_captcha,
+        login_captcha,
+        recovery_captcha,
         open_registration: (!status.setup_required).then_some(status.open_registration),
         invitations_enabled: (!status.setup_required).then_some(status.invitations_enabled),
         setup_required: status.setup_required,

@@ -4,6 +4,7 @@ export type InstallationStatus = {
   signup_captcha?: {
     provider: 'turnstile' | 'hcaptcha' | 'recaptcha_v2';
     sitekey: string;
+    language?: 'en' | 'pt-BR';
   };
   setup_required: boolean;
   invitations_enabled?: boolean;
@@ -122,7 +123,13 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
     'login_captcha',
   ] as const) {
     if (body[key] === undefined) continue;
-    const { provider, sitekey } = fields(body[key], ['provider', 'sitekey']);
+    const { provider, sitekey, language } = fields(body[key], [
+      'provider',
+      'sitekey',
+      'language',
+    ]);
+    if (language !== undefined && language !== 'en' && language !== 'pt-BR')
+      return invalid();
     if (
       (provider !== 'turnstile' &&
         provider !== 'hcaptcha' &&
@@ -131,7 +138,7 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
       !sitekey
     )
       return invalid();
-    result[key] = { provider, sitekey };
+    result[key] = { provider, sitekey, language };
   }
   if (body.open_registration !== undefined) {
     if (typeof body.open_registration !== 'boolean') return invalid();

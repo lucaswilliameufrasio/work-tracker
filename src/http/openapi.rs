@@ -870,7 +870,7 @@ pub fn browser_document() -> Value {
     document["components"]["schemas"]["BoardStatusPage"] = page("BoardStatus");
     document["components"]["schemas"]["IssueTypePage"] = page("IssueType");
     document["components"]["schemas"]["InstallationStatus"] = object(
-        json!({"signup_captcha":object(json!({"provider":{"type":"string","enum":["turnstile","hcaptcha","recaptcha_v2"]},"sitekey":{"type":"string"}}),&["provider","sitekey"]),"setup_required": {"type": "boolean"},"open_registration":{"type":"boolean"}, "invitations_enabled":{"type":"boolean"},"login": {"type": "string", "enum": ["puxiri", "muira"]}}),
+        json!({"signup_captcha":object(json!({"provider":{"type":"string","enum":["turnstile","hcaptcha","recaptcha_v2"]},"sitekey":{"type":"string"},"language":{"type":"string","enum":["pt-BR","en"]}}),&["provider","sitekey","language"]),"setup_required": {"type": "boolean"},"open_registration":{"type":"boolean"}, "invitations_enabled":{"type":"boolean"},"login": {"type": "string", "enum": ["puxiri", "muira"]}}),
         &["setup_required"],
     );
     document["components"]["schemas"]["MuiraAuthorization"] = object(

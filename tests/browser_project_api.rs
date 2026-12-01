@@ -836,7 +836,7 @@ async fn assert_anonymous_entry(document: &Value) {
     .await;
     assert_eq!(
         public["recovery_captcha"],
-        serde_json::json!({"provider":"turnstile","sitekey":"public-test-site"})
+        serde_json::json!({"provider":"turnstile","sitekey":"public-test-site","language":"pt-BR"})
     );
     assert!(public.get("signup_captcha").is_none());
     assert_eq!(public["login_captcha"], public["recovery_captcha"]);
