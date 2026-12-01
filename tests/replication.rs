@@ -8,6 +8,33 @@ use tempfile::TempDir;
 mod recovery_drill;
 
 #[tokio::test]
+async fn rotation_rejects_a_pointer_to_an_unrelated_local_directory() {
+    let directory = TempDir::new().unwrap();
+    let database = Database::open(directory.path())
+        .await
+        .unwrap()
+        .with_replication_policy(rotating_policy(2));
+    replication::capture(&database).await.unwrap();
+    let root = database.replication_dir();
+    let unrelated = "00000000-0000-4000-8000-000000000001";
+    let foreign_dir = root.join("generations").join(unrelated);
+    std::fs::create_dir(&foreign_dir).unwrap();
+    std::fs::write(foreign_dir.join("notes"), "keep").unwrap();
+    std::fs::write(root.join("current-generation"), unrelated).unwrap();
+    assert!(
+        matches!(replication::capture(&database).await,Err(replication::ReplicationError::Unavailable(e)) if e.kind()==std::io::ErrorKind::InvalidData)
+    );
+    assert_eq!(
+        std::fs::read_to_string(foreign_dir.join("notes")).unwrap(),
+        "keep"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("current-generation")).unwrap(),
+        unrelated
+    );
+}
+
+#[tokio::test]
 async fn capture_waits_for_an_open_write_and_restore_leaves_the_live_database() {
     let directory = TempDir::new().unwrap();
     let database = Arc::new(Database::open(directory.path()).await.unwrap());

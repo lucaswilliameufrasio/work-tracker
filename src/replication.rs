@@ -598,15 +598,10 @@ async fn visit_generation_objects(
             else {
                 continue;
             };
-            let Ok(generation) = Uuid::parse_str(segment) else {
+            let Some(generation) = parse_generation_id(segment) else {
                 continue;
             };
-            // Only the exact form Puxiri writes; another spelling of the same UUID is not ours.
-            if generation.get_version_num() != 7
-                || generation.get_variant() != uuid::Variant::RFC4122
-                || generation.hyphenated().to_string() != segment
-                || !is_replication_object(rest)
-            {
+            if !is_replication_object(rest) {
                 continue;
             }
             visit(generation, key);
@@ -870,6 +865,14 @@ fn generation_dir(root: &Path, generation: Uuid) -> PathBuf {
     root.join(GENERATIONS).join(generation.to_string())
 }
 
+fn parse_generation_id(text: &str) -> Option<Uuid> {
+    let generation = Uuid::parse_str(text).ok()?;
+    (generation.get_version_num() == 7
+        && generation.get_variant() == uuid::Variant::RFC4122
+        && generation.hyphenated().to_string() == text)
+        .then_some(generation)
+}
+
 fn generation_started_millis(generation: Uuid) -> Option<i64> {
     let (seconds, nanos) = generation.get_timestamp()?.to_unix();
     i64::try_from(seconds)
@@ -884,8 +887,8 @@ fn current_generation(root: &Path) -> io::Result<Option<Uuid>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    let generation = Uuid::parse_str(text.trim())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid current generation"))?;
+    let generation = parse_generation_id(text.trim())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid current generation"))?;
     if !generation_dir(root, generation).is_dir() {
         return Ok(None);
     }
