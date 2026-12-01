@@ -104,6 +104,9 @@
         }
       | undefined;
     overdueJobs: number;
+    readyJobs: number | undefined;
+    runningJobs: number | undefined;
+    expiredJobLeases: number | undefined;
     version: string | undefined;
     uptimeSeconds: number | undefined;
     databaseBytes: number | undefined;
@@ -416,6 +419,18 @@
       overdueJobs:
         typeof overview.overdue_jobs === 'number' ? overview.overdue_jobs : 0,
       version: text(overview.version),
+      readyJobs:
+        typeof overview.ready_jobs === 'number'
+          ? overview.ready_jobs
+          : undefined,
+      runningJobs:
+        typeof overview.running_jobs === 'number'
+          ? overview.running_jobs
+          : undefined,
+      expiredJobLeases:
+        typeof overview.expired_job_leases === 'number'
+          ? overview.expired_job_leases
+          : undefined,
       databaseAvailableBytes:
         typeof overview.database_available_bytes === 'number'
           ? overview.database_available_bytes
@@ -1439,6 +1454,19 @@
       {/if}
     </section>
 
+    <section aria-labelledby="jobs-title">
+      <h2 id="jobs-title">Fila de trabalhos</h2>
+      {#if panel.readyJobs !== undefined && panel.runningJobs !== undefined && panel.expiredJobLeases !== undefined}
+        <p>
+          Prontos para execução: {panel.readyJobs}. Em execução com reserva
+          válida: {panel.runningJobs}. Reservas expiradas: {panel.expiredJobLeases}.
+        </p>
+      {/if}
+      <p>
+        Jobs aguardando execução há mais de cinco minutos: {panel.overdueJobs}
+      </p>
+    </section>
+
     <section aria-labelledby="mail-title">
       <h2 id="mail-title">Email</h2>
       <p>
@@ -1447,9 +1475,6 @@
         entrega.
       </p>
       <p><a href="/convites">Abrir convites</a></p>
-      <p>
-        Jobs aguardando execução há mais de cinco minutos: {panel.overdueJobs}
-      </p>
       <p>
         Envios de convites: {panel.invitationDelivery.pending ?? 0} pendentes,
         {panel.invitationDelivery.queued ?? 0} aceitos pelo provedor,

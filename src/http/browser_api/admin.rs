@@ -77,6 +77,9 @@ struct OverviewBody {
     mail_configured: bool,
     invitation_delivery: std::collections::BTreeMap<String, i64>,
     overdue_jobs: i64,
+    ready_jobs: i64,
+    running_jobs: i64,
+    expired_job_leases: i64,
     replication: ReplicationBody,
 }
 
@@ -256,6 +259,20 @@ async fn overview(
         })?
         .is_some();
     let replication = crate::replication::status(&state.database).await;
+    let now = Utc::now();
+    let (ready_jobs, overdue_jobs, running_jobs, expired_job_leases) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM jobs WHERE state='pending' AND available_at<=?1),
+                (SELECT count(*) FROM jobs WHERE state='pending' AND available_at<?2),
+                (SELECT count(*) FROM jobs WHERE state='running' AND lease_expires_at>?1),
+                (SELECT count(*) FROM jobs WHERE state='running' AND lease_expires_at<=?1)",
+    )
+    .bind(crate::auth::time::format_timestamp(now))
+    .bind(crate::auth::time::format_timestamp(
+        now - chrono::TimeDelta::minutes(5),
+    ))
+    .fetch_one(state.database.pool())
+    .await
+    .map_err(|_| storage_unavailable())?;
     let deliveries: Vec<(String, i64)> =
         sqlx::query_as("SELECT state, count(*) FROM invitation_delivery GROUP BY state")
             .fetch_all(state.database.pool())
@@ -275,15 +292,7 @@ async fn overview(
         registration_mode,
         disposable_domain_count,
         disposable_list_version,
-        overdue_jobs: sqlx::query_scalar(
-            "SELECT count(*) FROM jobs WHERE state = 'pending' AND available_at < ?",
-        )
-        .bind(crate::auth::time::format_timestamp(
-            Utc::now() - chrono::TimeDelta::minutes(5),
-        ))
-        .fetch_one(state.database.pool())
-        .await
-        .map_err(|_| storage_unavailable())?,
+        ready_jobs, overdue_jobs, running_jobs, expired_job_leases,
         login_source,
         mail_configured,
         invitation_delivery: deliveries.into_iter().collect(),

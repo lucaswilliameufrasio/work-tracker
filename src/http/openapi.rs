@@ -958,6 +958,14 @@ pub fn browser_document() -> Value {
         &["mode"],
     );
     document["components"]["schemas"]["RegistrationMode"] = mode.clone();
+    for field in ["ready_jobs", "running_jobs", "expired_job_leases"] {
+        document["components"]["schemas"]["InstallationOverview"]["properties"][field] =
+            json!({"type":"integer","minimum":0});
+        document["components"]["schemas"]["InstallationOverview"]["required"]
+            .as_array_mut()
+            .expect("overview required fields")
+            .push(json!(field));
+    }
     document["components"]["schemas"]["InstallationOverview"]["properties"]["database_available_bytes"] = json!({"type":"integer","minimum":0,"description":"Available bytes for the service user on the filesystem containing SQLite; omitted if unavailable."});
     document["paths"]["/api/v1/admin/captcha/test"] = json!({"post":authenticated_mutation("testCaptchaDraft","AccountChange","200","Verify a fresh widget response for the saved draft revision without activating it.",object(json!({"revision":{"type":"string","format":"uuid"},"response":{"type":"string","writeOnly":true}}),&["revision","response"]),vec![])});
     document["paths"]["/api/v1/admin/captcha/draft"] = json!({"post":authenticated_mutation("saveCaptchaDraft","AccountChange","200","Save an untested draft without changing the active CAPTCHA. Supply the current draft revision when replacing it.",object(json!({"provider":{"type":"string","enum":["turnstile","hcaptcha","recaptcha_v2"]},"hostname":{"type":"string"},"sitekey":{"type":"string"},"secret":{"type":"string","writeOnly":true},"expected_revision":{"type":"string","format":"uuid"}}),&["provider","hostname","sitekey","secret"]),vec![])});

@@ -133,6 +133,11 @@ try {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
       await expect(
+        page.getByRole('region', { name: 'Fila de trabalhos' }),
+      ).toContainText(
+        'Prontos para execução: 0. Em execução com reserva válida: 0. Reservas expiradas: 0.',
+      );
+      await expect(
         page
           .getByRole('paragraph')
           .filter({ hasText: 'Espaço disponível no volume do banco:' }),
