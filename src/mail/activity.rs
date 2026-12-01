@@ -110,6 +110,7 @@ impl MailSenderStore {
         };
         let subject = format!("{kind} · {}", activity.issue_key);
         let content = Content {
+            locale: "pt-BR",
             subject: subject.clone(),
             text: format!(
                 "{}\n{subject}: {}\n{link}",

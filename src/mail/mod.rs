@@ -14,14 +14,27 @@ const KEY_LIMIT: usize = 512;
 mod activity;
 
 struct Content {
+    locale: &'static str,
     subject: String,
     text: String,
     template: Option<&'static str>,
     variables: Value,
 }
 impl Content {
-    fn invitation(url: &str) -> Self {
+    fn invitation(url: &str, locale: &str) -> Self {
+        if locale == "en" {
+            return Self {
+                locale: "en",
+                subject: "Invitation to Puxiri".into(),
+                text: format!(
+                    "You have been invited to Puxiri. Open {url} and use the invited email address and the invitation token supplied by the organizer."
+                ),
+                template: None,
+                variables: json!({"invite_url":url}),
+            };
+        }
         Self {
+            locale: "pt-BR",
             subject: "Convite para o Puxiri".into(),
             text: format!(
                 "Você recebeu um convite para o Puxiri. Abra {url} e entre com o mesmo email. Um login sem convite não abre o trabalho."
@@ -187,6 +200,7 @@ impl MailSenderStore {
                 continue;
             };
             let content = Content {
+                locale: "pt-BR",
                 subject: "Cadastro no Puxiri".into(),
                 text: format!(
                     "Abra {origin}, escolha Tenho um token de cadastro e use {} em até 30 minutos. Se não solicitou o cadastro, ignore esta mensagem.",
@@ -293,6 +307,7 @@ impl MailSenderStore {
             };
             let token = reset.token.expose();
             let content = Content {
+                locale: "pt-BR",
                 subject: "Redefinição de senha do Puxiri".into(),
                 text: format!(
                     "Abra {origin}, escolha Tenho um token de recuperação e use {token} em até 30 minutos. Se você não solicitou a troca, ignore esta mensagem."
@@ -343,7 +358,7 @@ impl MailSenderStore {
             write.commit().await?;
             return Ok((state, None));
         }
-        let to: String = sqlx::query_scalar("SELECT email FROM organization_invites WHERE id = ?")
+        let (to,locale): (String,String) = sqlx::query_as("SELECT i.email,o.locale FROM organization_invites i JOIN organizations o ON o.id=1 WHERE i.id = ?")
             .bind(id)
             .fetch_one(&mut **write)
             .await?;
@@ -351,7 +366,7 @@ impl MailSenderStore {
         write.commit().await?;
         let outcome = match revision {
             Some(revision) => {
-                self.send_message(Some(revision), &to, id, Content::invitation(&url))
+                self.send_message(Some(revision), &to, id, Content::invitation(&url, &locale))
                     .await
             }
             None => Err(MailError::NotConfigured),
@@ -464,11 +479,15 @@ impl MailSenderStore {
         &self,
         message: &InvitationMail,
     ) -> Result<MailReceipt, MailError> {
+        let locale: Option<String> =
+            sqlx::query_scalar("SELECT locale FROM organizations WHERE id=1")
+                .fetch_optional(&self.pool)
+                .await?;
         self.send_message(
             None,
             &message.to,
             &message.idempotency_key,
-            Content::invitation(&message.invite_url),
+            Content::invitation(&message.invite_url, locale.as_deref().unwrap_or("pt-BR")),
         )
         .await
     }
@@ -524,6 +543,7 @@ impl MailSenderStore {
                     to,
                     key,
                     &content.variables,
+                    content.locale,
                 )
                 .await
             }
@@ -617,6 +637,7 @@ async fn send_sabia(
     to: &str,
     key: &str,
     variables: &Value,
+    locale: &str,
 ) -> Result<MailReceipt, MailError> {
     let origin = allowed_origin(origin).ok_or(MailError::InvalidConfiguration)?;
     let url = format!("{origin}/v1/messages");
@@ -624,7 +645,7 @@ async fn send_sabia(
         "channel": "email",
         "to": to,
         "template": template,
-        "locale": "pt-BR",
+        "locale": locale,
         "message_type": "transactional",
         "data": variables
     });
@@ -885,7 +906,7 @@ mod tests {
             idempotency_key: "01890f3e-7b1c-7cc4-98a7-123456789abc".to_owned(),
         };
         let resend = format!("http://{address}/emails");
-        let content = Content::invitation(&message.invite_url);
+        let content = Content::invitation(&message.invite_url, "pt-BR");
         let millionsend = format!("http://{address}/emails");
         let first = send_direct(
             &resend,

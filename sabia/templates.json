@@ -48,6 +48,16 @@
       "text_source":"Abra {{origin}}, escolha Tenho um token de cadastro e use {{token}} em até 30 minutos. Se não solicitou o cadastro, ignore esta mensagem.",
       "variables":[{"key":"origin","label":"Instalação","type":"url","required":true},{"key":"token","label":"Token de cadastro","type":"string","required":true}],
       "preview_data":{"origin":"https://example.test","token":"EXEMPLO"}
+    },
+    {
+      "id":"puxiri-invite-pt-br","application_id":null,"template_key":"organization-invite","name":"Convite para o Puxiri","channel":"email","locale":"pt-BR","editor_mode":"text",
+      "subject_template":"Convite para o Puxiri","text_source":"Abra {{invite_url}} e use o endereço convidado e o token fornecido por quem enviou o convite.",
+      "variables":[{"key":"invite_url","label":"Endereço da instalação","type":"url","required":true}],"preview_data":{"invite_url":"https://example.test"}
+    },
+    {
+      "id":"puxiri-invite-en","application_id":null,"template_key":"organization-invite","name":"Invitation to Puxiri","channel":"email","locale":"en","editor_mode":"text",
+      "subject_template":"Invitation to Puxiri","text_source":"Open {{invite_url}} and use the invited email address and the invitation token supplied by the organizer.",
+      "variables":[{"key":"invite_url","label":"Installation URL","type":"url","required":true}],"preview_data":{"invite_url":"https://example.test"}
     }
   ]
 }

@@ -34,6 +34,8 @@ Em instalações com senha própria, quem ainda não tem conta escolhe **Tenho u
 
 Quem já tem conta local, mas ainda não participa da organização, usa **Já tenho conta e recebi um convite** no formulário de login. Informe o endereço confirmado do convite, a senha atual, o token e, se estiver ativo, o código do autenticador. O aceite do convite, os papéis e a nova sessão são gravados juntos.
 
+O email de convite usa o idioma da organização (`pt-BR` ou `en`). Para Sabiá, `sabia/templates.json` inclui o modelo `organization-invite` nos dois idiomas. Quem usa uma chave de template personalizada deve disponibilizar a variante correspondente nessa chave.
+
 Para congelar cadastros, pare o servidor e execute `puxiri registration-mode --data-dir /caminho/dos/dados --mode disabled`. Contas que já participam da organização continuam entrando. O Puxiri suspende a emissão, o envio pendente e o aceite de convites. Para reabrir, use `--mode invite_only` (padrão); convites não cancelados permanecem sujeitos à validade original.
 
 Em instalações Muira, `--mode open` permite que uma nova identidade com email verificado solicite entrada. Com senha própria, configure primeiro o remetente de email (no Sabiá, também o template `puxiri-signup`). Em **Solicitar cadastro**, a pessoa pede um token válido por 30 minutos e o usa em **Tenho um token de cadastro** para definir nome e senha. O pedido de email não reserva o endereço nem define uma senha.

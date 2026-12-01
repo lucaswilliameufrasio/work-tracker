@@ -101,7 +101,7 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     let database = Arc::new(Database::open(directory.path()).await.unwrap());
     sqlx::query(
         "INSERT INTO organizations (id, name, locale, timezone, created_at, updated_at) \
-         VALUES (1, 'Invites', 'pt-BR', 'America/Sao_Paulo', 'now', 'now')",
+         VALUES (1, 'Invites', 'en', 'America/Sao_Paulo', 'now', 'now')",
     )
     .execute(database.pool())
     .await
@@ -345,6 +345,21 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
         let calls = captured.lock().unwrap();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].path, "/v1/messages");
+        let sent: Value = serde_json::from_str(&calls[0].body).unwrap();
+        assert_eq!(sent["locale"], "en");
+        let manifest: Value =
+            serde_json::from_str(include_str!("../sabia/templates.json")).unwrap();
+        for locale in ["en", "pt-BR"] {
+            assert!(
+                manifest["templates"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t["template_key"] == sent["template"]
+                        && t["locale"] == locale
+                        && t["variables"][0]["key"] == "invite_url")
+            );
+        }
         assert_eq!(calls[0].authorization, "Bearer sabia-test-key");
         assert_eq!(calls[0].idempotency_key, queued["id"].as_str().unwrap());
         assert!(!calls[0].body.contains(token));
