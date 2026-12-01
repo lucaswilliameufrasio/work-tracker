@@ -75,6 +75,20 @@
 
   function rejected(error: unknown): SubmitState {
     if (error instanceof EntryRequestError) {
+      if (mode === 'signupRequest' && error.status === 409) {
+        return {
+          type: 'rejected',
+          message:
+            'A configuração de cadastro mudou. Recarregue a página antes de solicitar outro token.',
+        };
+      }
+      if (mode === 'signupRequest' && error.status === 403) {
+        return {
+          type: 'rejected',
+          message:
+            'A verificação de cadastro não foi aceita. Recarregue a página e resolva um novo desafio.',
+        };
+      }
       if (error.status === 401) {
         return {
           type: 'rejected',

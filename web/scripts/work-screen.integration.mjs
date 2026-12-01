@@ -444,6 +444,30 @@ export async function readWork(context, origin, fixture, artifacts) {
     await page
       .getByLabel('E-mail', { exact: true })
       .fill('browser-signup@example.test');
+    const signupPath = '**/api/v1/auth/puxiri/signup/request';
+    await page.route(
+      signupPath,
+      (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'captcha_changed' }),
+        }),
+      { times: 1 },
+    );
+    await page
+      .getByRole('button', { name: 'Enviar token de cadastro' })
+      .click();
+    await expect(page.getByRole('alert')).toContainText(
+      'Recarregue a página antes de solicitar outro token.',
+    );
+    await page.reload();
+    await page
+      .getByRole('button', { name: 'Solicitar cadastro', exact: true })
+      .click();
+    await page
+      .getByLabel('E-mail', { exact: true })
+      .fill('browser-signup@example.test');
     await page
       .getByRole('button', { name: 'Enviar token de cadastro' })
       .click();
