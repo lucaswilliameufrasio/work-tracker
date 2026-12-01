@@ -90,10 +90,36 @@ async fn user(database: &Database) -> String {
 async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transactional_api() {
     let directory = TempDir::new().unwrap();
     certificate(directory.path());
+    // A loopback object store accepts writes and metadata but refuses reads and
+    // cleanup. Exercise the actual admin route and SDK without external access.
+    use axum::{Router, http::StatusCode, routing::put};
+    let store_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let store_endpoint = format!("http://{}", store_listener.local_addr().unwrap());
+    let store = Router::new().route(
+        "/fixture/replica/checks/{key}",
+        put(|| async { StatusCode::OK })
+            .head(|| async { [("content-length", "36")] })
+            .get(|| async { StatusCode::FORBIDDEN })
+            .delete(|| async { StatusCode::FORBIDDEN }),
+    );
+    let _store_task =
+        tokio::spawn(async move { axum::serve(store_listener, store).await.unwrap() });
+    let remote = puxiri::replication::RemoteReplica::new(puxiri::replication::RemoteSettings {
+        bucket: "fixture".into(),
+        prefix: "replica".into(),
+        region: "us-east-1".into(),
+        endpoint: Some(store_endpoint),
+        path_style: true,
+        access_key_id: "fixture".into(),
+        secret_access_key: "fixture".into(),
+        operation_timeout: std::time::Duration::from_secs(5),
+    })
+    .unwrap();
     let database = Arc::new(
         Database::open(&directory.path().join("data"))
             .await
-            .unwrap(),
+            .unwrap()
+            .with_remote_replica(remote),
     );
     let policy = SessionPolicy::initial(TimeDelta::minutes(5)).unwrap();
     let sessions = SessionStore::new(database.pool().clone(), policy);

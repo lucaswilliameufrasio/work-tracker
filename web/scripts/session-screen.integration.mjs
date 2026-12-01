@@ -132,6 +132,13 @@ try {
     if (fixture.kind === 'domain-admin') {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
+      await page.getByRole('button', { name: 'Testar acesso ao S3' }).click();
+      const probe = page.getByRole('status');
+      await expect(probe).toContainText(
+        'PUT: confirmado · HEAD: confirmado · GET: não confirmado · DELETE: não confirmado',
+      );
+      await expect(probe).toContainText('Limpeza pelo Puxiri não confirmada.');
+      await expect(probe).toContainText('Chave de teste: replica/checks/');
       await expect(
         page.getByText('CAPTCHA desativado.', { exact: true }),
       ).toBeVisible();
