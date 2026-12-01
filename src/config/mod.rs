@@ -225,7 +225,7 @@ pub struct ReplicationS3Args {
     /// Bucket that receives the replication chain. Uploads stay off when unset.
     #[arg(long = "replication-s3-bucket", env = "PUXIRI_REPLICATION_S3_BUCKET")]
     pub bucket: Option<String>,
-    /// Key prefix inside the bucket, reserved for this installation.
+    /// Key prefix reserved for replication. An explicit empty value disables remote replication.
     #[arg(
         long = "replication-s3-prefix",
         env = "PUXIRI_REPLICATION_S3_PREFIX",

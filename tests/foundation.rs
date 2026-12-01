@@ -17,6 +17,20 @@ async fn application() -> (TempDir, Arc<Database>, Router) {
     (directory, database, router)
 }
 
+#[test]
+fn explicit_empty_replication_prefix_disables_s3_before_loading_credentials() {
+    let output = Command::new(env!("CARGO_BIN_EXE_puxiri"))
+        .arg("check-replication-s3")
+        .env("PUXIRI_REPLICATION_S3_BUCKET", "shared")
+        .env("PUXIRI_REPLICATION_S3_PREFIX", "")
+        .env_remove("PUXIRI_REPLICATION_S3_ACCESS_KEY_ID")
+        .env_remove("PUXIRI_REPLICATION_S3_SECRET_ACCESS_KEY")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("S3 destination is required"));
+}
+
 #[tokio::test]
 async fn captcha_status_reports_emergency_revision_without_initializing_data() {
     let directory = TempDir::new().unwrap();

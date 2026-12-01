@@ -557,6 +557,9 @@ fn remote_replica(
     let Some(bucket) = args.bucket.filter(|bucket| !bucket.trim().is_empty()) else {
         return Ok(None);
     };
+    if args.prefix.is_empty() {
+        return Ok(None);
+    }
     let credential = |name: &str| {
         std::env::var(name)
             .ok()
