@@ -616,10 +616,13 @@ async fn newest_remote_repository(remote: &RemoteReplica) -> io::Result<String> 
     let legacy = format!("{}/_meta/repository.json", remote.prefix);
     match remote.store.head(&legacy).await {
         Ok(_) => Ok(remote.prefix.clone()),
-        Err(_) => Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "no replicated generation was found at the S3 destination",
-        )),
+        Err(error) if error.kind == sqlite_replication_storage_s3::ErrorKind::NotFound => {
+            Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "no replicated generation was found at the S3 destination",
+            ))
+        }
+        Err(error) => Err(io::Error::other(error)),
     }
 }
 

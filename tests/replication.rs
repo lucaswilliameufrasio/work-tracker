@@ -197,6 +197,50 @@ fn remote_settings(endpoint: &str, bucket: &str) -> replication::RemoteSettings 
 }
 
 #[tokio::test]
+async fn an_unreadable_legacy_manifest_is_not_reported_as_missing() {
+    use axum::{
+        Router,
+        http::StatusCode,
+        routing::{get, head},
+    };
+    for status in [StatusCode::FORBIDDEN, StatusCode::NOT_FOUND] {
+        let app = Router::new()
+            .route(
+                "/replica/",
+                get(|| async {
+                    "<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>"
+                }),
+            )
+            .route(
+                "/replica/installations/test/_meta/repository.json",
+                head(move || async move { status }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let directory = TempDir::new().unwrap();
+        let database = Database::open(directory.path())
+            .await
+            .unwrap()
+            .with_remote_replica(
+                replication::RemoteReplica::new(remote_settings(&endpoint, "replica")).unwrap(),
+            );
+        let Err(replication::ReplicationError::Remote(error)) =
+            replication::restore_latest_from_remote(&database).await
+        else {
+            panic!("expected remote read failure")
+        };
+        if status == StatusCode::NOT_FOUND {
+            assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+        } else {
+            assert!(error.to_string().contains("head"), "{error}");
+            assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
+        }
+        server.abort();
+    }
+}
+
+#[tokio::test]
 async fn access_check_attempts_cleanup_when_the_get_body_stalls() {
     use axum::{
         Router,
