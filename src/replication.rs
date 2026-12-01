@@ -74,6 +74,8 @@ pub struct RestoreReport {
 
 #[derive(Debug)]
 pub struct ReplicationStatus {
+    pub database_bytes: Option<u64>,
+    pub wal_bytes: Option<u64>,
     pub snapshot: bool,
     pub generation_unavailable: bool,
     pub txid: Option<String>,
@@ -412,6 +414,8 @@ pub async fn status(database: &Database) -> ReplicationStatus {
     tokio::task::spawn_blocking(move || read_status(&source, &root, policy, remote.as_deref()))
         .await
         .unwrap_or(ReplicationStatus {
+            database_bytes: None,
+            wal_bytes: None,
             generation_unavailable: true,
             snapshot: false,
             txid: None,
@@ -792,7 +796,16 @@ fn read_status(
             retention_failed: remote.retention_failed.load(Ordering::Relaxed),
         }
     });
+    let mut wal = source.as_os_str().to_owned();
+    wal.push("-wal");
+    let wal_bytes = match std::fs::metadata(wal) {
+        Ok(metadata) => Some(metadata.len()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Some(0),
+        Err(_) => None,
+    };
     ReplicationStatus {
+        database_bytes: std::fs::metadata(source).ok().map(|meta| meta.len()),
+        wal_bytes,
         generation_unavailable: invalid_pointer || (generation.is_some() && !snapshot),
         snapshot,
         txid,

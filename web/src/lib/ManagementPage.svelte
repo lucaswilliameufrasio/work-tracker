@@ -106,6 +106,8 @@
     overdueJobs: number;
     version: string | undefined;
     uptimeSeconds: number | undefined;
+    databaseBytes: number | undefined;
+    walBytes: number | undefined;
     invitationDelivery: Record<string, number>;
     replication: Replication;
     people: Person[];
@@ -413,6 +415,12 @@
       overdueJobs:
         typeof overview.overdue_jobs === 'number' ? overview.overdue_jobs : 0,
       version: text(overview.version),
+      databaseBytes:
+        typeof overview.database_bytes === 'number'
+          ? overview.database_bytes
+          : undefined,
+      walBytes:
+        typeof overview.wal_bytes === 'number' ? overview.wal_bytes : undefined,
       uptimeSeconds:
         typeof overview.uptime_seconds === 'number'
           ? overview.uptime_seconds
@@ -870,6 +878,12 @@
 
     <section aria-labelledby="overview-title">
       <h2 id="overview-title">Instalação</h2>
+      <p>
+        Arquivo SQLite: {panel.databaseBytes?.toLocaleString('pt-BR') ??
+          'indisponível'}{panel.databaseBytes === undefined ? '' : ' bytes'} · WAL:
+        {panel.walBytes?.toLocaleString('pt-BR') ??
+          'indisponível'}{panel.walBytes === undefined ? '' : ' bytes'}.
+      </p>
       {#if panel.version && panel.uptimeSeconds !== undefined}
         <p>
           Versão do Puxiri: {panel.version} · Serviço ativo há {Math.floor(

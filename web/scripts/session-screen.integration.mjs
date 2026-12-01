@@ -133,6 +133,11 @@ try {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
       await expect(
+        page.getByRole('paragraph').filter({ hasText: 'Arquivo SQLite:' }),
+      ).toHaveText(
+        /Arquivo SQLite:\s*[\d.]+\s+bytes\s*·\s*WAL:\s*[\d.]+\s+bytes\./,
+      );
+      await expect(
         page.getByText(
           /Versão do Puxiri: \d+\.\d+\.\d+.*Serviço ativo há \d+ h \d+ min/,
         ),
