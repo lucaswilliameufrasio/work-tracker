@@ -212,6 +212,30 @@ async fn insert_probe(database: &Database, id: i64, label: &str) {
     write.commit().await.unwrap();
 }
 
+fn replication_cli(settings: &replication::RemoteSettings) -> std::process::Command {
+    let mut cli = std::process::Command::new(env!("CARGO_BIN_EXE_puxiri"));
+    cli.env("PUXIRI_REPLICATION_S3_BUCKET", &settings.bucket)
+        .env("PUXIRI_REPLICATION_S3_PREFIX", &settings.prefix)
+        .env("PUXIRI_REPLICATION_S3_REGION", &settings.region)
+        .env(
+            "PUXIRI_REPLICATION_S3_ENDPOINT",
+            settings.endpoint.as_ref().unwrap(),
+        )
+        .env(
+            "PUXIRI_REPLICATION_S3_PATH_STYLE",
+            settings.path_style.to_string(),
+        )
+        .env(
+            "PUXIRI_REPLICATION_S3_ACCESS_KEY_ID",
+            &settings.access_key_id,
+        )
+        .env(
+            "PUXIRI_REPLICATION_S3_SECRET_ACCESS_KEY",
+            &settings.secret_access_key,
+        );
+    cli
+}
+
 #[tokio::test]
 async fn remote_restore_requires_a_configured_destination() {
     let directory = TempDir::new().unwrap();
@@ -287,13 +311,24 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
             ))
             .build(),
     );
-    client.create_bucket().bucket(&bucket).send().await.unwrap();
+    let mut check = replication_cli(&settings);
+    check.arg("check-replication-s3");
+    let missing = check.output().unwrap();
+    assert!(!missing.status.success());
+    let diagnostic = String::from_utf8(missing.stderr).unwrap();
+    assert!(diagnostic.contains("PUT=unconfirmed"));
+    assert!(diagnostic.contains("probe key: installations/test/checks/"));
 
-    let remote = replication::RemoteReplica::new(settings).unwrap();
-    assert_eq!(
-        remote.check_access().await.unwrap(),
-        "PUT=ok HEAD=ok GET=ok DELETE=ok"
+    client.create_bucket().bucket(&bucket).send().await.unwrap();
+    let ready = check.output().unwrap();
+    assert!(ready.status.success());
+    assert!(
+        String::from_utf8(ready.stdout)
+            .unwrap()
+            .lines()
+            .any(|line| line == "PUT=ok HEAD=ok GET=ok DELETE=ok")
     );
+    let remote = replication::RemoteReplica::new(settings).unwrap();
     assert!(
         client
             .list_objects_v2()
@@ -357,22 +392,8 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     let install = TempDir::new().unwrap();
     let output = install.path().join("puxiri.sqlite3");
     let settings = remote_settings(&endpoint, &bucket);
-    let mut cli = std::process::Command::new(env!("CARGO_BIN_EXE_puxiri"));
-    cli.args(["restore-remote", "--output"])
-        .arg(&output)
-        .env("PUXIRI_REPLICATION_S3_BUCKET", bucket)
-        .env("PUXIRI_REPLICATION_S3_PREFIX", settings.prefix)
-        .env("PUXIRI_REPLICATION_S3_REGION", settings.region)
-        .env("PUXIRI_REPLICATION_S3_ENDPOINT", endpoint)
-        .env("PUXIRI_REPLICATION_S3_PATH_STYLE", "true")
-        .env(
-            "PUXIRI_REPLICATION_S3_ACCESS_KEY_ID",
-            settings.access_key_id,
-        )
-        .env(
-            "PUXIRI_REPLICATION_S3_SECRET_ACCESS_KEY",
-            settings.secret_access_key,
-        );
+    let mut cli = replication_cli(&settings);
+    cli.args(["restore-remote", "--output"]).arg(&output);
     assert!(cli.status().unwrap().success());
     assert!(
         !cli.status().unwrap().success(),
