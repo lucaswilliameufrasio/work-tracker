@@ -25,6 +25,7 @@ pub mod reauthentication;
 pub mod recovery;
 pub mod session;
 pub mod setup;
+pub mod signup;
 pub(crate) mod time;
 
 const PASSWORD_MIN_CHARS: usize = 10;

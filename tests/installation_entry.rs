@@ -533,6 +533,72 @@ async fn muira_setup_login_requires_membership_or_an_invitation() {
 }
 
 #[tokio::test]
+async fn local_signup_requires_mailbox_proof_and_creates_no_membership_or_session() {
+    let _guard = PASSWORD_JOURNEY.lock().await;
+    let (_dir, db, entry) = harness().await;
+    let now = Utc::now();
+    let setup = SetupTokenStore::new(db.pool().clone())
+        .issue(now)
+        .await
+        .unwrap();
+    entry
+        .complete_puxiri_setup(&setup, builtin("initial-owner-passphrase"), now)
+        .await
+        .unwrap();
+    let email = "applicant@example.test";
+    use puxiri::auth::signup;
+    assert!(
+        signup::issue(db.pool(), email, now)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    sqlx::query("UPDATE registration_policy SET mode='open'")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let token = signup::issue(db.pool(), email, now).await.unwrap().unwrap();
+    assert!(
+        signup::issue(db.pool(), email, now)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(count!(&db, "SELECT COUNT(*) FROM users"), 1);
+    assert!(
+        signup::register(
+            db.pool(),
+            &token,
+            "Applicant",
+            "applicant-passphrase".into(),
+            now
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        !signup::register(
+            db.pool(),
+            &token,
+            "Applicant",
+            "different-passphrase".into(),
+            now
+        )
+        .await
+        .unwrap()
+    );
+    assert_eq!(count!(&db, "SELECT COUNT(*) FROM pending_registrations"), 1);
+    assert_eq!(count!(&db, "SELECT COUNT(*) FROM organization_members"), 1);
+    assert_eq!(count!(&db, "SELECT COUNT(*) FROM sessions"), 1);
+    assert!(matches!(
+        entry
+            .login_puxiri(email, "applicant-passphrase".into(), now)
+            .await,
+        Err(EntryError::LoginUnavailable)
+    ));
+}
+
+#[tokio::test]
 async fn built_in_setup_and_password_login_share_one_credential() {
     let _guard = PASSWORD_JOURNEY.lock().await;
     let (_directory, database, entry) = harness().await;
