@@ -795,11 +795,24 @@ async fn assert_anonymous_entry(document: &Value) {
         .await
         .unwrap();
     assert_eq!(replay.status(), StatusCode::UNAUTHORIZED);
-    let session = router
+    let owner_login = router
         .clone()
         .oneshot(anonymous_json(
             "/api/v1/auth/puxiri/login",
             r#"{"email":"ada@example.test","password":"puxiri-entry-passphrase"}"#.to_owned(),
+        ))
+        .await
+        .unwrap();
+    assert!(!owner_login.headers().contains_key(header::SET_COOKIE));
+    assert_eq!(
+        json(owner_login, StatusCode::CONFLICT).await["code"],
+        "authenticator_required"
+    );
+    let session = router
+        .clone()
+        .oneshot(anonymous_json(
+            "/api/v1/auth/puxiri/login",
+            r#"{"email":"new@example.test","password":"new-member-passphrase"}"#.to_owned(),
         ))
         .await
         .unwrap();

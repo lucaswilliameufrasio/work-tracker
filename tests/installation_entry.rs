@@ -17,9 +17,13 @@ use tempfile::TempDir;
 #[path = "support/totp.rs"]
 mod totp;
 
+// These three journeys share the process-wide password hashing admission limit.
+static PASSWORD_JOURNEY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[cfg(unix)]
 #[tokio::test]
 async fn terminal_enrollment_activates_only_after_confirmation() {
+    let _guard = PASSWORD_JOURNEY.lock().await;
     let (directory, db, entry) = harness().await;
     let now = Utc::now();
     let token = SetupTokenStore::new(db.pool().clone())
@@ -85,6 +89,7 @@ finally:
 
 #[tokio::test]
 async fn enrolled_local_login_requires_a_fresh_code() {
+    let _guard = PASSWORD_JOURNEY.lock().await;
     use puxiri::auth::mfa::{TotpSecretBox, store::TotpCredentialStore};
     let (directory, db, entry) = harness().await;
     let now = Utc::now();
@@ -395,6 +400,7 @@ async fn muira_setup_login_requires_membership_or_an_invitation() {
 
 #[tokio::test]
 async fn built_in_setup_and_password_login_share_one_credential() {
+    let _guard = PASSWORD_JOURNEY.lock().await;
     let (_directory, database, entry) = harness().await;
     let now = Utc::now();
     let token = SetupTokenStore::new(database.pool().clone())
@@ -412,9 +418,8 @@ async fn built_in_setup_and_password_login_share_one_credential() {
             "puxiri-entry-passphrase".to_owned(),
             now,
         )
-        .await
-        .unwrap();
-    assert_ne!(again.token.expose(), session.token.expose());
+        .await;
+    assert!(matches!(again, Err(EntryError::EnrollmentRequired)));
     let Err(rejected_password) = entry
         .login_puxiri("ada@example.test", "wrong-passphrase-value".to_owned(), now)
         .await
@@ -461,14 +466,14 @@ async fn built_in_setup_and_password_login_share_one_credential() {
             .await,
         Err(EntryError::Throttled)
     ));
-    assert!(
+    assert!(matches!(
         entry
             .login_puxiri(
                 "ada@example.test",
                 "puxiri-entry-passphrase".into(),
                 now + chrono::TimeDelta::minutes(1)
             )
-            .await
-            .is_ok()
-    );
+            .await,
+        Err(EntryError::EnrollmentRequired)
+    ));
 }

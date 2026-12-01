@@ -53,7 +53,9 @@
       if (error.status === 409) {
         return {
           type: 'rejected',
-          message: 'Esta instalação não aceita outro setup agora.',
+          message: status.setup_required
+            ? 'Esta instalação não aceita outro setup agora.'
+            : 'Para entrar como administrador, ative o autenticador no servidor com puxiri enroll-totp.',
         };
       }
       if (error.status === 422) {

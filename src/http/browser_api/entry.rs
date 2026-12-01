@@ -554,6 +554,7 @@ fn callback_terminal(
 fn callback_error_code(error: &EntryError) -> &'static str {
     match error {
         EntryError::SetupUnavailable => "setup",
+        EntryError::EnrollmentRequired => "login",
         EntryError::LoginUnavailable => "login",
         EntryError::IdentityRejected => "identidade",
         EntryError::Database(_)
@@ -727,6 +728,12 @@ fn percent_decode(value: &str) -> Result<String, ()> {
 
 fn entry_error(error: EntryError) -> ApiError {
     match error {
+        EntryError::EnrollmentRequired => ApiError::new(
+            StatusCode::CONFLICT,
+            "authenticator_required",
+            "Enroll an authenticator for this installation administrator",
+            false,
+        ),
         EntryError::Throttled => ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "login_throttled",

@@ -32,6 +32,8 @@ const MAX_CLIENT_SECRET_BYTES: usize = 512;
 
 #[derive(Debug, Error)]
 pub enum EntryError {
+    #[error("installation administrator must enroll an authenticator")]
+    EnrollmentRequired,
     #[error("factor verification unavailable")]
     Factor(#[from] super::mfa::store::TotpCredentialError),
     #[error("password login is temporarily rate limited")]
@@ -462,7 +464,10 @@ impl InstallationEntry {
         if !allowed {
             return Err(EntryError::LoginUnavailable);
         }
-        let enrolled:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM mfa_credentials WHERE user_id=? AND activated_at IS NOT NULL)").bind(&user_id).fetch_one(&mut **tx).await?;
+        let (enrolled,admin):(bool,bool)=sqlx::query_as("SELECT EXISTS(SELECT 1 FROM mfa_credentials WHERE user_id=?1 AND activated_at IS NOT NULL), EXISTS(SELECT 1 FROM installation_admins WHERE user_id=?1)").bind(&user_id).fetch_one(&mut **tx).await?;
+        if admin && !enrolled {
+            return Err(EntryError::EnrollmentRequired);
+        }
         let mut mfa_at = None;
         if enrolled {
             let store = super::mfa::store::TotpCredentialStore::new(
