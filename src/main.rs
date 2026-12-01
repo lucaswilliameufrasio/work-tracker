@@ -49,6 +49,37 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .init();
     match Cli::parse().command {
+        Command::TestCaptchaDraft {
+            data_dir,
+            master_key_path,
+            revision,
+        } => {
+            use std::io::Read;
+            if std::io::stdin().is_terminal() {
+                return Err("pipe a fresh widget response on stdin".into());
+            }
+            let mut input = zeroize::Zeroizing::new(String::new());
+            std::io::stdin().take(8195).read_to_string(&mut input)?;
+            let token = input
+                .strip_suffix("\r\n")
+                .or_else(|| input.strip_suffix('\n'))
+                .unwrap_or(&input);
+            if token.is_empty()
+                || token.len() > 8192
+                || !token.bytes().all(|b| b.is_ascii_graphic())
+            {
+                return Err("invalid widget response".into());
+            }
+            let key = installation_key(
+                &master_key_path.unwrap_or_else(|| data_dir.join("master.key")),
+                false,
+            )?;
+            let db = Database::open(&data_dir).await?;
+            puxiri::auth::captcha_draft::test(db.pool(), &key, revision, token).await?;
+            db.close().await;
+            println!("Verified inactive CAPTCHA draft {revision}");
+            Ok(())
+        }
         Command::DraftCaptcha {
             data_dir,
             master_key_path,

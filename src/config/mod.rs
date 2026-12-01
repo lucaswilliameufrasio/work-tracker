@@ -58,6 +58,15 @@ pub enum Command {
         #[arg(long,value_parser=clap::value_parser!(i64).range(1..=365))]
         days: i64,
     },
+    /// Test the saved draft revision using a fresh widget response on stdin.
+    TestCaptchaDraft {
+        #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+        #[arg(long = "master-key", env = "PUXIRI_MASTER_KEY")]
+        master_key_path: Option<PathBuf>,
+        #[arg(long)]
+        revision: uuid::Uuid,
+    },
     /// Save an inactive CAPTCHA configuration; supply the secret through stdin.
     DraftCaptcha {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
