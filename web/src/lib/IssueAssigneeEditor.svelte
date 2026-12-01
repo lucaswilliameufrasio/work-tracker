@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PersonAvatar from './PersonAvatar.svelte';
   import { onDestroy } from 'svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
@@ -412,6 +413,10 @@
   {:else if currentMemberState.type === 'loaded'}<p
       data-current-assignee={currentMemberState.member.user_id}
     >
+      <PersonAvatar
+        userId={currentMemberState.member.user_id}
+        name={currentMemberState.member.display_name}
+      />
       {currentMemberState.member.display_name} · {roleLabel(
         currentMemberState.member.role,
       )}{currentMemberState.member.can_be_assigned

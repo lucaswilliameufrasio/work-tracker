@@ -234,6 +234,9 @@ test('issue detail assigns an eligible member and clears assignment explicitly',
     page.locator(`[data-current-assignee="${memberId}"]`),
   ).toContainText('Eligible member');
   await expect(
+    page.locator(`[data-current-assignee="${memberId}"] [aria-hidden="true"]`),
+  ).toHaveText('EM');
+  await expect(
     page.getByText(`Responsável: Sem responsável → ${memberId}`),
   ).toBeVisible();
 

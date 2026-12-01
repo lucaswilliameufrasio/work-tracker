@@ -450,6 +450,8 @@ Payload padronizado: evento, projeto, chave, título e campos estruturados. Desc
 
 ### 12.1 Configuração S3 na UI
 
+**Disponível para a réplica SQLite:** `/gestao` mostra o destino configurado por ambiente, seu último ponto confirmado, falhas de envio ou retenção e o resultado do teste de PUT/HEAD/GET/DELETE. O teste de restauração usa RustFS local. A edição e o versionamento de destinos pela UI, os prefixos separados por finalidade e a migração de objetos continuam pendentes.
+
 Endpoint, região, bucket, autenticação, path-style/virtual-hosted, timeout e prefixos exclusivos para backup/imagens/avatares/exportações. Usos habilitados independentemente; prefixo vazio mantém recurso indisponível mesmo com backup ativo. Mesmo endpoint pode servir vários usos, sem misturar retenções. Configurações versionadas preservam vínculo dos objetos ao destino de origem. Testar PUT/HEAD/GET/DELETE em prefixo de teste, com cleanup e resultado por capacidade; sem delete, declarar retenção/limpeza como indisponível pelo app. Credenciais restritas aos prefixos dedicados.
 
 Destinos AWS S3, R2, MinIO e outros são candidatos; validar cada um em testes de compatibilidade. TLS validado. MinIO HTTP em rede local somente opção explícita de desenvolvimento. Não configurar ACL pública; bucket deve ser privado.
@@ -505,6 +507,8 @@ UI oferece Testar restauração, manual ou agendado: baixar/descriptografar bund
 Não substituir banco de instância ativa pela UI no v1. Recuperação de desastre do mesmo host segue runbook offline, mantendo o original e reutilizando o wizard de recuperação. Testar restore em ambiente isolado sem saída para provedores.
 
 ### 12.4 Imagens, avatares e cota
+
+Sem fotos configuradas, a lista de pessoas, os autores de comentários e o responsável visível de uma issue usam iniciais e cor derivada do ID. Esse recurso é local; uploads privados, validação de arquivos e reservas de cota ainda não estão disponíveis.
 
 Imagens de descrição/comentário usam prefixo próprio, habilitado separadamente. Member/manager com edição pode colar/enviar; viewer não. Arquivo/lixeira não aceitam upload novo. PNG/JPEG/GIF/WebP até 5 MB, sem anexos genéricos, SVG, imagem remota ou data URI. Guardar ID no corpo, não URL assinada. Referências não cruzam projetos; download exige leitura atual da issue.
 
