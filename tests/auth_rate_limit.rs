@@ -431,6 +431,27 @@ async fn expired_buckets_can_be_purged_after_window_and_backoff() {
 }
 
 #[tokio::test]
+async fn maintenance_limits_each_write_and_preserves_active_backoff() {
+    use puxiri::auth::rate_limit::purge_password_windows;
+    let directory = TempDir::new().unwrap();
+    let db = Database::open(directory.path()).await.unwrap();
+    sqlx::query("WITH RECURSIVE rows(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM rows WHERE n<2050)
+        INSERT INTO auth_rate_limit_buckets(subject_hash,failure_count,window_started_at,blocked_until)
+        SELECT randomblob(32),1,'2026-10-10T11:00:00.000000000Z',CASE WHEN n=1 THEN '2026-10-10T12:01:00.000000000Z' END FROM rows")
+        .execute(db.pool()).await.unwrap();
+    let now = at("2026-10-10T12:00:00Z");
+    for count in [2048, 1, 0] {
+        assert_eq!(purge_password_windows(db.pool(), now).await.unwrap(), count);
+    }
+    assert_eq!(
+        purge_password_windows(db.pool(), now + TimeDelta::minutes(1))
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+#[tokio::test]
 async fn bucket_rows_do_not_store_ip_or_identity_strings() {
     let directory = TempDir::new().unwrap();
     let database = Database::open(directory.path()).await.unwrap();

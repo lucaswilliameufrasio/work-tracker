@@ -371,7 +371,7 @@ impl InstallationEntry {
             .get_or_try_init(|| async {
                 let policy = |threshold| {
                     AuthRateLimitPolicy::new(
-                        TimeDelta::minutes(15),
+                        super::rate_limit::PASSWORD_WINDOW,
                         threshold,
                         TimeDelta::seconds(30),
                         TimeDelta::minutes(5),

@@ -94,6 +94,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     {
                         tracing::warn!(%error,"notification retention failed");
                     }
+                    if let Err(error) = puxiri::auth::rate_limit::purge_password_windows(
+                        trash_db.pool(),
+                        chrono::Utc::now(),
+                    )
+                    .await
+                    {
+                        tracing::warn!(%error,"password rate-limit retention failed");
+                    }
                     tokio::select! {
                         _=trash_shutdown.changed()=>break,
                         _=tokio::time::sleep(std::time::Duration::from_secs(300))=>{}

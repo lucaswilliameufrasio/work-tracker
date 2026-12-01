@@ -6,6 +6,38 @@ use thiserror::Error;
 
 use super::{master_key::MasterKey, time::format_timestamp};
 
+pub(crate) const PASSWORD_WINDOW: TimeDelta = TimeDelta::minutes(15);
+
+/// Reclaim one bounded batch per maintenance tick. An active backoff may
+/// extend beyond its failure window and must survive the sweep.
+pub async fn purge_password_windows(
+    pool: &SqlitePool,
+    now: DateTime<Utc>,
+) -> Result<u64, AuthRateLimitError> {
+    purge_batch(pool, now, PASSWORD_WINDOW).await
+}
+async fn purge_batch(
+    pool: &SqlitePool,
+    now: DateTime<Utc>,
+    window: TimeDelta,
+) -> Result<u64, AuthRateLimitError> {
+    let cutoff = now
+        .checked_sub_signed(window)
+        .ok_or(AuthRateLimitError::DeadlineOutOfRange)?;
+    let mut tx = crate::db::admitted_write(pool).await?;
+    let result = sqlx::query(
+        "DELETE FROM auth_rate_limit_buckets WHERE subject_hash IN (
+        SELECT subject_hash FROM auth_rate_limit_buckets WHERE window_started_at<=?
+        AND (blocked_until IS NULL OR blocked_until<=?) ORDER BY window_started_at LIMIT 2048)",
+    )
+    .bind(format_timestamp(cutoff))
+    .bind(format_timestamp(now))
+    .execute(&mut **tx)
+    .await?;
+    tx.commit().await?;
+    Ok(result.rows_affected())
+}
+
 #[derive(Debug, Error)]
 pub enum AuthRateLimitError {
     #[error("authentication rate-limit policy is invalid")]
@@ -321,19 +353,7 @@ impl AuthRateLimiter {
     /// Removes windows that have aged out and whose backoff has elapsed. A
     /// bounded maintenance task should call this periodically.
     pub async fn purge_expired(&self, now: DateTime<Utc>) -> Result<u64, AuthRateLimitError> {
-        let cutoff = now
-            .checked_sub_signed(self.policies.maximum_window())
-            .ok_or(AuthRateLimitError::DeadlineOutOfRange)?;
-        let result = sqlx::query(
-            "DELETE FROM auth_rate_limit_buckets \
-             WHERE window_started_at <= ? \
-               AND (blocked_until IS NULL OR blocked_until <= ?)",
-        )
-        .bind(format_timestamp(cutoff))
-        .bind(format_timestamp(now))
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected())
+        purge_batch(&self.pool, now, self.policies.maximum_window()).await
     }
 
     fn subject_hashes(&self, client_ip: IpAddr, identity_key: &str) -> [[u8; 32]; 3] {
