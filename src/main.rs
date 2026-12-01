@@ -118,9 +118,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
             });
             let scheduler =
                 puxiri::replication::spawn_scheduler(database.clone(), replication_shutdown);
-            let served = axum::serve(listener, router)
-                .with_graceful_shutdown(shutdown_signal())
-                .await;
+            let served = axum::serve(
+                listener,
+                router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .with_graceful_shutdown(shutdown_signal())
+            .await;
             // A capture in progress finishes; no new one starts.
             let _ = stop_replication.send(true);
             mail_worker.await?;

@@ -32,6 +32,10 @@ const MAX_CLIENT_SECRET_BYTES: usize = 512;
 
 #[derive(Debug, Error)]
 pub enum EntryError {
+    #[error("password login is temporarily rate limited")]
+    Throttled,
+    #[error("password login limiter is unavailable")]
+    RateLimit(#[from] super::rate_limit::AuthRateLimitError),
     #[error("installation setup is not available")]
     SetupUnavailable,
     #[error("installation login is not configured")]
@@ -138,6 +142,7 @@ pub enum MuiraLoginOutcome {
 }
 
 pub struct InstallationEntry {
+    limiter: tokio::sync::OnceCell<super::rate_limit::AuthRateLimiter>,
     pool: sqlx::SqlitePool,
     master_key: MasterKey,
     passwords: PasswordService,
@@ -152,6 +157,7 @@ impl InstallationEntry {
         sessions: SessionStore,
     ) -> Self {
         Self {
+            limiter: Default::default(),
             pool,
             master_key,
             passwords,
@@ -348,7 +354,44 @@ impl InstallationEntry {
         password: String,
         now: DateTime<Utc>,
     ) -> Result<IssuedSession, EntryError> {
+        self.login_puxiri_from(email, password, std::net::Ipv4Addr::LOCALHOST.into(), now)
+            .await
+    }
+    pub async fn login_puxiri_from(
+        &self,
+        email: &str,
+        password: String,
+        peer: std::net::IpAddr,
+        now: DateTime<Utc>,
+    ) -> Result<IssuedSession, EntryError> {
+        use super::rate_limit::{AuthRateLimitPolicies, AuthRateLimitPolicy, AuthRateLimiter};
         let email = normalize_email_address(email).map_err(|_| EntryError::LoginUnavailable)?;
+        let limiter = self
+            .limiter
+            .get_or_try_init(|| async {
+                let policy = |threshold| {
+                    AuthRateLimitPolicy::new(
+                        TimeDelta::minutes(15),
+                        threshold,
+                        TimeDelta::seconds(30),
+                        TimeDelta::minutes(5),
+                    )
+                };
+                AuthRateLimiter::open(
+                    self.pool.clone(),
+                    self.master_key.clone(),
+                    AuthRateLimitPolicies::new(policy(30)?, policy(5)?, policy(300)?),
+                )
+                .await
+            })
+            .await?;
+        if limiter
+            .blocked_until(peer, &email.key, now)
+            .await?
+            .is_some()
+        {
+            return Err(EntryError::Throttled);
+        }
         let account = sqlx::query(
             "SELECT users.id, password_credentials.password_hash \
              FROM user_emails \
@@ -372,6 +415,7 @@ impl InstallationEntry {
             self.passwords
                 .verify(password, DUMMY_PHC.to_owned())
                 .await?;
+            limiter.record_failure(peer, &email.key, now).await?;
             return Err(EntryError::LoginUnavailable);
         };
         let user_id: String = account.try_get("id")?;
@@ -381,11 +425,19 @@ impl InstallationEntry {
             .verify(password, password_hash.clone())
             .await?
         {
+            limiter.record_failure(peer, &email.key, now).await?;
             return Err(EntryError::LoginUnavailable);
         }
         // The password check runs outside the writer lock. Issue the session
         // only if the credential and installation access still match.
         let mut tx = crate::db::admitted_write(&self.pool).await?;
+        if limiter
+            .blocked_until_in_transaction(&mut tx, peer, &email.key, now)
+            .await?
+            .is_some()
+        {
+            return Err(EntryError::Throttled);
+        }
         let allowed: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM installation_login JOIN organization_members
              ON organization_members.organization_id=1 WHERE singleton=1 AND source='puxiri'
@@ -409,6 +461,9 @@ impl InstallationEntry {
             )
             .await?
             .ok_or(EntryError::LoginUnavailable)?;
+        limiter
+            .record_success_in_transaction(&mut tx, &email.key)
+            .await?;
         tx.commit().await?;
         Ok(session)
     }

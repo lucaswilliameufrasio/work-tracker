@@ -227,9 +227,14 @@ pub(super) async fn login_puxiri(
     normalize_email_address(&input.email)
         .map_err(|_| ApiError::invalid_field("email", "Use one email address"))?;
     let now = Utc::now();
+    let peer = request
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|info| info.0.ip())
+        .unwrap_or(std::net::Ipv4Addr::LOCALHOST.into());
     let session = state
         .entry
-        .login_puxiri(&input.email, input.password, now)
+        .login_puxiri_from(&input.email, input.password, peer, now)
         .await
         .map_err(entry_error)?;
     session_response(&state, session, now).await
@@ -549,6 +554,8 @@ fn callback_error_code(error: &EntryError) -> &'static str {
         | EntryError::Session(_)
         | EntryError::Invitation(_)
         | EntryError::Audit(_)
+        | EntryError::RateLimit(_)
+        | EntryError::Throttled
         | EntryError::Password(_) => "indisponivel",
     }
 }
@@ -712,6 +719,13 @@ fn percent_decode(value: &str) -> Result<String, ()> {
 
 fn entry_error(error: EntryError) -> ApiError {
     match error {
+        EntryError::Throttled => ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "login_throttled",
+            "Try again later",
+            true,
+        ),
+        EntryError::RateLimit(_) => storage_unavailable(),
         EntryError::SetupUnavailable => ApiError::new(
             StatusCode::CONFLICT,
             "setup_unavailable",

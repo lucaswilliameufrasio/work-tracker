@@ -61,6 +61,12 @@
           message: 'Confira os campos e tente de novo.',
         };
       }
+      if (error.status === 429)
+        return {
+          type: 'rejected',
+          message:
+            'Muitas tentativas de entrada. Aguarde antes de tentar novamente.',
+        };
       if (error.status === 503) {
         return {
           type: 'rejected',

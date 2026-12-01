@@ -914,6 +914,10 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    document["paths"]["/api/v1/auth/puxiri/login"]["post"]["responses"]["429"] = error_response(
+        "Password login temporarily limited by identity, socket peer, or installation.",
+        true,
+    );
     document["components"]["schemas"]["CanceledInvitation"] =
         object(json!({"canceled":{"type":"boolean"}}), &["canceled"]);
     document["paths"]["/api/v1/invitations/cancel"] = json!({"post":authenticated_mutation("cancelInvitation","CanceledInvitation","200","Cancel a pending or expired organization invitation.",object(json!({"id":uuid}),&["id"]),vec![])});

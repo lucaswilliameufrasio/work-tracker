@@ -32,6 +32,8 @@ Convites valem sete dias por padrão. Com o servidor parado, use `puxiri invitat
 
 Em instalações com senha própria, quem ainda não tem conta escolhe **Tenho um convite** na entrada, informa o token de uso único, o nome e uma senha. O Puxiri confirma o endereço do convite e abre uma sessão com os papéis concedidos. O token não pode ser usado para registrar outra conta.
 
+O login por senha conta falhas em uma janela de 15 minutos: 5 por endereço de email, 30 por IP de conexão e 300 na instalação. Ao atingir um limite, novas tentativas recebem HTTP 429 durante uma pausa que começa em 30 segundos e pode chegar a cinco minutos. Os contadores ficam no SQLite. Atrás de um proxy reverso, o limite por IP considera o proxy; cabeçalhos enviados pelo cliente não alteram a contagem.
+
 Emails de atribuição e comentário começam desligados. Configure o remetente e libere a categoria em `/gestao`; cada pessoa pode desativá-la nas preferências do sino. Para Sabiá, o template de atividade está em `sabia/templates.json`. O servidor verifica os novos avisos a cada 30 segundos, usa o email primário confirmado e não envia avisos anteriores à ativação nem com mais de 24 horas. O teto padrão é de 100 tentativas por dia no fuso da organização. Com o servidor parado, altere com `puxiri activity-email-budget --data-dir /caminho/dos/dados --limit 50`. Uma tentativa de resultado desconhecido não é repetida automaticamente.
 
 Após uma recusa por limite do provedor (HTTP 429), um email de atividade pode ter até cinco tentativas no total. Cada tentativa usa a configuração de remetente original, conta no teto diário e revalida o destinatário e a relevância do aviso. O intervalo começa em um minuto e respeita `Retry-After`.

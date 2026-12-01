@@ -297,4 +297,35 @@ async fn built_in_setup_and_password_login_share_one_credential() {
         .await
         .unwrap();
     assert!(hash.starts_with("$argon2id$"));
+    // Two failures for Ada above. Three more reach the identity threshold,
+    // independently of the email's spelling or the socket peer.
+    for _ in 0..3 {
+        assert!(matches!(
+            entry
+                .login_puxiri("ADA@example.test", "wrong".into(), now)
+                .await,
+            Err(EntryError::LoginUnavailable)
+        ));
+    }
+    assert!(matches!(
+        entry
+            .login_puxiri_from(
+                "ada@example.test",
+                "puxiri-entry-passphrase".into(),
+                "192.0.2.1".parse().unwrap(),
+                now
+            )
+            .await,
+        Err(EntryError::Throttled)
+    ));
+    assert!(
+        entry
+            .login_puxiri(
+                "ada@example.test",
+                "puxiri-entry-passphrase".into(),
+                now + chrono::TimeDelta::minutes(1)
+            )
+            .await
+            .is_ok()
+    );
 }
