@@ -129,6 +129,8 @@ Saúde: `GET /health/live` e `GET /health/ready`.
 
 Se `PUXIRI_REPLICATION_S3_PREFIX` não estiver definida, o prefixo padrão é `puxiri`. Defini-la como uma string vazia desativa a réplica remota mesmo com um bucket configurado; a captura local continua disponível.
 
+Para verificar o banco de uma instalação ou de uma cópia restaurada, execute `puxiri doctor --data-dir /caminho/dos/dados`. O comando abre `puxiri.sqlite3` em modo de leitura e verifica `quick_check`, referências de chaves estrangeiras e o histórico de migrações contra a versão deste binário. Emite o resultado em JSON quando consegue concluir a inspeção e sai com erro se algum teste falhar. Não exige a chave mestra nem testa credenciais ou a disponibilidade do S3.
+
 Para recuperar uma geração anterior, execute `puxiri list-replication-generations` com o destino S3 configurado. O comando lista os IDs com manifesto publicado, do mais recente ao mais antigo. Use `puxiri restore-remote --generation ID --output recuperado.sqlite3` para restaurar o último ponto daquela geração em um arquivo novo. Repositórios legados sem ID continuam acessíveis por `restore-remote` sem `--generation`.
 
 Se você registrou o ponto confirmado de uma captura, acrescente `--txid N` ao comando com `--generation ID` para recuperar exatamente aquele ponto. O TXID pertence à geração: se não existir nela, o comando falha sem publicar o arquivo de saída.

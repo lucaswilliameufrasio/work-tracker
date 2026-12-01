@@ -38,6 +38,33 @@ fn occupied_restore_destinations_are_rejected_before_accessing_s3() {
     }
 }
 
+#[tokio::test]
+async fn doctor_checks_existing_data_without_repairing_or_initializing_it() {
+    let directory = TempDir::new().unwrap();
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_puxiri"))
+            .arg("doctor")
+            .arg("--data-dir")
+            .arg(directory.path())
+            .output()
+            .unwrap()
+    };
+    assert!(!run().status.success());
+    assert_eq!(directory.path().read_dir().unwrap().count(), 0);
+    let database = Database::open(directory.path()).await.unwrap();
+    assert!(run().status.success());
+    sqlx::query("UPDATE _sqlx_migrations SET checksum=X'00' WHERE version=1")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    let bad = run();
+    assert!(!bad.status.success());
+    let report: Value = serde_json::from_slice(&bad.stdout).unwrap();
+    assert_eq!(report["sqlite_quick_check_ok"], true);
+    assert_eq!(report["migration_history_matches"], false);
+    assert!(!run().status.success());
+}
+
 #[test]
 fn explicit_empty_replication_prefix_disables_s3_before_loading_credentials() {
     let output = Command::new(env!("CARGO_BIN_EXE_puxiri"))

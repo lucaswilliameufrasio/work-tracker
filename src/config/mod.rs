@@ -63,6 +63,11 @@ pub enum Command {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
     },
+    /// Check the existing SQLite database and migration history without running migrations.
+    Doctor {
+        #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+    },
     /// Activate a tested CAPTCHA, disable it, or restore the preceding configuration.
     SignupCaptcha {
         /// Also require the widget when requesting a password reset.

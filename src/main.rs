@@ -49,6 +49,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .init();
     match Cli::parse().command {
+        Command::Doctor { data_dir } => doctor(&data_dir).await,
         Command::CaptchaStatus { data_dir } => {
             use sqlx::{
                 Connection,
@@ -551,6 +552,56 @@ async fn shutdown_signal() {
         () = ctrl_c => {},
         () = terminate => {},
     }
+}
+
+async fn doctor(data_dir: &std::path::Path) -> Result<(), Box<dyn Error>> {
+    use sqlx::{
+        Connection,
+        sqlite::{SqliteConnectOptions, SqliteConnection},
+    };
+    let options = SqliteConnectOptions::new()
+        .filename(data_dir.join("puxiri.sqlite3"))
+        .read_only(true);
+    let mut db = SqliteConnection::connect_with(&options).await?;
+    let mut tx = db.begin().await?;
+    let check: String = sqlx::query_scalar("PRAGMA quick_check(1)")
+        .fetch_one(&mut *tx)
+        .await?;
+    let foreign_key_error: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)")
+            .fetch_one(&mut *tx)
+            .await?;
+    let has_history: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='_sqlx_migrations')",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let mut applied: Vec<(i64, bool, Vec<u8>)> = Vec::new();
+    if has_history {
+        applied = sqlx::query_as(
+            "SELECT version,success,checksum FROM _sqlx_migrations ORDER BY version",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    let expected = sqlx::migrate!("./migrations");
+    let schema_matches = has_history
+        && applied
+            .iter()
+            .map(|(v, success, sum)| (*v, *success, sum.as_slice()))
+            .eq(expected
+                .iter()
+                .map(|m| (m.version, true, m.checksum.as_ref())));
+    let healthy = check == "ok" && !foreign_key_error && schema_matches;
+    println!(
+        "{}",
+        serde_json::json!({"ok":healthy,"sqlite_quick_check_ok":check=="ok","foreign_keys_ok":!foreign_key_error,"migration_history_matches":schema_matches})
+    );
+    if !healthy {
+        return Err("database diagnostics failed".into());
+    }
+    Ok(())
 }
 
 fn check_restore_output(output: &std::path::Path) -> std::io::Result<()> {
