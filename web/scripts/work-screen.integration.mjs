@@ -561,6 +561,23 @@ export async function readWork(context, origin, fixture, artifacts) {
     await page
       .getByLabel('Token para entrar na organização')
       .fill(approvalToken);
+    for (const [code, expected] of [
+      ['setup_unavailable', 'Não foi possível concluir o acesso.'],
+      ['authenticator_required', 'ative o autenticador no servidor'],
+    ]) {
+      await page.route(
+        '**/api/v1/auth/puxiri/login',
+        (route) =>
+          route.fulfill({
+            status: 409,
+            contentType: 'application/json',
+            body: JSON.stringify({ code }),
+          }),
+        { times: 1 },
+      );
+      await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+      await expect(page.getByRole('alert')).toContainText(expected);
+    }
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await page.waitForURL('**/projects');
     await expect(page.locator('[data-project-id]')).toHaveCount(1);

@@ -85,27 +85,30 @@
 
   function rejected(error: unknown): SubmitState {
     if (error instanceof EntryRequestError) {
-      if (mode === 'login' && error.challenge === 'rejected')
+      if (mode === 'login' && error.code === 'captcha_rejected')
         return {
           type: 'rejected',
           message: status.login_captcha
             ? 'Resolva o desafio antes de entrar novamente.'
             : 'Recarregue a página para verificar os requisitos de entrada.',
         };
-      if (mode === 'request' && error.challenge !== undefined)
+      if (
+        mode === 'request' &&
+        (error.code === 'captcha_changed' || error.code === 'captcha_rejected')
+      )
         return {
           type: 'rejected',
           message:
             'Recarregue a página e faça a verificação para solicitar a recuperação.',
         };
-      if (mode === 'signupRequest' && error.challenge === 'changed') {
+      if (mode === 'signupRequest' && error.code === 'captcha_changed') {
         return {
           type: 'rejected',
           message:
             'A configuração de cadastro mudou. Recarregue a página antes de solicitar outro token.',
         };
       }
-      if (mode === 'signupRequest' && error.challenge === 'rejected') {
+      if (mode === 'signupRequest' && error.code === 'captcha_rejected') {
         return {
           type: 'rejected',
           message:
@@ -118,7 +121,10 @@
           message: 'Esses dados não foram aceitos.',
         };
       }
-      if (error.status === 409 && (mode === 'login' || status.setup_required)) {
+      if (
+        error.status === 409 &&
+        (error.code === 'authenticator_required' || status.setup_required)
+      ) {
         return {
           type: 'rejected',
           message: status.setup_required
@@ -261,7 +267,7 @@
       if (
         mode === 'login' &&
         error instanceof EntryRequestError &&
-        error.challenge === 'rejected'
+        error.code === 'captcha_rejected'
       )
         loginChallengeRequired = true;
       if (

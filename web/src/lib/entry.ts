@@ -47,7 +47,8 @@ export class EntryRequestError extends Error {
 
   constructor(
     status: number,
-    readonly challenge?: 'rejected' | 'changed',
+    readonly code?:
+      'captcha_rejected' | 'captcha_changed' | 'authenticator_required',
   ) {
     super('Entry request failed');
     this.name = 'EntryRequestError';
@@ -55,16 +56,20 @@ export class EntryRequestError extends Error {
   }
 }
 
-async function challengeRequestError(
+async function entryRequestError(
   response: Response,
 ): Promise<EntryRequestError> {
   if (response.status === 403 || response.status === 409) {
     const payload: unknown = await response.json().catch(() => undefined);
     if (record(payload)) {
       if (response.status === 403 && payload.code === 'captcha_rejected')
-        return new EntryRequestError(403, 'rejected');
-      if (response.status === 409 && payload.code === 'captcha_changed')
-        return new EntryRequestError(409, 'changed');
+        return new EntryRequestError(403, payload.code);
+      if (
+        response.status === 409 &&
+        (payload.code === 'captcha_changed' ||
+          payload.code === 'authenticator_required')
+      )
+        return new EntryRequestError(409, payload.code);
     }
   }
   return new EntryRequestError(response.status);
@@ -315,7 +320,7 @@ export async function loginPuxiri(
     captcha_response,
   });
   if (response.status !== 200) {
-    throw await challengeRequestError(response);
+    throw await entryRequestError(response);
   }
 }
 export async function registerPuxiri(
@@ -354,7 +359,7 @@ export async function requestPasswordReset(
     signal,
     { email, captcha_response },
   );
-  if (response.status !== 200) throw await challengeRequestError(response);
+  if (response.status !== 200) throw await entryRequestError(response);
 }
 
 export async function confirmEmail(
@@ -378,7 +383,7 @@ export async function requestLocalSignup(
     signal,
     { email, captcha_response },
   );
-  if (response.status !== 200) throw await challengeRequestError(response);
+  if (response.status !== 200) throw await entryRequestError(response);
 }
 export async function completeLocalSignup(
   token: string,
