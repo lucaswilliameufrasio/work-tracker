@@ -63,6 +63,13 @@ pub enum Command {
         #[arg(long)]
         hostname: String,
     },
+    /// Test Turnstile for an expected hostname and action. Read secret and response on stdin.
+    CheckTurnstile {
+        #[arg(long)]
+        hostname: String,
+        #[arg(long)]
+        action: String,
+    },
     /// Test hCaptcha with its expected site key. Read secret and response on stdin.
     CheckHcaptcha {
         #[arg(long)]

@@ -17,6 +17,7 @@ struct Verification {
     hostname: Option<String>,
     challenge_ts: Option<String>,
     score: Option<f64>,
+    action: Option<String>,
 }
 
 impl Verification {
@@ -24,18 +25,26 @@ impl Verification {
         &self,
         hostname: &str,
         now: DateTime<Utc>,
-        provider: CheckboxProvider,
+        provider: CheckboxProvider<'_>,
     ) -> Result<(), VerificationError> {
         let timestamp = self
             .challenge_ts
             .as_deref()
             .and_then(|s| DateTime::parse_from_rfc3339(s).ok());
+        let (lifetime, variant_matches) = match provider {
+            CheckboxProvider::Turnstile(expected) => (
+                TimeDelta::minutes(5),
+                self.action.as_deref() == Some(expected),
+            ),
+            CheckboxProvider::RecaptchaV2 => (TimeDelta::minutes(2), self.score.is_none()),
+            CheckboxProvider::Hcaptcha(_) => (TimeDelta::minutes(2), true),
+        };
         let recent = timestamp.is_some_and(|ts| {
             let age = now.signed_duration_since(ts);
-            (TimeDelta::zero()..TimeDelta::minutes(2)).contains(&age)
+            (TimeDelta::zero()..lifetime).contains(&age)
         });
         if self.success
-            && (matches!(provider, CheckboxProvider::Hcaptcha(_)) || self.score.is_none())
+            && variant_matches
             && recent
             && self
                 .hostname
@@ -50,22 +59,34 @@ impl Verification {
 }
 
 #[derive(Clone, Copy)]
-enum CheckboxProvider {
+pub enum CheckboxProvider<'a> {
     RecaptchaV2,
     Hcaptcha(uuid::Uuid),
+    Turnstile(&'a str),
+}
+
+impl CheckboxProvider<'_> {
+    pub async fn redeem(
+        self,
+        secret: &str,
+        response: &str,
+        hostname: &str,
+    ) -> Result<(), VerificationError> {
+        let endpoint = match self {
+            Self::RecaptchaV2 => "https://www.google.com/recaptcha/api/siteverify",
+            Self::Hcaptcha(_) => "https://api.hcaptcha.com/siteverify",
+            Self::Turnstile(_) => "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        };
+        verify_at(endpoint, secret, response, hostname, self).await
+    }
 }
 
 /// Redeem a checkbox response once, without forwarding an address or retrying
 /// an ambiguous request. A successful diagnostic consumes the response.
 pub async fn verify(secret: &str, response: &str, hostname: &str) -> Result<(), VerificationError> {
-    verify_at(
-        "https://www.google.com/recaptcha/api/siteverify",
-        secret,
-        response,
-        hostname,
-        CheckboxProvider::RecaptchaV2,
-    )
-    .await
+    CheckboxProvider::RecaptchaV2
+        .redeem(secret, response, hostname)
+        .await
 }
 
 pub async fn verify_hcaptcha(
@@ -74,14 +95,9 @@ pub async fn verify_hcaptcha(
     hostname: &str,
     sitekey: uuid::Uuid,
 ) -> Result<(), VerificationError> {
-    verify_at(
-        "https://api.hcaptcha.com/siteverify",
-        secret,
-        response,
-        hostname,
-        CheckboxProvider::Hcaptcha(sitekey),
-    )
-    .await
+    CheckboxProvider::Hcaptcha(sitekey)
+        .redeem(secret, response, hostname)
+        .await
 }
 
 async fn verify_at(
@@ -89,11 +105,21 @@ async fn verify_at(
     secret: &str,
     response: &str,
     hostname: &str,
-    provider: CheckboxProvider,
+    provider: CheckboxProvider<'_>,
 ) -> Result<(), VerificationError> {
     let hostname = super::registration_domains::normalize_domain(hostname)
         .ok_or(VerificationError::Rejected)?;
     if secret.is_empty() || response.is_empty() || response.len() > 8192 {
+        return Err(VerificationError::Rejected);
+    }
+    if let CheckboxProvider::Turnstile(action) = provider
+        && (response.len() > 2048
+            || action.is_empty()
+            || action.len() > 32
+            || !action
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')))
+    {
         return Err(VerificationError::Rejected);
     }
     let client = reqwest::Client::builder()
@@ -103,7 +129,7 @@ async fn verify_at(
         .build()
         .map_err(|_| VerificationError::Unavailable)?;
     let sitekey = match provider {
-        CheckboxProvider::RecaptchaV2 => None,
+        CheckboxProvider::RecaptchaV2 | CheckboxProvider::Turnstile(_) => None,
         CheckboxProvider::Hcaptcha(id) => Some(id.to_string()),
     };
     let mut form = vec![("secret", secret), ("response", response)];
@@ -208,6 +234,7 @@ mod tests {
             hostname: Some("Example.test".into()),
             challenge_ts: Some(now.to_rfc3339()),
             score: None,
+            action: None,
         };
         let provider = CheckboxProvider::RecaptchaV2;
         assert!(reply.check("example.test", now, provider).is_ok());
@@ -220,6 +247,21 @@ mod tests {
         reply.score = Some(1.0);
         assert!(reply.check("example.test", now, provider).is_err());
         reply.score = None;
+        let turnstile = CheckboxProvider::Turnstile("signup");
+        assert!(reply.check("example.test", now, turnstile).is_err());
+        reply.action = Some("reset".into());
+        assert!(reply.check("example.test", now, turnstile).is_err());
+        reply.action = Some("signup".into());
+        assert!(
+            reply
+                .check("example.test", now + TimeDelta::seconds(299), turnstile)
+                .is_ok()
+        );
+        assert!(
+            reply
+                .check("example.test", now + TimeDelta::minutes(5), turnstile)
+                .is_err()
+        );
         reply.success = false;
         assert!(reply.check("example.test", now, provider).is_err());
     }

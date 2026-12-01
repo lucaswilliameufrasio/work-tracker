@@ -2,6 +2,7 @@ use std::{error::Error, io::IsTerminal, sync::Arc};
 
 use chrono::Utc;
 use clap::Parser;
+use puxiri::auth::recaptcha::CheckboxProvider;
 use puxiri::{
     auth::{master_key::MasterKeyStore, session::SessionPolicy, setup::SetupTokenStore},
     config::{Cli, Command},
@@ -12,7 +13,7 @@ use tracing_subscriber::EnvFilter;
 
 async fn check_checkbox(
     hostname: &str,
-    hcaptcha_sitekey: Option<uuid::Uuid>,
+    provider: CheckboxProvider<'_>,
 ) -> Result<(), Box<dyn Error>> {
     use std::io::Read;
     if std::io::stdin().is_terminal() {
@@ -29,13 +30,13 @@ async fn check_checkbox(
     if input.len() > 16384 || lines.next().is_some() {
         return Err("invalid challenge input".into());
     }
-    if let Some(sitekey) = hcaptcha_sitekey {
-        puxiri::auth::recaptcha::verify_hcaptcha(secret, response, hostname, sitekey).await?;
-        println!("Verified hCaptcha for {hostname}");
-    } else {
-        puxiri::auth::recaptcha::verify(secret, response, hostname).await?;
-        println!("Verified reCAPTCHA v2 checkbox for {hostname}");
-    }
+    provider.redeem(secret, response, hostname).await?;
+    let label = match provider {
+        CheckboxProvider::RecaptchaV2 => "reCAPTCHA v2 checkbox",
+        CheckboxProvider::Hcaptcha(_) => "hCaptcha",
+        CheckboxProvider::Turnstile(_) => "Turnstile",
+    };
+    println!("Verified {label} for {hostname}");
     Ok(())
 }
 
@@ -48,9 +49,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .init();
     match Cli::parse().command {
-        Command::CheckRecaptcha { hostname } => check_checkbox(&hostname, None).await,
+        Command::CheckRecaptcha { hostname } => {
+            check_checkbox(&hostname, CheckboxProvider::RecaptchaV2).await
+        }
+        Command::CheckTurnstile { hostname, action } => {
+            check_checkbox(&hostname, CheckboxProvider::Turnstile(&action)).await
+        }
         Command::CheckHcaptcha { hostname, sitekey } => {
-            check_checkbox(&hostname, Some(sitekey)).await
+            check_checkbox(&hostname, CheckboxProvider::Hcaptcha(sitekey)).await
         }
         Command::Serve {
             bind,
