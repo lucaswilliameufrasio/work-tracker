@@ -196,6 +196,53 @@ fn remote_settings(endpoint: &str, bucket: &str) -> replication::RemoteSettings 
     }
 }
 
+#[tokio::test]
+async fn access_check_attempts_cleanup_when_the_get_body_stalls() {
+    use axum::{
+        Router,
+        body::{Body, Bytes},
+        http::StatusCode,
+        response::IntoResponse,
+        routing::get,
+    };
+    let (deleted, mut deletes) = tokio::sync::mpsc::unbounded_channel();
+    let methods = get(|| async {
+        let stalled = futures_util::stream::pending::<Result<Bytes, std::io::Error>>();
+        Body::from_stream(stalled).into_response()
+    })
+    .put(|| async { StatusCode::OK })
+    .head(|| async { [("content-length", "36")] })
+    .delete(move |uri: axum::http::Uri| async move {
+        deleted.send(uri.path().to_owned()).unwrap();
+        StatusCode::NO_CONTENT
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        axum::serve(listener, Router::new().fallback_service(methods))
+            .await
+            .unwrap();
+    });
+    let mut settings = remote_settings(&endpoint, "probe-test");
+    settings.operation_timeout = Duration::from_secs(1);
+    let remote = replication::RemoteReplica::new(settings).unwrap();
+    let error = tokio::time::timeout(Duration::from_secs(10), remote.check_access())
+        .await
+        .expect("stalled response must not prevent cleanup")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("PUT=ok HEAD=ok GET=unconfirmed DELETE=ok"),
+        "{error}"
+    );
+    let path = deletes.try_recv().unwrap();
+    assert_eq!(
+        path,
+        format!("/probe-test/{}", error.split_once("probe key: ").unwrap().1)
+    );
+    server.abort();
+}
+
 async fn insert_probe(database: &Database, id: i64, label: &str) {
     let mut write = puxiri::db::admitted_write(database.pool()).await.unwrap();
     if id == 1 {
