@@ -129,6 +129,37 @@ try {
     assert.equal(sessionCookie.httpOnly, true);
     assert.equal(sessionCookie.sameSite, 'Lax');
     assert.equal(sessionCookie.path, '/');
+    if (fixture.kind === 'domain-admin') {
+      const page = await context.newPage();
+      await page.goto(`${origin}/gestao`);
+      const domain = page.getByLabel('Domínio de cadastro');
+      const action = page.getByLabel('Ação no domínio');
+      await domain.fill('disposable.example.test');
+      await action.selectOption('deny');
+      await page.getByRole('button', { name: 'Aplicar regra' }).click();
+      await expect(page.getByRole('status')).toContainText(
+        'cadastro bloqueado (regra: disposable.example.test)',
+      );
+      await page.reload();
+      await domain.fill('school.disposable.example.test');
+      await page.getByRole('button', { name: 'Consultar domínio' }).click();
+      await expect(page.getByRole('status')).toContainText(
+        'school.disposable.example.test: cadastro bloqueado',
+      );
+      await action.selectOption('allow');
+      await page.getByRole('button', { name: 'Aplicar regra' }).click();
+      await expect(page.getByRole('status')).toContainText(
+        'cadastro permitido (regra: school.disposable.example.test)',
+      );
+      await action.selectOption('remove');
+      await page.getByRole('button', { name: 'Aplicar regra' }).click();
+      await expect(page.getByRole('status')).toContainText(
+        'cadastro bloqueado (regra: disposable.example.test)',
+      );
+      assert.deepEqual(external, []);
+      await context.close();
+      continue;
+    }
     if (fixture.kind.startsWith('create-')) {
       await createWork(context, origin, fixture, configuration.artifacts);
       assert.deepEqual(external, []);

@@ -400,6 +400,13 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         fixtures.push(json!({"kind": kind, "token": issued.token.expose(), "project_id": created.id, "private_project_id": private.id, "read_only_project_id": archived.id}));
         creation_projects.push((created.id, creator, issued.id));
     }
+    sqlx::query("INSERT INTO installation_admins(user_id,created_at) VALUES(?,'now')")
+        .bind(&stranger)
+        .execute(database.pool())
+        .await
+        .unwrap();
+    let admin_session = sessions.issue(&stranger, Utc::now()).await.unwrap();
+    fixtures.push(json!({"kind":"domain-admin","token":admin_session.token.expose()}));
     let input = json!({"fixtures": fixtures, "artifacts": artifacts});
     let mut stdin = child.0.stdin.take().unwrap();
     serde_json::to_writer(&mut stdin, &input).unwrap();
