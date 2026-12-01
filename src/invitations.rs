@@ -230,7 +230,7 @@ pub struct RegisteredOrganizationInvitee {
     pub session: IssuedSession,
 }
 
-struct PendingOrganizationInvitation {
+pub(crate) struct PendingOrganizationInvitation {
     id: String,
     email: String,
     email_key: String,
@@ -794,14 +794,13 @@ impl OrganizationInvitationStore {
     }
 }
 
-pub(crate) async fn accept_pending_invitation_for_email(
+pub(crate) async fn pending_invitation_for_email(
     transaction: &mut Transaction<'_, sqlx::Sqlite>,
-    user_id: &str,
     email_key: &str,
     now: DateTime<Utc>,
-) -> Result<bool, OrganizationInvitationError> {
+) -> Result<Option<PendingOrganizationInvitation>, OrganizationInvitationError> {
     if !invitations_enabled(transaction).await? {
-        return Ok(false);
+        return Ok(None);
     }
     let now_text = format_timestamp(now);
     let invitation = sqlx::query(
@@ -817,7 +816,7 @@ pub(crate) async fn accept_pending_invitation_for_email(
     .fetch_optional(&mut **transaction)
     .await?;
     let Some(invitation) = invitation else {
-        return Ok(false);
+        return Ok(None);
     };
     let id = invitation.try_get::<String, _>("id")?;
     let role = OrganizationInviteRole::parse(&invitation.try_get::<String, _>("role")?)?;
@@ -829,8 +828,7 @@ pub(crate) async fn accept_pending_invitation_for_email(
         role,
         projects,
     };
-    complete_invitation(transaction, user_id, &pending, now).await?;
-    Ok(true)
+    Ok(Some(pending))
 }
 
 pub(crate) async fn accept_local_login_invitation(
@@ -966,7 +964,7 @@ async fn require_invitations_enabled(
     }
     Ok(())
 }
-async fn complete_invitation(
+pub(crate) async fn complete_invitation(
     transaction: &mut Transaction<'_, sqlx::Sqlite>,
     user_id: &str,
     invitation: &PendingOrganizationInvitation,

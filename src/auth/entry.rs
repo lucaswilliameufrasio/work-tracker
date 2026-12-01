@@ -14,7 +14,7 @@ use zeroize::Zeroizing;
 use crate::{
     access::OrganizationRole,
     audit::{self, AuditEventKind, AuditEventResult, AuditEventTarget},
-    invitations::accept_pending_invitation_for_email,
+    invitations::{complete_invitation, pending_invitation_for_email},
     organization_timezone::OrganizationTimezone,
 };
 
@@ -657,17 +657,15 @@ impl InstallationEntry {
                     };
                     let owned:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM user_emails WHERE user_id=? AND address_key=? AND confirmed_at IS NOT NULL)")
                         .bind(&user_id).bind(&email.key).fetch_one(&mut **transaction).await?;
-                    if !owned
-                        || !accept_pending_invitation_for_email(
-                            &mut transaction,
-                            &user_id,
-                            &email.key,
-                            now,
-                        )
-                        .await?
-                    {
+                    if !owned {
                         return finish_without_access(transaction, &state_hash).await;
                     }
+                    let Some(invite) =
+                        pending_invitation_for_email(&mut transaction, &email.key, now).await?
+                    else {
+                        return finish_without_access(transaction, &state_hash).await;
+                    };
+                    complete_invitation(&mut transaction, &user_id, &invite, now).await?;
                 }
                 MuiraLoginOutcome::Session(
                     self.sessions
@@ -691,6 +689,11 @@ impl InstallationEntry {
                 if claimed {
                     return finish_without_access(transaction, &state_hash).await;
                 }
+                let Some(invite) =
+                    pending_invitation_for_email(&mut transaction, &email.key, now).await?
+                else {
+                    return finish_without_access(transaction, &state_hash).await;
+                };
                 let user_id = Uuid::now_v7().to_string();
                 let now_text = format_timestamp(now);
                 sqlx::query(
@@ -703,21 +706,7 @@ impl InstallationEntry {
                 .bind(&now_text)
                 .execute(&mut **transaction)
                 .await?;
-                let accepted = accept_pending_invitation_for_email(
-                    &mut transaction,
-                    &user_id,
-                    &email.key,
-                    now,
-                )
-                .await?;
-                if !accepted {
-                    transaction.rollback().await?;
-                    sqlx::query("DELETE FROM muira_login_attempts WHERE state_hash = ?")
-                        .bind(state_hash.to_vec())
-                        .execute(&self.pool)
-                        .await?;
-                    return Ok(MuiraLoginOutcome::InvitationRequired);
-                }
+                complete_invitation(&mut transaction, &user_id, &invite, now).await?;
                 sqlx::query(
                     "INSERT INTO user_emails \
                      (id, user_id, address, address_key, is_primary, confirmed_at, created_at) \

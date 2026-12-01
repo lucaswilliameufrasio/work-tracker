@@ -329,6 +329,9 @@ async fn muira_setup_login_requires_membership_or_an_invitation() {
         )
         .await
         .unwrap();
+    // A visitor without an invitation must never reach account creation,
+    // even transiently in a transaction that would later be rolled back.
+    sqlx::query("CREATE TRIGGER no_stranger_insert BEFORE INSERT ON users WHEN NEW.display_name='stranger@example.test' BEGIN SELECT RAISE(ABORT,'unexpected account insert'); END").execute(database.pool()).await.unwrap();
     let outcome = entry
         .finish_muira_callback(
             &state_from(&stranger.url),
@@ -338,6 +341,16 @@ async fn muira_setup_login_requires_membership_or_an_invitation() {
         .await
         .unwrap();
     assert!(matches!(outcome, MuiraLoginOutcome::InvitationRequired));
+    assert!(
+        entry
+            .finish_muira_callback(
+                &state_from(&stranger.url),
+                &identity("stranger-subject", Some("stranger@example.test"), true),
+                now
+            )
+            .await
+            .is_err()
+    );
     assert_eq!(count!(&database, "SELECT COUNT(*) FROM users"), 1);
 
     let owner: String = sqlx::query_scalar("SELECT id FROM users")
