@@ -10,6 +10,35 @@ use puxiri::{
 };
 use tracing_subscriber::EnvFilter;
 
+async fn check_checkbox(
+    hostname: &str,
+    hcaptcha_sitekey: Option<uuid::Uuid>,
+) -> Result<(), Box<dyn Error>> {
+    use std::io::Read;
+    if std::io::stdin().is_terminal() {
+        return Err(
+            "pipe the secret and challenge response on separate lines from a private source".into(),
+        );
+    }
+    let mut input = zeroize::Zeroizing::new(String::new());
+    std::io::stdin().take(16385).read_to_string(&mut input)?;
+    let mut lines = input.lines();
+    let (Some(secret), Some(response)) = (lines.next(), lines.next()) else {
+        return Err("expected two lines on stdin".into());
+    };
+    if input.len() > 16384 || lines.next().is_some() {
+        return Err("invalid challenge input".into());
+    }
+    if let Some(sitekey) = hcaptcha_sitekey {
+        puxiri::auth::recaptcha::verify_hcaptcha(secret, response, hostname, sitekey).await?;
+        println!("Verified hCaptcha for {hostname}");
+    } else {
+        puxiri::auth::recaptcha::verify(secret, response, hostname).await?;
+        println!("Verified reCAPTCHA v2 checkbox for {hostname}");
+    }
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     tracing_subscriber::fmt()
@@ -19,23 +48,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .init();
     match Cli::parse().command {
-        Command::CheckRecaptcha { hostname } => {
-            use std::io::Read;
-            if std::io::stdin().is_terminal() {
-                return Err("pipe the secret and challenge response on separate lines from a private source".into());
-            }
-            let mut input = zeroize::Zeroizing::new(String::new());
-            std::io::stdin().take(16385).read_to_string(&mut input)?;
-            let mut lines = input.lines();
-            let (Some(secret), Some(response)) = (lines.next(), lines.next()) else {
-                return Err("expected two lines on stdin".into());
-            };
-            if input.len() > 16384 || lines.next().is_some() {
-                return Err("invalid challenge input".into());
-            }
-            puxiri::auth::recaptcha::verify(secret, response, &hostname).await?;
-            println!("Verified reCAPTCHA v2 checkbox for {hostname}");
-            Ok(())
+        Command::CheckRecaptcha { hostname } => check_checkbox(&hostname, None).await,
+        Command::CheckHcaptcha { hostname, sitekey } => {
+            check_checkbox(&hostname, Some(sitekey)).await
         }
         Command::Serve {
             bind,

@@ -52,6 +52,23 @@ pub async fn verify(secret: &str, response: &str, hostname: &str) -> Result<(), 
         secret,
         response,
         hostname,
+        None,
+    )
+    .await
+}
+
+pub async fn verify_hcaptcha(
+    secret: &str,
+    response: &str,
+    hostname: &str,
+    sitekey: uuid::Uuid,
+) -> Result<(), VerificationError> {
+    verify_at(
+        "https://api.hcaptcha.com/siteverify",
+        secret,
+        response,
+        hostname,
+        Some(sitekey),
     )
     .await
 }
@@ -61,6 +78,7 @@ async fn verify_at(
     secret: &str,
     response: &str,
     hostname: &str,
+    sitekey: Option<uuid::Uuid>,
 ) -> Result<(), VerificationError> {
     let hostname = super::registration_domains::normalize_domain(hostname)
         .ok_or(VerificationError::Rejected)?;
@@ -73,9 +91,14 @@ async fn verify_at(
         .retry(reqwest::retry::never())
         .build()
         .map_err(|_| VerificationError::Unavailable)?;
+    let sitekey = sitekey.map(|id| id.to_string());
+    let mut form = vec![("secret", secret), ("response", response)];
+    if let Some(key) = sitekey.as_deref() {
+        form.push(("sitekey", key));
+    }
     let mut reply = client
         .post(endpoint)
-        .form(&[("secret", secret), ("response", response)])
+        .form(&form)
         .send()
         .await
         .map_err(|_| VerificationError::Unavailable)?;
@@ -116,6 +139,11 @@ mod tests {
         let app=Router::new().route("/siteverify",post(move |Form(fields): Form<HashMap<String,String>>|{
             let counter=counter.clone();
             async move {
+                if fields["response"]=="h-test" {
+                    assert_eq!(fields.len(),3);
+                    assert_eq!(fields["sitekey"],uuid::Uuid::nil().to_string());
+                    return Json(serde_json::json!({"success":true,"hostname":"tracker.example.test","challenge_ts":Utc::now().to_rfc3339()}));
+                }
                 assert_eq!(fields.len(),2);
                 assert_eq!(fields["secret"],"fixture +&");
                 assert_eq!(fields["response"],"test=token");
@@ -126,11 +154,33 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/siteverify", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        verify_at(&url, "fixture +&", "test=token", "TRACKER.example.test.")
-            .await
-            .unwrap();
+        verify_at(
+            &url,
+            "fixture +&",
+            "h-test",
+            "tracker.example.test",
+            Some(uuid::Uuid::nil()),
+        )
+        .await
+        .unwrap();
+        verify_at(
+            &url,
+            "fixture +&",
+            "test=token",
+            "TRACKER.example.test.",
+            None,
+        )
+        .await
+        .unwrap();
         assert!(matches!(
-            verify_at(&url, "fixture +&", "test=token", "tracker.example.test").await,
+            verify_at(
+                &url,
+                "fixture +&",
+                "test=token",
+                "tracker.example.test",
+                None
+            )
+            .await,
             Err(VerificationError::Rejected)
         ));
         assert_eq!(calls.load(Ordering::SeqCst), 2);

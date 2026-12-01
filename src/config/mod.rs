@@ -63,6 +63,13 @@ pub enum Command {
         #[arg(long)]
         hostname: String,
     },
+    /// Test hCaptcha with its expected site key. Read secret and response on stdin.
+    CheckHcaptcha {
+        #[arg(long)]
+        hostname: String,
+        #[arg(long)]
+        sitekey: uuid::Uuid,
+    },
     /// Replace the local list of disposable email domains; preserve explicit rules.
     ImportRegistrationDomains {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
