@@ -257,11 +257,12 @@ impl RemoteReplica {
             .send()
             .await;
         let matches = match read {
-            Ok(object) => tokio::time::timeout(self.operation_timeout, object.body.collect())
-                .await
-                .is_ok_and(|result| {
-                    result.is_ok_and(|bytes| bytes.into_bytes().as_ref() == payload.as_bytes())
-                }),
+            Ok(object) => tokio::time::timeout(
+                self.operation_timeout,
+                probe_body_matches(object.body, payload.as_bytes()),
+            )
+            .await
+            .unwrap_or(false),
             Err(_) => false,
         };
         let delete = self
@@ -308,6 +309,22 @@ impl RemoteReplica {
 
 struct ProductGate {
     admission: Arc<WriteAdmission>,
+}
+
+async fn probe_body_matches(
+    mut body: aws_sdk_s3::primitives::ByteStream,
+    mut expected: &[u8],
+) -> bool {
+    while let Some(chunk) = body.next().await {
+        let Ok(chunk) = chunk else {
+            return false;
+        };
+        let Some(remaining) = expected.strip_prefix(chunk.as_ref()) else {
+            return false;
+        };
+        expected = remaining;
+    }
+    expected.is_empty()
 }
 
 struct ProductPermit {
@@ -925,6 +942,19 @@ mod tests {
             path_style: false,
             access_key_id: "AKIDEXAMPLE".into(),
             secret_access_key: "not-a-real-secret".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn probe_requires_an_exact_body_even_if_the_endpoint_ignores_range() {
+        for (body, matches) in [
+            ("probe", true),
+            ("prob", false),
+            ("probe-extra", false),
+            ("wrong", false),
+        ] {
+            let stream = aws_sdk_s3::primitives::ByteStream::from_static(body.as_bytes());
+            assert_eq!(probe_body_matches(stream, b"probe").await, matches);
         }
     }
 
