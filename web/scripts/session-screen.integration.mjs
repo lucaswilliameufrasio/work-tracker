@@ -133,6 +133,11 @@ try {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
       await expect(
+        page.getByText(
+          /Versão do Puxiri: \d+\.\d+\.\d+.*Serviço ativo há \d+ h \d+ min/,
+        ),
+      ).toBeVisible();
+      await expect(
         page.getByText(/Última alteração de CAPTCHA: ativação/),
       ).toContainText('Origem: CLI local.');
       await expect(

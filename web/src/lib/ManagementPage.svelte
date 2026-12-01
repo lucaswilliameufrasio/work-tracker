@@ -104,6 +104,8 @@
         }
       | undefined;
     overdueJobs: number;
+    version: string | undefined;
+    uptimeSeconds: number | undefined;
     invitationDelivery: Record<string, number>;
     replication: Replication;
     people: Person[];
@@ -410,6 +412,11 @@
       disposableVersion: overview.disposable_list_version,
       overdueJobs:
         typeof overview.overdue_jobs === 'number' ? overview.overdue_jobs : 0,
+      version: text(overview.version),
+      uptimeSeconds:
+        typeof overview.uptime_seconds === 'number'
+          ? overview.uptime_seconds
+          : undefined,
       invitationDelivery: Object.fromEntries(
         Object.entries(
           record(overview.invitation_delivery)
@@ -863,6 +870,13 @@
 
     <section aria-labelledby="overview-title">
       <h2 id="overview-title">Instalação</h2>
+      {#if panel.version && panel.uptimeSeconds !== undefined}
+        <p>
+          Versão do Puxiri: {panel.version} · Serviço ativo há {Math.floor(
+            panel.uptimeSeconds / 3600,
+          )} h {Math.floor(panel.uptimeSeconds / 60) % 60} min.
+        </p>
+      {/if}
       {#if panel.activeCaptcha}
         <p>
           CAPTCHA ativo: {panel.activeCaptcha.provider} em {panel.activeCaptcha

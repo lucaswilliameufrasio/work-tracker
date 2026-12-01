@@ -33,6 +33,7 @@ use super::{
 };
 
 struct BrowserState {
+    started: std::time::Instant,
     board_events: board_events::BoardEvents,
     board_stream_slots: Arc<tokio::sync::Semaphore>,
     database: Arc<Database>,
@@ -93,6 +94,7 @@ pub(super) fn routes(
     );
     let mail = crate::mail::MailSenderStore::new(database.pool().clone(), security.master_key());
     let state = Arc::new(BrowserState {
+        started: std::time::Instant::now(),
         board_events: Default::default(),
         board_stream_slots: board_events::slots(),
         field_writer: crate::issues::fields::SessionIssueFieldWriter::new(
