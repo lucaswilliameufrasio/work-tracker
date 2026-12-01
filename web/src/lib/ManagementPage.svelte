@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PersonAvatar from './PersonAvatar.svelte';
   import ActivityEmailPreferences from './ActivityEmailPreferences.svelte';
   import { onMount } from 'svelte';
   import { getCurrentSession, SessionRequestError } from './sessions.ts';
@@ -1314,7 +1315,12 @@
       {/if}
       {#each panel.people as person (person.userId)}
         <article class="person">
-          <h3>{person.displayName}</h3>
+          <h3>
+            <PersonAvatar
+              userId={person.userId}
+              name={person.displayName}
+            />{person.displayName}
+          </h3>
           <p>
             {roleLabel(person.organizationRole)} · {stateLabel(person.state)}
             {#if person.installationAdmin}

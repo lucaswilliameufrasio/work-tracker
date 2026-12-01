@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PersonAvatar from './PersonAvatar.svelte';
   import { onMount } from 'svelte';
   import {
     CommentRequestError,
@@ -192,7 +193,12 @@
     <ul>
       {#each view.comments as comment (comment.id)}
         <li>
-          <strong>{comment.author_display_name}</strong>
+          <strong
+            ><PersonAvatar
+              userId={comment.author_user_id}
+              name={comment.author_display_name}
+            />{comment.author_display_name}</strong
+          >
           <pre>{comment.body}</pre>
           {#if comment.can_edit}
             <form
