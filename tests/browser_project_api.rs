@@ -777,6 +777,33 @@ async fn assert_anonymous_entry(document: &Value) {
             .unwrap();
     let path = "/api/v1/auth/puxiri/register";
     let payload=serde_json::json!({"token":invite.token.expose(),"display_name":"New member","password":"new-member-passphrase"}).to_string();
+    sqlx::query("UPDATE registration_policy SET mode='disabled' WHERE id=1")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    let denied = router
+        .clone()
+        .oneshot(anonymous_json(path, payload.clone()))
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+    assert!(!denied.headers().contains_key(header::SET_COOKIE));
+    assert!(matches!(
+        OrganizationInvitationStore::new(database.pool().clone(), InvitationPolicy::initial())
+            .issue(
+                &owner,
+                "other@example.test",
+                OrganizationInviteRole::Member,
+                &[],
+                Utc::now()
+            )
+            .await,
+        Err(puxiri::invitations::OrganizationInvitationError::Disabled)
+    ));
+    sqlx::query("UPDATE registration_policy SET mode='invite_only' WHERE id=1")
+        .execute(database.pool())
+        .await
+        .unwrap();
     let registered = router
         .clone()
         .oneshot(anonymous_json(path, payload.clone()))

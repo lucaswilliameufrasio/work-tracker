@@ -166,6 +166,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("Daily activity email attempt limit: {limit}");
             Ok(())
         }
+        Command::RegistrationMode { data_dir, mode } => {
+            let database = Database::open(&data_dir).await?;
+            let mut tx = puxiri::db::admitted_write(database.pool()).await?;
+            sqlx::query("UPDATE registration_policy SET mode=? WHERE id=1")
+                .bind(&mode)
+                .execute(&mut **tx)
+                .await?;
+            tx.commit().await?;
+            database.close().await;
+            println!("Registration mode: {mode}");
+            Ok(())
+        }
         Command::InvitationLifetime { data_dir, days } => {
             let database = Database::open(&data_dir).await?;
             let mut tx = puxiri::db::admitted_write(database.pool()).await?;

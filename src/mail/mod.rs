@@ -205,6 +205,7 @@ impl MailSenderStore {
                 SELECT 1 FROM organization_invites WHERE id = ? AND accepted_at IS NULL
                 AND canceled_at IS NULL AND expires_at > ?
              ) THEN 'unknown' ELSE 'canceled' END WHERE invite_id = ? AND state = 'pending'
+             AND EXISTS(SELECT 1 FROM registration_policy WHERE mode='invite_only')
              RETURNING state, invite_url",
         )
         .bind(id)
@@ -264,7 +265,7 @@ impl MailSenderStore {
 
     pub async fn resume_invitations(&self) -> Result<(), MailError> {
         let pending: Vec<String> = sqlx::query_scalar(
-            "SELECT invite_id FROM invitation_delivery WHERE state = 'pending' ORDER BY invite_id LIMIT 32"
+            "SELECT invite_id FROM invitation_delivery WHERE state = 'pending' AND EXISTS(SELECT 1 FROM registration_policy WHERE mode='invite_only') ORDER BY invite_id LIMIT 32"
         ).fetch_all(&self.pool).await?;
         for id in pending {
             self.dispatch_invitation(&id).await?;

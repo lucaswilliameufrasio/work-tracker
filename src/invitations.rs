@@ -318,6 +318,7 @@ impl OrganizationInvitationStore {
         }
 
         let mut transaction = crate::db::admitted_write(&self.pool).await?;
+        require_invitations_enabled(&mut transaction).await?;
         let configured_days: Option<i64> =
             sqlx::query_scalar("SELECT days FROM invitation_lifetime WHERE id=1")
                 .fetch_optional(&mut **transaction)
@@ -804,6 +805,9 @@ pub(crate) async fn accept_pending_invitation_for_email(
     email_key: &str,
     now: DateTime<Utc>,
 ) -> Result<bool, OrganizationInvitationError> {
+    if !invitations_enabled(transaction).await? {
+        return Ok(false);
+    }
     let now_text = format_timestamp(now);
     let invitation = sqlx::query(
         "SELECT id, email, email_key, role, expires_at, accepted_at, canceled_at \
@@ -844,7 +848,8 @@ pub(crate) async fn accept_local_login_invitation(
     let invitation = match load_pending_invitation(transaction, token, now).await {
         Ok(invitation) => invitation,
         Err(
-            OrganizationInvitationError::InvalidToken
+            OrganizationInvitationError::Disabled
+            | OrganizationInvitationError::InvalidToken
             | OrganizationInvitationError::InvitationAlreadyAccepted
             | OrganizationInvitationError::InvitationNotPending
             | OrganizationInvitationError::InvitationExpired,
@@ -863,6 +868,7 @@ async fn load_pending_invitation(
     token: &OrganizationInvitationToken,
     now: DateTime<Utc>,
 ) -> Result<PendingOrganizationInvitation, OrganizationInvitationError> {
+    require_invitations_enabled(transaction).await?;
     let invitation = sqlx::query(
         "SELECT id, email, email_key, role, expires_at, accepted_at, canceled_at \
          FROM organization_invites WHERE organization_id = 1 AND token_hash = ?",
@@ -932,6 +938,23 @@ async fn ensure_invitation_email_is_unclaimed(
     Ok(())
 }
 
+async fn invitations_enabled(
+    tx: &mut Transaction<'_, sqlx::Sqlite>,
+) -> Result<bool, OrganizationInvitationError> {
+    Ok(
+        sqlx::query_scalar("SELECT mode='invite_only' FROM registration_policy WHERE id=1")
+            .fetch_one(&mut **tx)
+            .await?,
+    )
+}
+async fn require_invitations_enabled(
+    tx: &mut Transaction<'_, sqlx::Sqlite>,
+) -> Result<(), OrganizationInvitationError> {
+    if !invitations_enabled(tx).await? {
+        return Err(OrganizationInvitationError::Disabled);
+    }
+    Ok(())
+}
 async fn complete_invitation(
     transaction: &mut Transaction<'_, sqlx::Sqlite>,
     user_id: &str,
