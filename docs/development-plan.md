@@ -599,7 +599,7 @@ PT-BR e inglês no v1, preferência do usuário com fallback no locale da organi
 
 ## 15. Deploy, CLI e operação
 
-Comandos planejados: `puxiri serve`, `puxiri doctor`, `puxiri backup create`, `puxiri backup verify`, `puxiri admin recover` e `puxiri mcp stdio`. Restore offline usa fluxo documentado, não bypass de autorização.
+Disponíveis: `puxiri serve`, `puxiri doctor` (diagnóstico SQLite somente leitura) e `puxiri restore-remote` para réplica SQLite. Comandos planejados: `puxiri backup create`, `puxiri backup verify`, `puxiri admin recover` e `puxiri mcp stdio`. Restore offline usa fluxo documentado, não bypass de autorização.
 
 Container não root, filesystem raiz read only quando possível, volume `/data`, shutdown gracioso e healthcheck local. TLS no reverse proxy ou terminação dedicada; documentar URL externa e trust proxy. Sem Docker socket montado.
 
@@ -607,7 +607,7 @@ Docker Compose simples com um serviço Puxiri; reverse proxy opcional. Para MinI
 
 Uma imagem contém assets e executável. CI compila Linux amd64/arm64, roda testes, lint e build web; outros alvos depois. SQLite incluído no build quando necessário; “binário único” não significa ausência de bibliotecas de sistema sem validar o target.
 
-Entregue em 12–13/11/2026 ([ADR 0009](adr/0009-secrets-from-the-environment-and-uirapuru-deploy.md)): `Dockerfile` (distroless, não root, raiz read-only, volumes `/data` e `/var/tmp`), `compose.yaml` só com o Puxiri, `deploy/uirapuru/compose.yaml` para o Uirapuru (estratégia `recreate`, uma réplica) e o workflow `publish-image`, que publica `ghcr.io/lucaswilliameufrasio/puxiri` só para `linux/amd64` em tags `v*` (`v0.1.0` publicada). Segredos vêm do ambiente; a master key pode vir de `PUXIRI_MASTER_KEY_BASE64`. Ainda faltam: healthcheck no container (fica de fora para o Uirapuru não escolher blue-green), arm64, systemd e os comandos `doctor`/`backup`/`admin recover`/`mcp stdio`.
+Entregue em 12–13/11/2026 ([ADR 0009](adr/0009-secrets-from-the-environment-and-uirapuru-deploy.md)): `Dockerfile` (distroless, não root, raiz read-only, volumes `/data` e `/var/tmp`), `compose.yaml` só com o Puxiri, `deploy/uirapuru/compose.yaml` para o Uirapuru (estratégia `recreate`, uma réplica) e o workflow `publish-image`, que publica `ghcr.io/lucaswilliameufrasio/puxiri` só para `linux/amd64` em tags `v*` (`v0.1.0` publicada). Segredos vêm do ambiente; a master key pode vir de `PUXIRI_MASTER_KEY_BASE64`. A instalação nativa com `deploy/systemd/puxiri.service` está documentada no README. Ainda faltam arm64 e os comandos de backup portátil, recuperação administrativa e MCP stdio. O contêiner segue sem healthcheck para o Uirapuru não escolher blue-green.
 
 Upgrade: ler notas → backup verificado → parar processo → instalar binário → migrations → readiness. Não assumir que trocar para binário antigo desfaz migration. Downgrade via restore compatível. Sem atualização automática de binário pela UI no v1.
 

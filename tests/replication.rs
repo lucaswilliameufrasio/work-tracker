@@ -620,6 +620,14 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
         "must not overwrite an existing file"
     );
     assert_eq!(labels(&output), labels(&path));
+    let diagnostic = std::process::Command::new(env!("CARGO_BIN_EXE_puxiri"))
+        .args(["doctor", "--data-dir"])
+        .arg(install.path())
+        .output()
+        .unwrap();
+    assert!(diagnostic.status.success(), "{:?}", diagnostic.stderr);
+    let report: serde_json::Value = serde_json::from_slice(&diagnostic.stdout).unwrap();
+    assert_eq!(report["ok"], true);
     let recovered = Arc::new(Database::open(install.path()).await.unwrap());
     recovery_drill::verify(recovered, &key_path, item).await;
     eprintln!(
