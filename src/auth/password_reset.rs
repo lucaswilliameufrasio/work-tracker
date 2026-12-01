@@ -95,10 +95,16 @@ impl PasswordResetStore {
         email_address: &str,
         now: DateTime<Utc>,
     ) -> Result<Option<IssuedPasswordReset>, PasswordResetError> {
-        self.issue_for_recipient(email_address, None, now).await
+        let mut tx = crate::db::admitted_write(&self.pool).await?;
+        let issued = self
+            .issue_for_recipient(&mut tx, email_address, None, now)
+            .await?;
+        tx.commit().await?;
+        Ok(issued)
     }
     pub(crate) async fn issue_for_recipient(
         &self,
+        transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
         email_address: &str,
         email_id: Option<&str>,
         now: DateTime<Utc>,
@@ -114,8 +120,6 @@ impl PasswordResetStore {
         let token_id = Uuid::now_v7().to_string();
         let now_text = format_timestamp(now);
         let expires_at_text = format_timestamp(expires_at);
-        let mut transaction = crate::db::admitted_write(&self.pool).await?;
-
         let eligible = sqlx::query(
             "SELECT user_emails.id AS email_id, user_emails.user_id \
              FROM user_emails \
@@ -132,7 +136,6 @@ impl PasswordResetStore {
         .fetch_optional(&mut **transaction)
         .await?;
         let Some(eligible) = eligible else {
-            transaction.rollback().await?;
             return Ok(None);
         };
         let email_id: String = eligible.try_get("email_id")?;
@@ -159,7 +162,6 @@ impl PasswordResetStore {
         .bind(expires_at_text)
         .execute(&mut **transaction)
         .await?;
-        transaction.commit().await?;
         Ok(Some(IssuedPasswordReset {
             id: token_id,
             token,
@@ -235,6 +237,7 @@ impl PasswordResetStore {
             return Ok(None);
         }
 
+        cancel_pending_requests(&mut transaction, &current_row.user_id).await?;
         let revoked = sqlx::query(
             "UPDATE sessions SET revoked_at = ? \
              WHERE user_id = ? AND revoked_at IS NULL",
@@ -320,6 +323,15 @@ impl PasswordResetStore {
             .transpose()
             .map_err(PasswordResetError::Database)
     }
+}
+
+pub(crate) async fn cancel_pending_requests(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user_id: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE password_reset_requests SET pending=0 WHERE pending=1 AND email_id IN (SELECT id FROM user_emails WHERE user_id=?)")
+        .bind(user_id).execute(&mut **tx).await?;
+    Ok(())
 }
 
 struct PasswordResetRow {

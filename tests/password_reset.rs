@@ -119,7 +119,7 @@ async fn changing_a_password_invalidates_previously_issued_reset_tokens() {
     let directory = TempDir::new().unwrap();
     let db = local_installation(&directory).await;
     let email = "change@example.test";
-    let (user, _) = create_account(&db, email, "active", true, true).await;
+    let (user, email_id) = create_account(&db, email, "active", true, true).await;
     let resets = store(&db, PasswordService::default());
     let now = Utc::now();
     let pending = resets.issue_for_email(email, now).await.unwrap().unwrap();
@@ -127,6 +127,13 @@ async fn changing_a_password_invalidates_previously_issued_reset_tokens() {
         db.pool().clone(),
         PasswordService::default(),
     );
+    sqlx::query(
+        "INSERT INTO password_reset_requests(email_id,requested_at,pending) VALUES(?,'now',1)",
+    )
+    .bind(&email_id)
+    .execute(db.pool())
+    .await
+    .unwrap();
     credentials
         .set_password(
             Some(&user),
@@ -144,7 +151,33 @@ async fn changing_a_password_invalidates_previously_issued_reset_tokens() {
             .unwrap()
             .is_none()
     );
-    assert!(resets.issue_for_email(email, now).await.unwrap().is_some());
+    let queued: bool =
+        sqlx::query_scalar("SELECT pending FROM password_reset_requests WHERE email_id=?")
+            .bind(&email_id)
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert!(!queued);
+    let issued = resets.issue_for_email(email, now).await.unwrap().unwrap();
+    sqlx::query("UPDATE password_reset_requests SET pending=1 WHERE email_id=?")
+        .bind(&email_id)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    assert!(
+        resets
+            .reset_password(&issued.token, "another local password".into(), now)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let queued: bool =
+        sqlx::query_scalar("SELECT pending FROM password_reset_requests WHERE email_id=?")
+            .bind(&email_id)
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert!(!queued);
 }
 
 #[tokio::test]

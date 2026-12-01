@@ -91,6 +91,7 @@ impl CredentialStore {
         .execute(&mut **transaction)
         .await?;
 
+        super::password_reset::cancel_pending_requests(&mut transaction, user_id).await?;
         let revoked = sqlx::query(
             "UPDATE sessions SET revoked_at = ? \
              WHERE user_id = ? AND revoked_at IS NULL \

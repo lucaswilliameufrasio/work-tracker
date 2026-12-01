@@ -159,18 +159,20 @@ impl MailSenderStore {
                     .fetch_optional(&mut **tx)
                     .await?;
             let revision:Option<i64>=sqlx::query_scalar("SELECT MAX(revision) FROM mail_sender_revisions WHERE EXISTS(SELECT 1 FROM mail_sender)").fetch_one(&mut **tx).await?;
-            tx.commit().await?;
             let (Some(address), Some(revision)) = (recipient, revision) else {
+                tx.commit().await?;
                 continue;
             };
             if requested < format_timestamp(now - chrono::TimeDelta::minutes(30)) {
+                tx.commit().await?;
                 continue;
             }
-            let Some(reset) = resets
-                .issue_for_recipient(&address, Some(&id), now)
+            let reset = resets
+                .issue_for_recipient(&mut tx, &address, Some(&id), now)
                 .await
-                .map_err(|_| MailError::Unknown)?
-            else {
+                .map_err(|_| MailError::Unknown)?;
+            tx.commit().await?;
+            let Some(reset) = reset else {
                 continue;
             };
             let token = reset.token.expose();
