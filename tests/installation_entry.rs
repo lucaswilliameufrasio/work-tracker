@@ -558,7 +558,7 @@ async fn local_signup_requires_mailbox_proof_and_creates_no_membership_or_sessio
         .await
         .unwrap();
     let token = signup::issue(db.pool(), email, now).await.unwrap().unwrap();
-    sqlx::query("INSERT INTO denied_registration_domains(domain) VALUES('example.test')")
+    sqlx::query("INSERT INTO registration_domain_rules(domain) VALUES('example.test')")
         .execute(db.pool())
         .await
         .unwrap();
@@ -585,7 +585,20 @@ async fn local_signup_requires_mailbox_proof_and_creates_no_membership_or_sessio
         .await
         .unwrap()
     );
-    sqlx::query("DELETE FROM denied_registration_domains")
+    sqlx::query("INSERT INTO registration_domain_rules(domain,action) VALUES('school.example.test','allow')").execute(db.pool()).await.unwrap();
+    assert!(
+        signup::issue(db.pool(), "person@dept.school.example.test", now)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        signup::issue(db.pool(), "person@otherschool.example.test", now)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    sqlx::query("DELETE FROM registration_domain_rules")
         .execute(db.pool())
         .await
         .unwrap();

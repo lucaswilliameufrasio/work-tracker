@@ -58,13 +58,13 @@ pub enum Command {
         #[arg(long,value_parser=clap::value_parser!(i64).range(1..=365))]
         days: i64,
     },
-    /// Deny new accounts on a domain, or remove that rule.
+    /// Allow, deny, remove, or check a new-account domain rule.
     RegistrationDomain {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
         #[arg(long)]
         domain: String,
-        #[arg(long,value_parser=["deny","remove"])]
+        #[arg(long,value_parser=["allow","deny","remove","check"])]
         action: String,
     },
     /// Set the installation's registration mode.

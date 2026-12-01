@@ -26,14 +26,23 @@ pub(crate) async fn denied(
     let Some((_, domain)) = email_key.rsplit_once('@') else {
         return Ok(true);
     };
-    let domain = domain.trim_end_matches('.').to_ascii_lowercase();
-    sqlx::query_scalar(
+    let rule = matching_rule(tx, domain).await?;
+    Ok(rule.is_some_and(|(_, action)| action == "deny"))
+}
+
+/// The most specific explicit rule wins. Return its domain for diagnostics.
+pub async fn matching_rule(
+    tx: &mut Transaction<'_, Sqlite>,
+    domain: &str,
+) -> Result<Option<(String, String)>, sqlx::Error> {
+    sqlx::query_as(
         "WITH RECURSIVE suffix(name) AS (
             VALUES(?) UNION ALL SELECT substr(name,instr(name,'.')+1)
             FROM suffix WHERE instr(name,'.')>0
-        ) SELECT EXISTS(SELECT 1 FROM suffix JOIN denied_registration_domains ON domain=name)",
+        ) SELECT domain,action FROM suffix JOIN registration_domain_rules ON domain=name
+          ORDER BY length(domain) DESC LIMIT 1",
     )
-    .bind(domain)
-    .fetch_one(&mut **tx)
+    .bind(domain.trim_end_matches('.').to_ascii_lowercase())
+    .fetch_optional(&mut **tx)
     .await
 }

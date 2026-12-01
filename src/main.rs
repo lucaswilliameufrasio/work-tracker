@@ -201,15 +201,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 .ok_or("expected a DNS domain")?;
             let database = Database::open(&data_dir).await?;
             let mut tx = puxiri::db::admitted_write(database.pool()).await?;
-            let query = if action == "deny" {
-                "INSERT INTO denied_registration_domains(domain) VALUES(?) ON CONFLICT(domain) DO NOTHING"
+            if action == "check" {
+                match puxiri::auth::registration_domains::matching_rule(&mut tx, &domain).await? {
+                    Some((matched, decision)) => println!("{domain}: {decision} (rule: {matched})"),
+                    None => println!("{domain}: allow (no matching rule)"),
+                }
+            } else if action == "remove" {
+                sqlx::query("DELETE FROM registration_domain_rules WHERE domain=?")
+                    .bind(&domain)
+                    .execute(&mut **tx)
+                    .await?;
             } else {
-                "DELETE FROM denied_registration_domains WHERE domain=?"
-            };
-            sqlx::query(query).bind(&domain).execute(&mut **tx).await?;
+                sqlx::query("INSERT INTO registration_domain_rules(domain,action) VALUES(?,?) ON CONFLICT(domain) DO UPDATE SET action=excluded.action").bind(&domain).bind(&action).execute(&mut **tx).await?;
+            }
             tx.commit().await?;
             database.close().await;
-            println!("Registration domain rule: {action} {domain}");
+            if action != "check" {
+                println!("Registration domain rule: {action} {domain}");
+            }
             Ok(())
         }
         Command::InvitationLifetime { data_dir, days } => {
