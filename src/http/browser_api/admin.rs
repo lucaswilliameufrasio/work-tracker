@@ -580,16 +580,10 @@ async fn check_remote(
 ) -> Result<Response, ApiError> {
     let (parts, _) = request.into_parts();
     installation_admin(&state, &parts).await?;
-    let remote = state
-        .database
-        .remote_replica()
-        .ok_or_else(|| replication_error(ReplicationError::RemoteNotConfigured))?;
-    let _operation = state
-        .database
-        .replication_lock()
-        .try_lock()
-        .map_err(|_| replication_error(ReplicationError::Busy))?;
-    Ok(no_store(remote.check_capabilities().await))
+    let report = crate::replication::check_remote_access(state.database.clone())
+        .await
+        .map_err(replication_error)?;
+    Ok(no_store(report))
 }
 
 async fn restore(

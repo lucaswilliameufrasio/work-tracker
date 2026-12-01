@@ -340,6 +340,24 @@ pub(crate) struct AccessReport {
     probe_key: Option<String>,
 }
 
+/// Once a probe starts writing, finish its cleanup even if the HTTP request is dropped.
+pub(crate) async fn check_remote_access(
+    database: Arc<Database>,
+) -> Result<AccessReport, ReplicationError> {
+    let remote = database
+        .remote_replica()
+        .ok_or(ReplicationError::RemoteNotConfigured)?;
+    tokio::spawn(async move {
+        let _operation = database
+            .replication_lock()
+            .try_lock()
+            .map_err(|_| ReplicationError::Busy)?;
+        Ok(remote.check_capabilities().await)
+    })
+    .await
+    .map_err(|e| ReplicationError::Unavailable(io::Error::other(e)))?
+}
+
 async fn probe_body_matches(
     mut body: aws_sdk_s3::primitives::ByteStream,
     mut expected: &[u8],
@@ -1008,6 +1026,62 @@ mod tests {
             access_key_id: "AKIDEXAMPLE".into(),
             secret_access_key: "not-a-real-secret".into(),
         }
+    }
+
+    #[tokio::test]
+    async fn interrupted_admin_request_still_cleans_up_the_probe() {
+        use axum::{Router, http::StatusCode, routing::put};
+        let entered = Arc::new(tokio::sync::Notify::new());
+        let resume = Arc::new(tokio::sync::Notify::new());
+        let deleted = Arc::new(tokio::sync::Notify::new());
+        let store = Router::new().route(
+            "/{*key}",
+            put(|| async { StatusCode::OK })
+                .head({
+                    let entered = entered.clone();
+                    let resume = resume.clone();
+                    move || async move {
+                        entered.notify_one();
+                        resume.notified().await;
+                        StatusCode::FORBIDDEN
+                    }
+                })
+                .get(|| async { StatusCode::FORBIDDEN })
+                .delete({
+                    let deleted = deleted.clone();
+                    move || async move {
+                        deleted.notify_one();
+                        StatusCode::NO_CONTENT
+                    }
+                }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut settings = settings();
+        settings.endpoint = Some(format!("http://{}", listener.local_addr().unwrap()));
+        settings.path_style = true;
+        let server = tokio::spawn(async move { axum::serve(listener, store).await.unwrap() });
+        let directory = tempfile::tempdir().unwrap();
+        let database = Arc::new(
+            Database::open(directory.path())
+                .await
+                .unwrap()
+                .with_remote_replica(RemoteReplica::new(settings).unwrap()),
+        );
+        let request = tokio::spawn(check_remote_access(database.clone()));
+        tokio::time::timeout(Duration::from_secs(10), entered.notified())
+            .await
+            .unwrap();
+        request.abort();
+        assert!(request.await.is_err());
+        assert!(matches!(
+            check_remote_access(database.clone()).await,
+            Err(ReplicationError::Busy)
+        ));
+        resume.notify_one();
+        tokio::time::timeout(Duration::from_secs(10), deleted.notified())
+            .await
+            .unwrap();
+        server.abort();
     }
 
     #[tokio::test]
