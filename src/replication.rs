@@ -132,7 +132,7 @@ impl fmt::Debug for RemoteSettings {
             .field("bucket", &self.bucket)
             .field("prefix", &self.prefix)
             .field("region", &self.region)
-            .field("endpoint", &self.endpoint)
+            .field("custom_endpoint", &self.endpoint.is_some())
             .field("path_style", &self.path_style)
             .finish_non_exhaustive()
     }
@@ -777,25 +777,27 @@ fn validate_prefix(prefix: &str) -> io::Result<()> {
 
 /// Plain HTTP is accepted only on loopback, for a local S3-compatible test server.
 fn validate_endpoint(endpoint: &str) -> io::Result<()> {
-    let host = if let Some(rest) = endpoint.strip_prefix("https://") {
-        rest
-    } else if let Some(rest) = endpoint.strip_prefix("http://") {
-        let loopback = ["127.0.0.1", "localhost", "[::1]"].iter().any(|host| {
-            rest == *host
-                || rest.starts_with(&format!("{host}:"))
-                || rest.starts_with(&format!("{host}/"))
-        });
-        if !loopback {
-            return Err(invalid_input(
-                "the S3 endpoint must use HTTPS unless it is on loopback",
-            ));
-        }
-        rest
-    } else {
+    let Some((scheme, rest)) = endpoint.split_once("://") else {
         return Err(invalid_input("the S3 endpoint must be an http(s) URL"));
     };
-    if host.is_empty() || host.contains('@') || host.chars().any(|c| c.is_control() || c == ' ') {
+    if !matches!(scheme, "http" | "https")
+        || rest.starts_with('/')
+        || endpoint.contains(['\\', '@', '?', '#'])
+        || endpoint
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
         return Err(invalid_input("the S3 endpoint is invalid"));
+    }
+    let url =
+        reqwest::Url::parse(endpoint).map_err(|_| invalid_input("the S3 endpoint is invalid"))?;
+    let host = url
+        .host_str()
+        .ok_or_else(|| invalid_input("the S3 endpoint needs a host"))?;
+    if scheme == "http" && !matches!(host, "localhost" | "127.0.0.1" | "[::1]") {
+        return Err(invalid_input(
+            "the S3 endpoint must use HTTPS unless it is on loopback",
+        ));
     }
     Ok(())
 }
@@ -893,6 +895,10 @@ mod tests {
             "http://localhost.example.test",
             "ftp://s3.example.test",
             "https://user:pass@s3.example.test",
+            "https://s3.example.test/?token=fixture",
+            "https://s3.example.test/#fragment",
+            "https:///some/path",
+            "http://localhost:bad-port",
             "https://",
         ] {
             let mut bad = settings();
