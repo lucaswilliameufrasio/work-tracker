@@ -530,6 +530,7 @@ fn remote_replica(
             .ok_or_else(|| format!("{name} is required when the replication S3 bucket is set"))
     };
     let settings = puxiri::replication::RemoteSettings {
+        operation_timeout: std::time::Duration::from_secs(args.timeout_seconds),
         bucket,
         prefix: args.prefix,
         region: args.region,

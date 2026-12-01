@@ -208,6 +208,9 @@ impl ReplicationScheduleArgs {
 /// `PUXIRI_REPLICATION_S3_SECRET_ACCESS_KEY`, never from command-line flags.
 #[derive(Debug, Clone, clap::Args)]
 pub struct ReplicationS3Args {
+    /// Deadline in seconds for each S3 SDK operation, including retries.
+    #[arg(long="replication-s3-timeout-seconds",env="PUXIRI_REPLICATION_S3_TIMEOUT_SECONDS",default_value_t=300,value_parser=clap::value_parser!(u64).range(1..=86400))]
+    pub timeout_seconds: u64,
     /// Bucket that receives the replication chain. Uploads stay off when unset.
     #[arg(long = "replication-s3-bucket", env = "PUXIRI_REPLICATION_S3_BUCKET")]
     pub bucket: Option<String>,
@@ -322,6 +325,8 @@ mod tests {
             "--replication-s3-endpoint",
             "http://127.0.0.1:9000",
             "--replication-s3-path-style",
+            "--replication-s3-timeout-seconds",
+            "15",
         ])
         .unwrap();
         let Command::Serve { replication_s3, .. } = cli.command else {
@@ -333,6 +338,18 @@ mod tests {
             Some("http://127.0.0.1:9000")
         );
         assert!(replication_s3.path_style);
+        assert_eq!(replication_s3.timeout_seconds, 15);
+        for value in ["0", "86401"] {
+            assert!(
+                Cli::try_parse_from([
+                    "puxiri",
+                    "check-replication-s3",
+                    "--replication-s3-timeout-seconds",
+                    value
+                ])
+                .is_err()
+            );
+        }
         assert!(
             Cli::try_parse_from(["puxiri", "serve", "--replication-s3-secret-access-key", "x"])
                 .is_err()

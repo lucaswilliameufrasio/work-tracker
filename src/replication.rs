@@ -116,6 +116,7 @@ pub struct RemoteStatus {
 
 /// Operator-provided settings for an S3-compatible destination.
 pub struct RemoteSettings {
+    pub operation_timeout: Duration,
     pub bucket: String,
     pub prefix: String,
     pub region: String,
@@ -140,6 +141,7 @@ impl fmt::Debug for RemoteSettings {
 
 /// An S3-compatible destination for the local repository.
 pub struct RemoteReplica {
+    operation_timeout: Duration,
     client: aws_sdk_s3::Client,
     store: S3Store,
     bucket: String,
@@ -163,6 +165,7 @@ impl fmt::Debug for RemoteReplica {
 impl RemoteReplica {
     pub fn new(settings: RemoteSettings) -> io::Result<Self> {
         let RemoteSettings {
+            operation_timeout,
             bucket,
             prefix,
             region,
@@ -190,6 +193,11 @@ impl RemoteReplica {
             None => format!("s3:aws:{region}:{bucket}"),
         };
         let mut config = aws_sdk_s3::Config::builder()
+            .timeout_config(
+                aws_sdk_s3::config::timeout::TimeoutConfig::builder()
+                    .operation_timeout(operation_timeout)
+                    .build(),
+            )
             .behavior_version_latest()
             .region(Region::new(region))
             .force_path_style(path_style)
@@ -207,6 +215,7 @@ impl RemoteReplica {
         let store = S3Store::new(client.clone(), &bucket)
             .map_err(|error| invalid_input(&error.to_string()))?;
         Ok(Self {
+            operation_timeout,
             client,
             store,
             bucket,
@@ -248,11 +257,11 @@ impl RemoteReplica {
             .send()
             .await;
         let matches = match read {
-            Ok(object) => object
-                .body
-                .collect()
+            Ok(object) => tokio::time::timeout(self.operation_timeout, object.body.collect())
                 .await
-                .is_ok_and(|bytes| bytes.into_bytes().as_ref() == payload.as_bytes()),
+                .is_ok_and(|result| {
+                    result.is_ok_and(|bytes| bytes.into_bytes().as_ref() == payload.as_bytes())
+                }),
             Err(_) => false,
         };
         let delete = self
@@ -909,6 +918,7 @@ mod tests {
     fn settings() -> RemoteSettings {
         RemoteSettings {
             bucket: "puxiri-replica".into(),
+            operation_timeout: Duration::from_secs(30),
             prefix: "installations/main".into(),
             region: "auto".into(),
             endpoint: Some("https://account.r2.example.test".into()),

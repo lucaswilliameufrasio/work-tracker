@@ -183,6 +183,7 @@ fn labels(path: &Path) -> Vec<String> {
 
 fn remote_settings(endpoint: &str, bucket: &str) -> replication::RemoteSettings {
     replication::RemoteSettings {
+        operation_timeout: Duration::from_secs(30),
         bucket: bucket.to_owned(),
         prefix: "installations/test".to_owned(),
         region: "us-east-1".to_owned(),
@@ -215,6 +216,10 @@ async fn insert_probe(database: &Database, id: i64, label: &str) {
 fn replication_cli(settings: &replication::RemoteSettings) -> std::process::Command {
     let mut cli = std::process::Command::new(env!("CARGO_BIN_EXE_puxiri"));
     cli.env("PUXIRI_REPLICATION_S3_BUCKET", &settings.bucket)
+        .env(
+            "PUXIRI_REPLICATION_S3_TIMEOUT_SECONDS",
+            settings.operation_timeout.as_secs().to_string(),
+        )
         .env("PUXIRI_REPLICATION_S3_PREFIX", &settings.prefix)
         .env("PUXIRI_REPLICATION_S3_REGION", &settings.region)
         .env(

@@ -111,6 +111,7 @@ Tudo vem do ambiente, segredos inclusive. Ciphera, Infisical e Vault entram pelo
 | `PUXIRI_REPLICATION_GENERATION_HOURS` | `24` | Idade em que começa uma geração nova, a partir de um snapshot. |
 | `PUXIRI_REPLICATION_RETAIN_GENERATIONS` | `7` | Gerações mantidas no S3. |
 | `PUXIRI_REPLICATION_S3_BUCKET` | — | Liga o envio para S3. Também: `_PREFIX`, `_REGION`, `_ENDPOINT`, `_PATH_STYLE`. |
+| `PUXIRI_REPLICATION_S3_TIMEOUT_SECONDS` | `300` | Prazo por operação do SDK S3, incluindo retentativas (1–86400 segundos). Não limita a duração total de uma captura ou restauração. |
 | `PUXIRI_REPLICATION_S3_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | — | Credenciais do S3, só por ambiente. |
 | `RUST_LOG` | `info` | Nível dos logs (JSON). |
 
