@@ -47,20 +47,34 @@ impl Verification {
 /// Redeem a checkbox response once, without forwarding an address or retrying
 /// an ambiguous request. A successful diagnostic consumes the response.
 pub async fn verify(secret: &str, response: &str, hostname: &str) -> Result<(), VerificationError> {
-    if secret.is_empty()
-        || response.is_empty()
-        || response.len() > 8192
-        || super::registration_domains::normalize_domain(hostname).is_none()
-    {
+    verify_at(
+        "https://www.google.com/recaptcha/api/siteverify",
+        secret,
+        response,
+        hostname,
+    )
+    .await
+}
+
+async fn verify_at(
+    endpoint: &str,
+    secret: &str,
+    response: &str,
+    hostname: &str,
+) -> Result<(), VerificationError> {
+    let hostname = super::registration_domains::normalize_domain(hostname)
+        .ok_or(VerificationError::Rejected)?;
+    if secret.is_empty() || response.is_empty() || response.len() > 8192 {
         return Err(VerificationError::Rejected);
     }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
         .build()
         .map_err(|_| VerificationError::Unavailable)?;
     let mut reply = client
-        .post("https://www.google.com/recaptcha/api/siteverify")
+        .post(endpoint)
         .form(&[("secret", secret), ("response", response)])
         .send()
         .await
@@ -81,12 +95,47 @@ pub async fn verify(secret: &str, response: &str, hostname: &str) -> Result<(), 
     }
     let verification: Verification =
         serde_json::from_slice(&body).map_err(|_| VerificationError::Unavailable)?;
-    verification.check(hostname, Utc::now())
+    verification.check(&hostname, Utc::now())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn posts_once_per_check_and_respects_provider_rejection() {
+        use axum::{Form, Json, Router, routing::post};
+        use std::{
+            collections::HashMap,
+            sync::{
+                Arc,
+                atomic::{AtomicUsize, Ordering},
+            },
+        };
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let app=Router::new().route("/siteverify",post(move |Form(fields): Form<HashMap<String,String>>|{
+            let counter=counter.clone();
+            async move {
+                assert_eq!(fields.len(),2);
+                assert_eq!(fields["secret"],"fixture +&");
+                assert_eq!(fields["response"],"test=token");
+                let first=counter.fetch_add(1,Ordering::SeqCst)==0;
+                Json(serde_json::json!({"success":first,"hostname":"tracker.example.test","challenge_ts":Utc::now().to_rfc3339()}))
+            }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/siteverify", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        verify_at(&url, "fixture +&", "test=token", "TRACKER.example.test.")
+            .await
+            .unwrap();
+        assert!(matches!(
+            verify_at(&url, "fixture +&", "test=token", "tracker.example.test").await,
+            Err(VerificationError::Rejected)
+        ));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        server.abort();
+    }
     #[test]
     fn requires_current_checkbox_success_on_the_configured_host() {
         let now = Utc::now();
