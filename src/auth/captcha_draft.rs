@@ -198,11 +198,20 @@ pub async fn configure_flows(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut tx = crate::db::admitted_write(pool).await?;
     let query = if enable {
+        let unchanged:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM signup_captcha a JOIN captcha_draft d ON d.revision=a.revision WHERE a.revision=? AND d.tested_at IS NOT NULL AND a.protect_recovery=? AND a.protect_login=?)")
+            .bind(revision.to_string()).bind(recovery).bind(login).fetch_one(&mut **tx).await?;
+        if unchanged {
+            return Ok(());
+        }
         "INSERT OR REPLACE INTO signup_captcha(singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login) SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,?2,?3 FROM captcha_draft WHERE revision=?1 AND tested_at IS NOT NULL"
     } else {
         "DELETE FROM signup_captcha WHERE revision=?"
     };
     let mut change = sqlx::query(query).bind(revision.to_string());
+    sqlx::query("DELETE FROM previous_captcha")
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("INSERT INTO previous_captcha SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login FROM signup_captcha").execute(&mut **tx).await?;
     if enable {
         change = change.bind(recovery).bind(login);
     }
@@ -215,6 +224,30 @@ pub async fn configure_flows(
         .bind(super::time::format_timestamp(chrono::Utc::now()))
         .bind(enable && recovery)
         .bind(enable && login)
+        .execute(&mut **tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn rollback(pool: &SqlitePool, expected: Uuid) -> Result<(), Box<dyn std::error::Error>> {
+    let mut tx = crate::db::admitted_write(pool).await?;
+    let latest: Option<(String, bool)> = sqlx::query_as(
+        "SELECT revision,is_rollback FROM signup_captcha_changes ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    if latest != Some((expected.to_string(), false)) {
+        return Err("latest CAPTCHA change does not match the requested revision".into());
+    }
+    let restored=sqlx::query("INSERT OR REPLACE INTO signup_captcha(singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login)
+        SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login FROM previous_captcha").execute(&mut **tx).await?;
+    if restored.rows_affected() != 1 {
+        return Err("no previous active CAPTCHA configuration".into());
+    }
+    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery,protect_login,is_rollback)
+        SELECT revision,'activate',?,protect_recovery,protect_login,1 FROM previous_captcha").bind(super::time::format_timestamp(chrono::Utc::now())).execute(&mut **tx).await?;
+    sqlx::query("DELETE FROM previous_captcha")
         .execute(&mut **tx)
         .await?;
     tx.commit().await?;
@@ -397,5 +430,10 @@ mod tests {
         );
         verify_signup(pool, &key, None).await.unwrap();
         server.abort();
+        assert!(rollback(pool, Uuid::now_v7()).await.is_err());
+        rollback(pool, revision).await.unwrap();
+        assert!(verify_request(pool, &key, None, true).await.is_err());
+        assert!(suspicious_login(pool, &key, peer, None, now).await.is_err());
+        assert!(rollback(pool, revision).await.is_err());
     }
 }

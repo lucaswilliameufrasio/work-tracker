@@ -64,6 +64,8 @@ Para exigir o mesmo CAPTCHA também em **Esqueci minha senha**, acrescente `--pr
 
 Use `--protect-login` para pedir um desafio no login local após três falhas do mesmo IP de conexão dentro da janela de 15 minutos. O formulário exibe o widget quando o servidor exige a verificação. No Turnstile, a ação é `login`. Um desafio aceito não substitui senha, TOTP ou limites de tentativas. As duas opções podem ser combinadas.
 
+Se uma troca de configuração causar problemas, pare o servidor e execute `puxiri signup-captcha --action rollback --revision REVISAO_DA_ULTIMA_ALTERACAO`. O comando restaura a última configuração ativa anterior, inclusive credencial e fluxos, sem exigir um novo desafio. Funciona também após `disable`; repetir o rollback não alterna configurações. Na primeira ativação ainda não há uma configuração anterior: use `disable` para desligá-la.
+
 A sessão inicial de setup permite configurar a instalação. Para entrar novamente por senha, um administrador da instalação precisa ter o autenticador ativo, inclusive se a conta foi criada antes desta exigência. Membros sem o privilégio de administração da instalação podem continuar entrando apenas com senha se não tiverem ativado o autenticador.
 
 Após confirmar a ativação pelo terminal, guarde os oito códigos de recuperação em local privado fora do servidor. Eles são exibidos uma vez; o SQLite guarda apenas os hashes. Esses códigos não são aceitos no campo de login do autenticador.

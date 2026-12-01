@@ -57,14 +57,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
             action,
         } => {
             let db = Database::open(&data_dir).await?;
-            puxiri::auth::captcha_draft::configure_flows(
-                db.pool(),
-                revision,
-                action == "activate",
-                protect_recovery,
-                protect_login,
-            )
-            .await?;
+            if action == "rollback" {
+                if protect_recovery || protect_login {
+                    return Err("rollback restores the saved flows; omit protection flags".into());
+                }
+                puxiri::auth::captcha_draft::rollback(db.pool(), revision).await?;
+            } else {
+                puxiri::auth::captcha_draft::configure_flows(
+                    db.pool(),
+                    revision,
+                    action == "activate",
+                    protect_recovery,
+                    protect_login,
+                )
+                .await?;
+            }
             db.close().await;
             println!("Signup CAPTCHA: {action} {revision}");
             Ok(())

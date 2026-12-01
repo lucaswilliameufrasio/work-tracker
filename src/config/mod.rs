@@ -70,7 +70,7 @@ pub enum Command {
         data_dir: PathBuf,
         #[arg(long)]
         revision: uuid::Uuid,
-        #[arg(long,value_parser=["activate","disable"])]
+        #[arg(long,value_parser=["activate","disable","rollback"])]
         action: String,
     },
     /// Test the saved draft revision using a fresh widget response on stdin.
