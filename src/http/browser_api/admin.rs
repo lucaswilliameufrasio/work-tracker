@@ -27,6 +27,7 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
         .route("/api/v1/admin/overview", get(overview))
         .route("/api/v1/admin/registration/domain", post(domain_policy))
         .route("/api/v1/admin/registration/mode", post(registration_mode))
+        .route("/api/v1/admin/captcha/disable", post(disable_captcha))
         .route("/api/v1/admin/people", get(people))
         .route("/api/v1/admin/people/{person_id}/ban", post(ban_person))
         .route("/api/v1/admin/people/{person_id}/unban", post(unban_person))
@@ -704,6 +705,54 @@ async fn registration_mode(
     }
     tx.commit().await.map_err(|_| storage_unavailable())?;
     Ok(no_store(serde_json::json!({"mode":input.mode})))
+}
+
+async fn disable_captcha(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Input {
+        revision: uuid::Uuid,
+        expected_change: i64,
+    }
+    let (parts, body) = request.into_parts();
+    let token = authenticated_token(&state, &parts).await?;
+    if parts.uri.query().is_some() {
+        return Err(malformed_query());
+    }
+    let input: Input = read_json(body).await?;
+    let mut tx = crate::db::admitted_write(state.database.pool())
+        .await
+        .map_err(|_| storage_unavailable())?;
+    authorize_settings(&state, &mut tx, &token).await?;
+    crate::auth::captcha_draft::configure_in_transaction(
+        &mut tx,
+        input.revision,
+        false,
+        crate::auth::captcha_draft::CaptchaFlows {
+            signup: false,
+            recovery: false,
+            login: false,
+        },
+        Some(input.expected_change),
+    )
+    .await
+    .map_err(|err| {
+        if err.is::<sqlx::Error>() {
+            storage_unavailable()
+        } else {
+            ApiError::new(
+                StatusCode::CONFLICT,
+                "captcha_changed",
+                "Review the current CAPTCHA configuration",
+                false,
+            )
+        }
+    })?;
+    tx.commit().await.map_err(|_| storage_unavailable())?;
+    Ok(no_store(ChangeBody { changed: true }))
 }
 
 async fn authorize_settings(

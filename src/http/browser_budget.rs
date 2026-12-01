@@ -321,7 +321,9 @@ fn json_admission(method: &axum::http::Method, path: &str) -> JsonAdmission {
             )
             | (
                 &axum::http::Method::POST,
-                "/api/v1/admin/registration/domain" | "/api/v1/admin/registration/mode"
+                "/api/v1/admin/registration/domain"
+                    | "/api/v1/admin/registration/mode"
+                    | "/api/v1/admin/captcha/disable"
             )
             | (
                 &axum::http::Method::POST,

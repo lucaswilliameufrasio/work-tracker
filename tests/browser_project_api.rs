@@ -539,6 +539,8 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     r#"{"email":"invitee@example.test","role":"member","projects":[]}"#.to_owned()
                 } else if operation_id == "registrationDomainPolicy" {
                     r#"{"action":"deny","domain":"example.invalid"}"#.to_owned()
+                } else if operation_id == "disableActiveCaptcha" {
+                    serde_json::json!({"revision":Uuid::now_v7(),"expected_change":0}).to_string()
                 } else if operation_id == "setRegistrationMode" {
                     r#"{"mode":"invite_only"}"#.to_owned()
                 } else if operation_id == "replaceMailSender" {
@@ -572,7 +574,12 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
             }
             let response = app.clone().oneshot(req).await.unwrap();
             let status = documented_success(operation);
-            if matches!(
+            if operation_id == "disableActiveCaptcha" {
+                assert_eq!(
+                    json(response, StatusCode::CONFLICT).await["code"],
+                    "captcha_changed"
+                );
+            } else if matches!(
                 operation_id,
                 "restoreRemoteReplication" | "checkRemoteReplication"
             ) {

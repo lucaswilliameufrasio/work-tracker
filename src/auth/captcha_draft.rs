@@ -220,6 +220,19 @@ pub async fn configure_if_current(
     flows: CaptchaFlows,
     expected_change: Option<i64>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let mut tx = crate::db::admitted_write(pool).await?;
+    configure_in_transaction(&mut tx, revision, enable, flows, expected_change).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub(crate) async fn configure_in_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    revision: Uuid,
+    enable: bool,
+    flows: CaptchaFlows,
+    expected_change: Option<i64>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let CaptchaFlows {
         signup,
         recovery,
@@ -228,8 +241,7 @@ pub async fn configure_if_current(
     if enable && !(signup || recovery || login) {
         return Err("select at least one CAPTCHA flow".into());
     }
-    let mut tx = crate::db::admitted_write(pool).await?;
-    check_change(&mut tx, expected_change).await?;
+    check_change(tx, expected_change).await?;
     let query = if enable {
         let unchanged:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM signup_captcha a JOIN captcha_draft d ON d.revision=a.revision WHERE a.revision=? AND d.tested_at IS NOT NULL AND a.protect_recovery=? AND a.protect_login=? AND a.protect_signup=?)")
             .bind(revision.to_string()).bind(recovery).bind(login).bind(signup).fetch_one(&mut **tx).await?;
@@ -260,7 +272,6 @@ pub async fn configure_if_current(
         .bind(enable && signup)
         .execute(&mut **tx)
         .await?;
-    tx.commit().await?;
     Ok(())
 }
 

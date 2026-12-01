@@ -34,6 +34,7 @@
     | 'ban'
     | 'unban'
     | 'domain'
+    | 'disable-captcha'
     | 'registration';
 
   type Person = {
@@ -569,7 +570,7 @@
   async function mutate(
     action: Action,
     path: string,
-    body: Record<string, string>,
+    body: Record<string, string | number>,
     success: string,
   ): Promise<void> {
     const panel = panelOf(view);
@@ -594,7 +595,10 @@
         return;
       }
       if (!response.ok) {
-        if (action === 'registration' && response.status === 409) {
+        if (
+          (action === 'registration' || action === 'disable-captcha') &&
+          response.status === 409
+        ) {
           const current = await load();
           if (current.type === 'ready') {
             view = {
@@ -602,7 +606,9 @@
               panel: {
                 ...current.panel,
                 notice:
-                  'O modo de cadastro mudou. Confira o modo atual antes de tentar novamente.',
+                  action === 'disable-captcha'
+                    ? 'A configuração de CAPTCHA mudou. Confira a revisão atual.'
+                    : 'O modo de cadastro mudou. Confira o modo atual antes de tentar novamente.',
               },
             };
           }
@@ -823,6 +829,31 @@
             ', ',
           )}. Revisão ativa: <code>{panel.activeCaptcha.revision}</code>.
         </p>
+        {#if panel.lastCaptchaChange}
+          <button
+            type="button"
+            disabled={busy}
+            onclick={() => {
+              if (
+                panel.activeCaptcha &&
+                panel.lastCaptchaChange &&
+                globalThis.confirm(
+                  'Desativar o CAPTCHA em todos os fluxos protegidos?',
+                )
+              ) {
+                void mutate(
+                  'disable-captcha',
+                  '/api/v1/admin/captcha/disable',
+                  {
+                    revision: panel.activeCaptcha.revision,
+                    expected_change: panel.lastCaptchaChange.changeNumber,
+                  },
+                  'CAPTCHA desativado em todos os fluxos.',
+                );
+              }
+            }}>Desativar CAPTCHA</button
+          >
+        {/if}
       {:else}
         <p>CAPTCHA desativado.</p>
       {/if}

@@ -951,6 +951,7 @@ pub fn browser_document() -> Value {
         &["mode"],
     );
     document["components"]["schemas"]["RegistrationMode"] = mode.clone();
+    document["paths"]["/api/v1/admin/captcha/disable"] = json!({"post":authenticated_mutation("disableActiveCaptcha","AccountChange","200","Disable the active CAPTCHA revision and record the change. A stale change number or revision returns 409.",object(json!({"revision":{"type":"string","format":"uuid"},"expected_change":{"type":"integer","minimum":0}}),&["revision","expected_change"]),vec![])});
     let mut mode_input = mode;
     mode_input["properties"]["expected_mode"] = mode_input["properties"]["mode"].clone();
     document["paths"]["/api/v1/admin/registration/mode"] = json!({"post":authenticated_mutation("setRegistrationMode","RegistrationMode","200","Change installation registration mode. Supply expected_mode to reject stale changes.",mode_input,vec![])});

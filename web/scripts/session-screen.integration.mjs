@@ -129,7 +129,7 @@ try {
     assert.equal(sessionCookie.httpOnly, true);
     assert.equal(sessionCookie.sameSite, 'Lax');
     assert.equal(sessionCookie.path, '/');
-    if (fixture.kind === 'domain-admin') {
+    if (fixture.kind === 'captcha-admin') {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
       await expect(
@@ -144,6 +144,10 @@ try {
       );
       await expect(probe).toContainText('Limpeza pelo Puxiri não confirmada.');
       await expect(probe).toContainText('Chave de teste: replica/checks/');
+      page.once('dialog', (dialog) => dialog.accept());
+      await page
+        .getByRole('button', { name: 'Desativar CAPTCHA', exact: true })
+        .click();
       await expect(
         page.getByText('CAPTCHA desativado.', { exact: true }),
       ).toBeVisible();
@@ -155,6 +159,13 @@ try {
           /Rascunho de CAPTCHA: turnstile em signup\.example\.test \(aguardando teste\)/,
         ),
       ).toBeVisible();
+      assert.deepEqual(external, []);
+      await context.close();
+      continue;
+    }
+    if (fixture.kind === 'domain-admin') {
+      const page = await context.newPage();
+      await page.goto(`${origin}/gestao`);
       const stalePage = await context.newPage();
       await stalePage.goto(`${origin}/gestao`);
       await stalePage

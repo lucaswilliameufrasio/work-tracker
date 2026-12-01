@@ -454,10 +454,8 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
     puxiri::auth::captcha_draft::set_signup(database.pool(), previous, true)
         .await
         .unwrap();
-    puxiri::auth::captcha_draft::set_signup(database.pool(), previous, false)
-        .await
-        .unwrap();
-    fixtures.push(json!({"kind":"domain-admin","token":admin_session.token.expose(),"disabled_revision":previous}));
+    fixtures.insert(0,json!({"kind":"captcha-admin","token":admin_session.token.expose(),"disabled_revision":previous}));
+    fixtures.push(json!({"kind":"domain-admin","token":admin_session.token.expose()}));
     puxiri::auth::captcha_draft::save(
         database.pool(),
         &key,
