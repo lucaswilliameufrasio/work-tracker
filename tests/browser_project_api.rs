@@ -537,6 +537,8 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     serde_json::json!({"id":invite.id}).to_string()
                 } else if operation_id == "createInvitation" {
                     r#"{"email":"invitee@example.test","role":"member","projects":[]}"#.to_owned()
+                } else if operation_id == "registrationDomainPolicy" {
+                    r#"{"action":"deny","domain":"example.invalid"}"#.to_owned()
                 } else if operation_id == "replaceMailSender" {
                     r#"{"provider":"sabia","api_key":"contract-mail-key","template":"organization-invite","origin":"https://sabia.example.test"}"#.to_owned()
                 } else if operation_id == "replaceMcpGrant" {

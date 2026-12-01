@@ -237,6 +237,7 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
         ("/api/v1/admin/projects", "get"),
         ("/api/v1/admin/projects", "head"),
         ("/api/v1/admin/overview", "get"),
+        ("/api/v1/admin/registration/domain", "post"),
         ("/api/v1/admin/overview", "head"),
         ("/api/v1/admin/people", "get"),
         ("/api/v1/admin/people", "head"),

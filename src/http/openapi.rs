@@ -914,6 +914,11 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    document["components"]["schemas"]["DomainDecision"] = object(
+        json!({"domain":{"type":"string"},"decision":{"type":"string","enum":["allow","deny"]},"matched":{"oneOf":[{"type":"string"},{"type":"null"}]}}),
+        &["domain", "decision", "matched"],
+    );
+    document["paths"]["/api/v1/admin/registration/domain"] = json!({"post":authenticated_mutation("registrationDomainPolicy","DomainDecision","200","Check or change an explicit registration domain rule as installation administrator.",object(json!({"domain":{"type":"string"},"action":{"type":"string","enum":["check","allow","deny","remove"]}}),&["domain","action"]),vec![])});
     document["components"]["schemas"]["PendingSignup"] = object(
         json!({"pending":{"type":"boolean","const":true}}),
         &["pending"],

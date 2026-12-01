@@ -22,7 +22,13 @@
   };
 
   type Action =
-    'capture' | 'restore' | 'remote-restore' | 'mail' | 'ban' | 'unban';
+    | 'capture'
+    | 'restore'
+    | 'remote-restore'
+    | 'mail'
+    | 'ban'
+    | 'unban'
+    | 'domain';
 
   type Person = {
     userId: string;
@@ -84,6 +90,8 @@
   let view = $state<View>({ type: 'checking' });
   let csrf = $state<string | undefined>(undefined);
   let provider = $state('sabia');
+  let domain = $state('');
+  let domainAction = $state('check');
   let apiKey = $state('');
   let fromAddress = $state('');
   let fromName = $state('');
@@ -477,6 +485,18 @@
       const payload: unknown = await response.json();
       let notice = success;
       if (
+        action === 'domain' &&
+        record(payload) &&
+        typeof payload.domain === 'string' &&
+        (payload.decision === 'allow' || payload.decision === 'deny')
+      ) {
+        const reason =
+          typeof payload.matched === 'string'
+            ? `regra: ${payload.matched}`
+            : 'nenhuma regra correspondente';
+        notice = `${payload.domain}: cadastro ${payload.decision === 'allow' ? 'permitido' : 'bloqueado'} (${reason}).`;
+      }
+      if (
         (action === 'restore' || action === 'remote-restore') &&
         record(payload) &&
         typeof payload.file_name === 'string'
@@ -652,6 +672,40 @@
 
     <section aria-labelledby="overview-title">
       <h2 id="overview-title">Instalação</h2>
+      <form
+        onsubmit={(event) => {
+          event.preventDefault();
+          void mutate(
+            'domain',
+            '/api/v1/admin/registration/domain',
+            { domain, action: domainAction },
+            'Política consultada.',
+          );
+        }}
+      >
+        <label
+          >Domínio de cadastro<input
+            required
+            maxlength="254"
+            bind:value={domain}
+            placeholder="exemplo.org"
+          /></label
+        >
+        <label
+          >Ação no domínio<select bind:value={domainAction}
+            ><option value="check">Consultar regra efetiva</option><option
+              value="deny">Bloquear novas contas</option
+            ><option value="allow">Permitir novas contas</option><option
+              value="remove">Remover regra explícita</option
+            ></select
+          ></label
+        >
+        <button disabled={busy} type="submit"
+          >{domainAction === 'check'
+            ? 'Consultar domínio'
+            : 'Aplicar regra'}</button
+        >
+      </form>
       <p>
         Cadastro: {panel.registrationMode === 'open'
           ? 'aberto, com aprovação'

@@ -25,6 +25,7 @@ use super::{
 pub(super) fn routes() -> Router<Arc<BrowserState>> {
     Router::new()
         .route("/api/v1/admin/overview", get(overview))
+        .route("/api/v1/admin/registration/domain", post(domain_policy))
         .route("/api/v1/admin/people", get(people))
         .route("/api/v1/admin/people/{person_id}/ban", post(ban_person))
         .route("/api/v1/admin/people/{person_id}/unban", post(unban_person))
@@ -595,6 +596,66 @@ async fn installation_admin(
     Ok(actor.user_id().to_owned())
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DomainPolicyInput {
+    domain: String,
+    action: String,
+}
+
+async fn domain_policy(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    let (parts, body) = request.into_parts();
+    let token = authenticated_token(&state, &parts).await?;
+    if parts.uri.query().is_some() {
+        return Err(malformed_query());
+    }
+    let input: DomainPolicyInput = read_json(body).await?;
+    let domain = crate::auth::registration_domains::normalize_domain(&input.domain)
+        .ok_or_else(|| ApiError::invalid_field("domain", "Use a DNS domain"))?;
+    let mut tx = crate::db::admitted_write(state.database.pool())
+        .await
+        .map_err(|_| storage_unavailable())?;
+    let actor = super::inbox::recipient(&state, &mut tx, &token).await?;
+    let context = AccessStore::load_organization_context_in_transaction(&mut tx, &actor, false)
+        .await
+        .map_err(|_| storage_unavailable())?
+        .ok_or_else(forbidden)?;
+    authorize(&context, AccessCapability::ConfigureInstallationSettings)
+        .map_err(|_| forbidden())?;
+    match input.action.as_str() {
+        "check" => {}
+        "allow" | "deny" => {
+            sqlx::query("INSERT INTO registration_domain_rules(domain,action) VALUES(?,?) ON CONFLICT(domain) DO UPDATE SET action=excluded.action").bind(&domain).bind(&input.action).execute(&mut **tx).await.map_err(|_|storage_unavailable())?;
+        }
+        "remove" => {
+            sqlx::query("DELETE FROM registration_domain_rules WHERE domain=?")
+                .bind(&domain)
+                .execute(&mut **tx)
+                .await
+                .map_err(|_| storage_unavailable())?;
+        }
+        _ => {
+            return Err(ApiError::invalid_field(
+                "action",
+                "Use check, allow, deny or remove",
+            ));
+        }
+    }
+    let rule = crate::auth::registration_domains::matching_rule(&mut tx, &domain)
+        .await
+        .map_err(|_| storage_unavailable())?;
+    tx.commit().await.map_err(|_| storage_unavailable())?;
+    let (matched, decision) = match rule {
+        Some((name, action)) => (Some(name), action),
+        None => (None, "allow".into()),
+    };
+    Ok(no_store(
+        serde_json::json!({"domain":domain,"decision":decision,"matched":matched}),
+    ))
+}
 async fn login_source(state: &BrowserState) -> Result<Option<&'static str>, ApiError> {
     let source: Option<String> =
         sqlx::query_scalar("SELECT source FROM installation_login WHERE singleton = 1")
