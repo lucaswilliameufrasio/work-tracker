@@ -507,7 +507,11 @@ async fn prune_remote(
     current: Uuid,
     retained: NonZeroUsize,
 ) -> io::Result<usize> {
-    let objects = list_generation_objects(remote).await?;
+    let mut objects = Vec::new();
+    visit_generation_objects(remote, |generation, key| {
+        objects.push((generation, key.to_owned()))
+    })
+    .await?;
     // An interrupted upload can leave segments without its final manifest.
     // It cannot be restored and must not displace a published generation.
     let generations: BTreeSet<Uuid> = objects
@@ -566,9 +570,11 @@ fn is_replication_object(relative: &str) -> bool {
 }
 
 /// Ignore unrelated keys even when their parent is a canonical generation UUID.
-async fn list_generation_objects(remote: &RemoteReplica) -> io::Result<Vec<(Uuid, String)>> {
+async fn visit_generation_objects(
+    remote: &RemoteReplica,
+    mut visit: impl FnMut(Uuid, &str),
+) -> io::Result<()> {
     let prefix = remote.generations_prefix();
-    let mut objects = Vec::new();
     let mut cursor: Option<String> = None;
     let mut seen_tokens = std::collections::HashSet::new();
     loop {
@@ -594,7 +600,7 @@ async fn list_generation_objects(remote: &RemoteReplica) -> io::Result<Vec<(Uuid
             if generation.hyphenated().to_string() != segment || !is_replication_object(rest) {
                 continue;
             }
-            objects.push((generation, key.to_owned()));
+            visit(generation, key);
         }
         if page.is_truncated() != Some(true) {
             break;
@@ -616,7 +622,7 @@ async fn list_generation_objects(remote: &RemoteReplica) -> io::Result<Vec<(Uuid
         }
         cursor = Some(next.to_owned());
     }
-    Ok(objects)
+    Ok(())
 }
 
 pub async fn restore_latest(database: &Database) -> Result<RestoreReport, ReplicationError> {
@@ -667,12 +673,13 @@ pub async fn restore_latest_from_remote(
 /// last. Falls back to a repository written directly under the prefix before
 /// generations existed.
 async fn newest_remote_repository(remote: &RemoteReplica) -> io::Result<String> {
-    let objects = list_generation_objects(remote).await?;
-    let complete = objects
-        .iter()
-        .filter(|(_, key)| key.ends_with("/_meta/repository.json"))
-        .map(|(generation, _)| *generation)
-        .max();
+    let mut complete = None;
+    visit_generation_objects(remote, |generation, key| {
+        if key.ends_with("/_meta/repository.json") {
+            complete = complete.max(Some(generation));
+        }
+    })
+    .await?;
     if let Some(generation) = complete {
         return Ok(remote.generation_prefix(generation));
     }
