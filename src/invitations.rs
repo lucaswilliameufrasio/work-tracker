@@ -344,20 +344,8 @@ impl OrganizationInvitationStore {
                 if assignment.role == ProjectRole::Manager {
                     return Err(OrganizationInvitationError::Forbidden);
                 }
-                let project_context = AccessStore::load_project_context_in_transaction(
-                    &mut transaction,
-                    actor_user_id,
-                    &assignment.project_id,
-                    false,
-                )
-                .await?
-                .ok_or(OrganizationInvitationError::Forbidden)?;
-                if project_context.project_role() != Some(ProjectRole::Manager)
-                    || authorize(&project_context, AccessCapability::ManageProjectMembership)
-                        .is_err()
-                {
-                    return Err(OrganizationInvitationError::Forbidden);
-                }
+                require_project_manager(&mut transaction, actor_user_id, &assignment.project_id)
+                    .await?;
             }
         }
 
@@ -392,6 +380,13 @@ impl OrganizationInvitationStore {
                 let existing_role = invite.try_get::<String, _>("role")?;
                 if creator != actor_user_id || existing_role != "guest" {
                     return Err(OrganizationInvitationError::InvitationAlreadyOutstanding);
+                }
+                // Reissuing cancels the entire prior invitation, including
+                // assignments omitted from the replacement.
+                let id: String = invite.try_get("id")?;
+                for previous in load_invitation_projects(&mut transaction, &id).await? {
+                    require_project_manager(&mut transaction, actor_user_id, &previous.project_id)
+                        .await?;
                 }
             }
         }
@@ -934,6 +929,22 @@ async fn ensure_invitation_email_is_unclaimed(
     .await?;
     if already_registered != 0 {
         return Err(OrganizationInvitationError::AccountAlreadyExists);
+    }
+    Ok(())
+}
+
+async fn require_project_manager(
+    tx: &mut Transaction<'_, sqlx::Sqlite>,
+    actor: &str,
+    project: &str,
+) -> Result<(), OrganizationInvitationError> {
+    let context = AccessStore::load_project_context_in_transaction(tx, actor, project, false)
+        .await?
+        .ok_or(OrganizationInvitationError::Forbidden)?;
+    if context.project_role() != Some(ProjectRole::Manager)
+        || authorize(&context, AccessCapability::ManageProjectMembership).is_err()
+    {
+        return Err(OrganizationInvitationError::Forbidden);
     }
     Ok(())
 }

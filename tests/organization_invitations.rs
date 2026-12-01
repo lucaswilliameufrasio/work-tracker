@@ -558,6 +558,81 @@ async fn project_manager_can_invite_only_guests_to_projects_they_manage() {
 }
 
 #[tokio::test]
+async fn reissue_requires_current_management_of_the_previous_projects() {
+    let directory = TempDir::new().unwrap();
+    let database = Database::open(directory.path()).await.unwrap();
+    create_organization(&database).await;
+    let owner = create_user(&database, "Owner", Some("owner"), None).await;
+    let manager = create_user(&database, "Manager", Some("member"), None).await;
+    let first = create_project(&database, &owner, "FIRST").await;
+    let second = create_project(&database, &owner, "SECOND").await;
+    let memberships = ProjectMembershipStore::new(database.pool().clone());
+    let now = at("2026-10-15T09:00:00Z");
+    for project in [&first, &second] {
+        memberships
+            .set_role(&owner, project, &manager, ProjectRole::Manager, now)
+            .await
+            .unwrap();
+    }
+    let invites = invitation_store(&database);
+    let address = "reissue@example.test";
+    let original = invites
+        .issue(
+            &manager,
+            address,
+            OrganizationInviteRole::Guest,
+            &[InvitationProjectAssignment {
+                project_id: first.clone(),
+                role: ProjectRole::Viewer,
+            }],
+            now,
+        )
+        .await
+        .unwrap();
+    memberships
+        .set_role(&owner, &first, &manager, ProjectRole::Viewer, now)
+        .await
+        .unwrap();
+    let replacement = [InvitationProjectAssignment {
+        project_id: second,
+        role: ProjectRole::Viewer,
+    }];
+    assert!(matches!(
+        invites
+            .issue(
+                &manager,
+                address,
+                OrganizationInviteRole::Guest,
+                &replacement,
+                now
+            )
+            .await,
+        Err(OrganizationInvitationError::Forbidden)
+    ));
+    let pending: bool =
+        sqlx::query_scalar("SELECT canceled_at IS NULL FROM organization_invites WHERE id=?")
+            .bind(original.id)
+            .fetch_one(database.pool())
+            .await
+            .unwrap();
+    assert!(pending);
+    assert_eq!(
+        invites
+            .issue(
+                &owner,
+                address,
+                OrganizationInviteRole::Guest,
+                &replacement,
+                now
+            )
+            .await
+            .unwrap()
+            .result,
+        InvitationIssueResult::Reissued
+    );
+}
+
+#[tokio::test]
 async fn accepting_invite_requires_a_confirmed_matching_email_and_applies_roles_atomically() {
     let _guard = INVITATION_TEST_KDF_LOCK.lock().await;
     let directory = TempDir::new().unwrap();
