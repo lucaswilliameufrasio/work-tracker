@@ -548,6 +548,9 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     };
     assert_eq!(txid, first.txid);
 
+    let generation =
+        std::fs::read_to_string(database.replication_dir().join("current-generation")).unwrap();
+
     let custody = TempDir::new().unwrap();
     let key_path = custody.path().join("master.key");
     let item = recovery_drill::seed(&database, &key_path).await;
@@ -557,6 +560,26 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
         panic!("second upload was not confirmed: {:?}", second.remote);
     };
     assert_eq!(txid, second.txid);
+    let settings = remote_settings(&endpoint, &bucket);
+    let exact = directory.path().join("first.sqlite3");
+    let restore = |txid: &str| {
+        replication_cli(&settings)
+            .args([
+                "restore-remote",
+                "--generation",
+                &generation,
+                "--txid",
+                txid,
+                "--output",
+            ])
+            .arg(&exact)
+            .output()
+            .unwrap()
+    };
+    assert!(!restore("18446744073709551615").status.success());
+    assert!(!exact.exists());
+    assert!(restore(&first.txid).status.success());
+    assert_eq!(labels(&exact), ["first"]);
     let status = replication::status(&database).await;
     assert_eq!(
         status.remote.unwrap().acknowledged_txid.as_deref(),

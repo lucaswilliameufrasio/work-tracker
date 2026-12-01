@@ -171,6 +171,9 @@ pub enum Command {
     RestoreRemote {
         #[arg(long)]
         generation: Option<uuid::Uuid>,
+        /// Restore this exact captured transaction in the selected generation.
+        #[arg(long, requires = "generation", value_parser = clap::value_parser!(u64).range(1..))]
+        txid: Option<u64>,
         #[arg(long)]
         output: PathBuf,
         #[command(flatten)]

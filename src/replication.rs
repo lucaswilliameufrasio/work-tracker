@@ -650,7 +650,7 @@ pub async fn restore_latest(database: &Database) -> Result<RestoreReport, Replic
 pub async fn restore_latest_from_remote(
     database: &Database,
 ) -> Result<RestoreReport, ReplicationError> {
-    restore_remote_generation(database, None).await
+    restore_remote_generation(database, None, None).await
 }
 
 pub async fn published_generations(remote: &RemoteReplica) -> io::Result<Vec<Uuid>> {
@@ -667,7 +667,13 @@ pub async fn published_generations(remote: &RemoteReplica) -> io::Result<Vec<Uui
 pub async fn restore_remote_generation(
     database: &Database,
     generation: Option<Uuid>,
+    txid: Option<u64>,
 ) -> Result<RestoreReport, ReplicationError> {
+    if txid.is_some() && (generation.is_none() || txid == Some(0)) {
+        return Err(ReplicationError::Remote(invalid_input(
+            "an exact restore requires a generation and positive transaction ID",
+        )));
+    }
     let remote = database
         .remote_replica()
         .ok_or(ReplicationError::RemoteNotConfigured)?;
@@ -691,7 +697,8 @@ pub async fn restore_remote_generation(
     let restores = database.data_dir().join("restores");
     let (file_name, destination) =
         new_restore_destination(&restores, database.database_path()).map_err(map_io)?;
-    sqlite_replication_core::restore_from_s3(&remote.store, &prefix, &destination, latest_target())
+    let target = txid.map_or_else(latest_target, RestoreTarget::Txid);
+    sqlite_replication_core::restore_from_s3(&remote.store, &prefix, &destination, target)
         .await
         .map_err(|error| {
             if error.kind() == io::ErrorKind::WouldBlock {
@@ -1031,8 +1038,8 @@ fn new_restore_destination(
 }
 
 fn latest_target() -> RestoreTarget {
-    let now_ms = chrono::Utc::now().timestamp_millis().saturating_add(60_000);
-    RestoreTarget::AtOrBeforeTimestampMillis(now_ms)
+    // Latest means the highest verified TXID, even if the recovery host's clock is behind.
+    RestoreTarget::AtOrBeforeTimestampMillis(i64::MAX)
 }
 
 /// Mirrors the library's prefix rule so a bad setting fails at startup, not at the first upload.

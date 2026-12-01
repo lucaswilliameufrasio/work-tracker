@@ -427,6 +427,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
         Command::RestoreRemote {
             generation,
+            txid,
             output,
             replication_s3,
         } => {
@@ -441,7 +442,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 .await?
                 .with_remote_replica(remote);
             let restored =
-                puxiri::replication::restore_remote_generation(&scratch, generation).await?;
+                puxiri::replication::restore_remote_generation(&scratch, generation, txid).await?;
             scratch.close().await;
             let file = stage.path().join("restores").join(restored.file_name);
             // Publish a complete restore without replacing an existing database.
