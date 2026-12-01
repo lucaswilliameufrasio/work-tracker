@@ -15,7 +15,7 @@
     change,
   }: {
     config: NonNullable<InstallationStatus['signup_captcha']>;
-    action: 'signup' | 'password_reset';
+    action: 'signup' | 'password_reset' | 'login';
     change: (token: string) => void;
   } = $props();
   let container: HTMLElement;

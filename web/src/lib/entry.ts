@@ -1,5 +1,6 @@
 export type InstallationStatus = {
   recovery_captcha?: InstallationStatus['signup_captcha'];
+  login_captcha?: InstallationStatus['signup_captcha'];
   signup_captcha?: {
     provider: 'turnstile' | 'hcaptcha' | 'recaptcha_v2';
     sitekey: string;
@@ -102,6 +103,7 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
     'open_registration',
     'signup_captcha',
     'recovery_captcha',
+    'login_captcha',
   ]);
   if (typeof body.setup_required !== 'boolean') {
     return invalid();
@@ -114,7 +116,11 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
     return invalid();
   }
   const result: InstallationStatus = { setup_required: body.setup_required };
-  for (const key of ['signup_captcha', 'recovery_captcha'] as const) {
+  for (const key of [
+    'signup_captcha',
+    'recovery_captcha',
+    'login_captcha',
+  ] as const) {
     if (body[key] === undefined) continue;
     const { provider, sitekey } = fields(body[key], ['provider', 'sitekey']);
     if (
@@ -274,12 +280,14 @@ export async function loginPuxiri(
   signal: AbortSignal,
   totp?: string,
   invitation_token?: string,
+  captcha_response?: string,
 ): Promise<void> {
   const response = await send('/api/v1/auth/puxiri/login', 'POST', signal, {
     email,
     password,
     totp,
     invitation_token,
+    captcha_response,
   });
   if (response.status !== 200) {
     throw new EntryRequestError(response.status);

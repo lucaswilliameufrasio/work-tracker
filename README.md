@@ -62,6 +62,8 @@ Para ativar o autenticador de uma conta local, pare o servidor e execute `puxiri
 
 Para exigir o mesmo CAPTCHA também em **Esqueci minha senha**, acrescente `--protect-recovery` ao ativar a revisão com `signup-captcha`. Essa proteção continua valendo se o cadastro for suspenso. O Turnstile verifica a ação `password_reset` nesse formulário. Ativações sem a opção protegem apenas o pedido de cadastro.
 
+Use `--protect-login` para pedir um desafio no login local após três falhas do mesmo IP de conexão dentro da janela de 15 minutos. O formulário exibe o widget quando o servidor exige a verificação. No Turnstile, a ação é `login`. Um desafio aceito não substitui senha, TOTP ou limites de tentativas. As duas opções podem ser combinadas.
+
 A sessão inicial de setup permite configurar a instalação. Para entrar novamente por senha, um administrador da instalação precisa ter o autenticador ativo, inclusive se a conta foi criada antes desta exigência. Membros sem o privilégio de administração da instalação podem continuar entrando apenas com senha se não tiverem ativado o autenticador.
 
 Após confirmar a ativação pelo terminal, guarde os oito códigos de recuperação em local privado fora do servidor. Eles são exibidos uma vez; o SQLite guarda apenas os hashes. Esses códigos não são aceitos no campo de login do autenticador.

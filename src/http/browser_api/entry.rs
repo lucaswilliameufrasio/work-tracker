@@ -37,6 +37,8 @@ const MAX_CLIENT_SECRET_BYTES: usize = 512;
 #[derive(Serialize)]
 struct InstallationStatusBody {
     #[serde(skip_serializing_if = "Option::is_none")]
+    login_captcha: Option<PublicCaptcha>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     signup_captcha: Option<PublicCaptcha>,
     #[serde(skip_serializing_if = "Option::is_none")]
     recovery_captcha: Option<PublicCaptcha>,
@@ -99,6 +101,7 @@ struct MuiraSetupBody {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PuxiriLoginBody {
+    captcha_response: Option<String>,
     email: String,
     password: String,
     totp: Option<String>,
@@ -131,6 +134,14 @@ pub(super) async fn setup_status(
     }
     let status = state.entry.status().await.map_err(entry_error)?;
     Ok(no_store(InstallationStatusBody {
+        login_captcha: if matches!(status.login, Some(crate::auth::entry::LoginSource::Puxiri)) {
+            sqlx::query_as("SELECT provider,sitekey FROM signup_captcha WHERE protect_login=1")
+                .fetch_optional(state.database.pool())
+                .await
+                .map_err(|_| storage_unavailable())?
+        } else {
+            None
+        },
         recovery_captcha: if matches!(status.login, Some(crate::auth::entry::LoginSource::Puxiri)) {
             sqlx::query_as("SELECT provider,sitekey FROM signup_captcha WHERE protect_recovery=1")
                 .fetch_optional(state.database.pool())
@@ -268,6 +279,15 @@ pub(super) async fn login_puxiri(
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
         .map(|info| info.0.ip())
         .unwrap_or(std::net::Ipv4Addr::LOCALHOST.into());
+    crate::auth::captcha_draft::suspicious_login(
+        state.database.pool(),
+        &state.security.master_key(),
+        peer,
+        input.captcha_response.as_deref(),
+        now,
+    )
+    .await
+    .map_err(challenge_error)?;
     let session = state
         .entry
         .login_puxiri_with_invitation(
@@ -401,7 +421,10 @@ async fn verify_request_challenge(
         recovery,
     )
     .await
-    .map_err(|error| match error {
+    .map_err(challenge_error)
+}
+fn challenge_error(error: crate::auth::recaptcha::VerificationError) -> ApiError {
+    match error {
         crate::auth::recaptcha::VerificationError::Rejected => ApiError::new(
             StatusCode::FORBIDDEN,
             "captcha_rejected",
@@ -414,7 +437,7 @@ async fn verify_request_challenge(
             "Challenge verification unavailable",
             true,
         ),
-    })
+    }
 }
 pub(super) async fn complete_signup(
     State(state): State<std::sync::Arc<BrowserState>>,

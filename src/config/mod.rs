@@ -63,6 +63,9 @@ pub enum Command {
         /// Also require the widget when requesting a password reset.
         #[arg(long)]
         protect_recovery: bool,
+        /// Challenge local logins after repeated failures from the same peer.
+        #[arg(long)]
+        protect_login: bool,
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
         #[arg(long)]

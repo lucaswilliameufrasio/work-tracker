@@ -919,6 +919,9 @@ pub fn browser_document() -> Value {
         }),
         &["id", "project_key", "name", "default_view"],
     );
+    document["components"]["schemas"]["InstallationStatus"]["properties"]["login_captcha"] =
+        document["components"]["schemas"]["InstallationStatus"]["properties"]["signup_captcha"]
+            .clone();
     views::document(&mut document);
     let mode = object(
         json!({"mode":{"type":"string","enum":["open","disabled","invite_only"]}}),
@@ -1253,7 +1256,7 @@ fn insert_entry_contract(paths: &mut serde_json::Map<String, Value>) {
     );
     paths.insert(
         "/api/v1/auth/puxiri/login".into(),
-        json!({"post": anonymous_mutation("loginPuxiri", "CurrentSession", "Check the local password and any active authenticator. Existing nonmembers may accept a pending invitation to the same confirmed address in the session transaction.", object(json!({"email": {"type": "string"}, "password": {"type": "string"}, "totp":{"type":"string","pattern":"^[0-9]{6}$"},"invitation_token":{"type":"string","minLength":43,"maxLength":43}}), &["email", "password"]))}),
+        json!({"post": anonymous_mutation("loginPuxiri", "CurrentSession", "Check the local password and any active authenticator. Existing nonmembers may accept a pending invitation to the same confirmed address in the session transaction.", object(json!({"captcha_response":{"type":"string"},"email": {"type": "string"}, "password": {"type": "string"}, "totp":{"type":"string","pattern":"^[0-9]{6}$"},"invitation_token":{"type":"string","minLength":43,"maxLength":43}}), &["email", "password"]))}),
     );
     paths.insert("/api/v1/auth/puxiri/register".into(),json!({"post":anonymous_mutation("registerPuxiri","CurrentSession","Create an account and session using a pending invitation on a password installation.",object(json!({"display_name":{"type":"string","minLength":1,"maxLength":120},"token":{"type":"string","minLength":43,"maxLength":43},"password":{"type":"string","minLength":10}}),&["display_name","token","password"]))}));
     let mut callback = json!({

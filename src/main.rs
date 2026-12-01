@@ -51,16 +51,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
     match Cli::parse().command {
         Command::SignupCaptcha {
             protect_recovery,
+            protect_login,
             data_dir,
             revision,
             action,
         } => {
             let db = Database::open(&data_dir).await?;
-            puxiri::auth::captcha_draft::configure(
+            puxiri::auth::captcha_draft::configure_flows(
                 db.pool(),
                 revision,
                 action == "activate",
                 protect_recovery,
+                protect_login,
             )
             .await?;
             db.close().await;

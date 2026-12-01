@@ -179,7 +179,7 @@ async fn frontend(State(database): State<Arc<Database>>, request: Request) -> Re
     )
         .into_response();
     if path.is_empty() || path == "index.html" {
-        let provider:Option<String>=match sqlx::query_scalar("SELECT provider FROM signup_captcha WHERE singleton=1 AND (protect_recovery=1 OR EXISTS(SELECT 1 FROM registration_policy WHERE mode='open')) AND EXISTS(SELECT 1 FROM installation_login WHERE source='puxiri')").fetch_optional(database.pool()).await {
+        let provider:Option<String>=match sqlx::query_scalar("SELECT provider FROM signup_captcha WHERE singleton=1 AND (protect_login=1 OR protect_recovery=1 OR EXISTS(SELECT 1 FROM registration_policy WHERE mode='open')) AND EXISTS(SELECT 1 FROM installation_login WHERE source='puxiri')").fetch_optional(database.pool()).await {
             Ok(provider)=>provider, Err(_)=>return StatusCode::SERVICE_UNAVAILABLE.into_response(),
         };
         let sources = match provider.as_deref() {

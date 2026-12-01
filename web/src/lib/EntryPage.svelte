@@ -56,12 +56,15 @@
   const controller = new AbortController();
   let captchaToken = $state('');
   let captchaAttempt = $state(0);
+  let loginChallengeRequired = $state(false);
   let challenge = $derived(
     mode === 'signupRequest'
       ? status.signup_captcha
       : mode === 'request'
         ? status.recovery_captcha
-        : undefined,
+        : mode === 'login' && loginChallengeRequired
+          ? status.login_captcha
+          : undefined,
   );
 
   function changeMode(next: typeof mode) {
@@ -82,6 +85,13 @@
 
   function rejected(error: unknown): SubmitState {
     if (error instanceof EntryRequestError) {
+      if (mode === 'login' && error.status === 403)
+        return {
+          type: 'rejected',
+          message: status.login_captcha
+            ? 'Resolva o desafio antes de entrar novamente.'
+            : 'Recarregue a página para verificar os requisitos de entrada.',
+        };
       if (mode === 'request' && (error.status === 403 || error.status === 409))
         return {
           type: 'rejected',
@@ -243,11 +253,22 @@
           controller.signal,
           totp || undefined,
           invitationToken || undefined,
+          captchaToken || undefined,
         );
       }
       globalThis.location.assign('/projects');
     } catch (error) {
-      if (mode === 'signupRequest' || mode === 'request') {
+      if (
+        mode === 'login' &&
+        error instanceof EntryRequestError &&
+        error.status === 403
+      )
+        loginChallengeRequired = true;
+      if (
+        mode === 'signupRequest' ||
+        mode === 'request' ||
+        loginChallengeRequired
+      ) {
         captchaToken = '';
         captchaAttempt++;
       }
@@ -472,7 +493,11 @@
     {#if challenge}
       {#key captchaAttempt}<SignupChallenge
           config={challenge}
-          action={mode === 'request' ? 'password_reset' : 'signup'}
+          action={mode === 'login'
+            ? 'login'
+            : mode === 'request'
+              ? 'password_reset'
+              : 'signup'}
           change={(token) => (captchaToken = token)}
         />{/key}
     {/if}

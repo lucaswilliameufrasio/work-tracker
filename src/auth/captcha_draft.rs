@@ -187,24 +187,34 @@ pub async fn configure(
     enable: bool,
     recovery: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    configure_flows(pool, revision, enable, recovery, false).await
+}
+pub async fn configure_flows(
+    pool: &SqlitePool,
+    revision: Uuid,
+    enable: bool,
+    recovery: bool,
+    login: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut tx = crate::db::admitted_write(pool).await?;
     let query = if enable {
-        "INSERT OR REPLACE INTO signup_captcha(singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery) SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,?2 FROM captcha_draft WHERE revision=?1 AND tested_at IS NOT NULL"
+        "INSERT OR REPLACE INTO signup_captcha(singleton,revision,provider,hostname,sitekey,encrypted_secret,protect_recovery,protect_login) SELECT singleton,revision,provider,hostname,sitekey,encrypted_secret,?2,?3 FROM captcha_draft WHERE revision=?1 AND tested_at IS NOT NULL"
     } else {
         "DELETE FROM signup_captcha WHERE revision=?"
     };
     let mut change = sqlx::query(query).bind(revision.to_string());
     if enable {
-        change = change.bind(recovery);
+        change = change.bind(recovery).bind(login);
     }
     if change.execute(&mut **tx).await?.rows_affected() != 1 {
         return Err("no matching tested draft or active revision".into());
     }
-    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery) VALUES(?,?,?,?)")
+    sqlx::query("INSERT INTO signup_captcha_changes(revision,action,changed_at,protect_recovery,protect_login) VALUES(?,?,?,?,?)")
         .bind(revision.to_string())
         .bind(if enable { "activate" } else { "disable" })
         .bind(super::time::format_timestamp(chrono::Utc::now()))
         .bind(enable && recovery)
+        .bind(enable && login)
         .execute(&mut **tx)
         .await?;
     tx.commit().await?;
@@ -226,12 +236,41 @@ pub async fn verify_request(
 ) -> Result<Option<String>, super::recaptcha::VerificationError> {
     use super::recaptcha::VerificationError;
     let active:Option<StoredCaptcha>=sqlx::query_as("SELECT revision,provider,hostname,sitekey,encrypted_secret FROM signup_captcha WHERE singleton=1 AND (NOT ? OR protect_recovery=1)").bind(recovery).fetch_optional(pool).await.map_err(|_|VerificationError::Unavailable)?;
+    verify_active(
+        active,
+        key,
+        response,
+        if recovery { "password_reset" } else { "signup" },
+    )
+    .await
+}
+pub(crate) async fn suspicious_login(
+    pool: &SqlitePool,
+    key: &MasterKey,
+    peer: std::net::IpAddr,
+    response: Option<&str>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<(), super::recaptcha::VerificationError> {
+    let hash = key.keyed_digest(b"client-ip", peer.to_string().as_bytes());
+    let active=sqlx::query_as("SELECT revision,provider,hostname,sitekey,encrypted_secret FROM signup_captcha WHERE protect_login=1 AND EXISTS(SELECT 1 FROM auth_rate_limit_buckets WHERE subject_hash=? AND failure_count>=3 AND window_started_at>?)")
+        .bind(hash.as_slice()).bind(super::time::format_timestamp(now-super::rate_limit::PASSWORD_WINDOW)).fetch_optional(pool).await.map_err(|_|super::recaptcha::VerificationError::Unavailable)?;
+    verify_active(active, key, response, "login")
+        .await
+        .map(|_| ())
+}
+async fn verify_active(
+    active: Option<StoredCaptcha>,
+    key: &MasterKey,
+    response: Option<&str>,
+    action: &str,
+) -> Result<Option<String>, super::recaptcha::VerificationError> {
+    use super::recaptcha::VerificationError;
     if let Some(active) = active {
         active
             .verify(
                 key,
                 response.ok_or(VerificationError::Rejected)?,
-                if recovery { "password_reset" } else { "signup" },
+                action,
                 #[cfg(test)]
                 None,
             )
@@ -302,7 +341,26 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
-        configure(pool, revision, true, true).await.unwrap();
+        configure_flows(pool, revision, true, true, true)
+            .await
+            .unwrap();
+        let now = chrono::Utc::now();
+        let peer = "127.0.0.1".parse().unwrap();
+        suspicious_login(pool, &key, peer, None, now).await.unwrap();
+        sqlx::query("INSERT INTO auth_rate_limit_buckets(subject_hash,failure_count,window_started_at) VALUES(?,3,?)").bind(key.keyed_digest(b"client-ip",b"127.0.0.1").as_slice()).bind(super::super::time::format_timestamp(now)).execute(pool).await.unwrap();
+        assert!(matches!(
+            suspicious_login(pool, &key, peer, None, now).await,
+            Err(super::super::recaptcha::VerificationError::Rejected)
+        ));
+        suspicious_login(
+            pool,
+            &key,
+            peer,
+            None,
+            now + super::super::rate_limit::PASSWORD_WINDOW,
+        )
+        .await
+        .unwrap();
         assert!(matches!(
             verify_request(pool, &key, None, true).await,
             Err(super::super::recaptcha::VerificationError::Rejected)
