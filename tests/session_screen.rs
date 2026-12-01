@@ -454,9 +454,8 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
     puxiri::auth::captcha_draft::set_signup(database.pool(), previous, true)
         .await
         .unwrap();
-    fixtures.insert(0,json!({"kind":"captcha-admin","token":admin_session.token.expose(),"disabled_revision":previous}));
     fixtures.push(json!({"kind":"domain-admin","token":admin_session.token.expose()}));
-    puxiri::auth::captcha_draft::save(
+    let tested = puxiri::auth::captcha_draft::save(
         database.pool(),
         &key,
         "turnstile",
@@ -466,6 +465,13 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
     )
     .await
     .unwrap();
+    sqlx::query("UPDATE captcha_draft SET tested_at=? WHERE revision=?")
+        .bind(Utc::now().to_rfc3339())
+        .bind(tested.to_string())
+        .execute(database.pool())
+        .await
+        .unwrap();
+    fixtures.insert(0,json!({"kind":"captcha-admin","token":admin_session.token.expose(),"disabled_revision":tested}));
     let input = json!({"fixtures": fixtures, "artifacts": artifacts});
     let mut stdin = child.0.stdin.take().unwrap();
     serde_json::to_writer(&mut stdin, &input).unwrap();

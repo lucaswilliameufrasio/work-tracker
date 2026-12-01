@@ -199,6 +199,8 @@ pub async fn configure(
     )
     .await
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CaptchaFlows {
     pub signup: bool,
     pub recovery: bool,

@@ -144,6 +144,18 @@ try {
       );
       await expect(probe).toContainText('Limpeza pelo Puxiri não confirmada.');
       await expect(probe).toContainText('Chave de teste: replica/checks/');
+      const activate = page.getByRole('button', {
+        name: 'Ativar revisão testada',
+      });
+      await expect(activate).toBeDisabled();
+      await page
+        .getByRole('checkbox', { name: 'Recuperação de senha', exact: true })
+        .check();
+      page.once('dialog', (dialog) => dialog.accept());
+      await activate.click();
+      await expect(
+        page.getByText(/CAPTCHA ativo: turnstile em signup\.example\.test/),
+      ).toContainText('Fluxos configurados: recuperação de senha.');
       page.once('dialog', (dialog) => dialog.accept());
       await page
         .getByRole('button', { name: 'Desativar CAPTCHA', exact: true })
@@ -156,7 +168,7 @@ try {
       ).toContainText(fixture.disabled_revision);
       await expect(
         page.getByText(
-          /Rascunho de CAPTCHA: turnstile em signup\.example\.test \(aguardando teste\)/,
+          /Rascunho de CAPTCHA: turnstile em signup\.example\.test \(testado\)/,
         ),
       ).toBeVisible();
       assert.deepEqual(external, []);

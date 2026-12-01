@@ -34,7 +34,7 @@
     | 'ban'
     | 'unban'
     | 'domain'
-    | 'disable-captcha'
+    | 'captcha'
     | 'registration';
 
   type Person = {
@@ -124,6 +124,9 @@
   let domain = $state('');
   let domainAction = $state('check');
   let nextMode = $state('');
+  let signupFlow = $state(false);
+  let recoveryFlow = $state(false);
+  let loginFlow = $state(false);
   let apiKey = $state('');
   let fromAddress = $state('');
   let fromName = $state('');
@@ -570,7 +573,7 @@
   async function mutate(
     action: Action,
     path: string,
-    body: Record<string, string | number>,
+    body: Record<string, unknown>,
     success: string,
   ): Promise<void> {
     const panel = panelOf(view);
@@ -596,7 +599,7 @@
       }
       if (!response.ok) {
         if (
-          (action === 'registration' || action === 'disable-captcha') &&
+          (action === 'registration' || action === 'captcha') &&
           response.status === 409
         ) {
           const current = await load();
@@ -606,7 +609,7 @@
               panel: {
                 ...current.panel,
                 notice:
-                  action === 'disable-captcha'
+                  action === 'captcha'
                     ? 'A configuração de CAPTCHA mudou. Confira a revisão atual.'
                     : 'O modo de cadastro mudou. Confira o modo atual antes de tentar novamente.',
               },
@@ -842,7 +845,7 @@
                 )
               ) {
                 void mutate(
-                  'disable-captcha',
+                  'captcha',
                   '/api/v1/admin/captcha/disable',
                   {
                     revision: panel.activeCaptcha.revision,
@@ -865,6 +868,52 @@
             : 'aguardando teste'}). Revisão:
           <code>{panel.captchaDraft.revision}</code>.
         </p>
+        {#if panel.captchaDraft.tested}
+          <fieldset disabled={busy}>
+            <legend>Fluxos para ativar com esta revisão</legend>
+            <label
+              ><input
+                type="checkbox"
+                bind:checked={signupFlow}
+              />Cadastro</label
+            >
+            <label
+              ><input type="checkbox" bind:checked={recoveryFlow} />Recuperação
+              de senha</label
+            >
+            <label
+              ><input type="checkbox" bind:checked={loginFlow} />Login suspeito</label
+            >
+            <button
+              type="button"
+              disabled={!(signupFlow || recoveryFlow || loginFlow)}
+              onclick={() => {
+                if (
+                  panel.captchaDraft &&
+                  globalThis.confirm(
+                    'Substituir a configuração ativa pelos fluxos selecionados?',
+                  )
+                ) {
+                  void mutate(
+                    'captcha',
+                    '/api/v1/admin/captcha/activate',
+                    {
+                      revision: panel.captchaDraft.revision,
+                      expected_change:
+                        panel.lastCaptchaChange?.changeNumber ?? 0,
+                      flows: {
+                        signup: signupFlow,
+                        recovery: recoveryFlow,
+                        login: loginFlow,
+                      },
+                    },
+                    'Revisão de CAPTCHA ativada.',
+                  );
+                }
+              }}>Ativar revisão testada</button
+            >
+          </fieldset>
+        {/if}
       {:else}
         <p>Nenhum rascunho de CAPTCHA configurado.</p>
       {/if}

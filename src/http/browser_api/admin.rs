@@ -27,7 +27,14 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
         .route("/api/v1/admin/overview", get(overview))
         .route("/api/v1/admin/registration/domain", post(domain_policy))
         .route("/api/v1/admin/registration/mode", post(registration_mode))
-        .route("/api/v1/admin/captcha/disable", post(disable_captcha))
+        .route(
+            "/api/v1/admin/captcha/disable",
+            post(configure_captcha::<false>),
+        )
+        .route(
+            "/api/v1/admin/captcha/activate",
+            post(configure_captcha::<true>),
+        )
         .route("/api/v1/admin/people", get(people))
         .route("/api/v1/admin/people/{person_id}/ban", post(ban_person))
         .route("/api/v1/admin/people/{person_id}/unban", post(unban_person))
@@ -707,7 +714,7 @@ async fn registration_mode(
     Ok(no_store(serde_json::json!({"mode":input.mode})))
 }
 
-async fn disable_captcha(
+async fn configure_captcha<const ENABLE: bool>(
     State(state): State<Arc<BrowserState>>,
     request: Request,
 ) -> Result<Response, ApiError> {
@@ -716,6 +723,7 @@ async fn disable_captcha(
     struct Input {
         revision: uuid::Uuid,
         expected_change: i64,
+        flows: Option<crate::auth::captcha_draft::CaptchaFlows>,
     }
     let (parts, body) = request.into_parts();
     let token = authenticated_token(&state, &parts).await?;
@@ -727,15 +735,25 @@ async fn disable_captcha(
         .await
         .map_err(|_| storage_unavailable())?;
     authorize_settings(&state, &mut tx, &token).await?;
-    crate::auth::captcha_draft::configure_in_transaction(
-        &mut tx,
-        input.revision,
-        false,
-        crate::auth::captcha_draft::CaptchaFlows {
+    let flows = match (ENABLE, input.flows) {
+        (true, Some(flows)) if flows.signup || flows.recovery || flows.login => flows,
+        (false, None) => crate::auth::captcha_draft::CaptchaFlows {
             signup: false,
             recovery: false,
             login: false,
         },
+        _ => {
+            return Err(ApiError::invalid_field(
+                "flows",
+                "Select at least one flow when activating; omit flows when disabling",
+            ));
+        }
+    };
+    crate::auth::captcha_draft::configure_in_transaction(
+        &mut tx,
+        input.revision,
+        ENABLE,
+        flows,
         Some(input.expected_change),
     )
     .await

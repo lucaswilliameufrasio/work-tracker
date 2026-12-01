@@ -703,6 +703,7 @@ async fn method_not_allowed(request: Request) -> Response {
                             | "/api/v1/admin/registration/domain"
                             | "/api/v1/admin/registration/mode"
                             | "/api/v1/admin/captcha/disable"
+                            | "/api/v1/admin/captcha/activate"
                             | "/api/v1/admin/replication/restore"
                             | "/api/v1/admin/replication/remote/restore"
                             | "/api/v1/admin/replication/remote/check"
