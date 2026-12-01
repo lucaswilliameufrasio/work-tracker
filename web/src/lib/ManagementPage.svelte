@@ -7,6 +7,7 @@
     snapshot: boolean;
     txid: string | undefined;
     sameFilesystem: boolean;
+    generationUnavailable: boolean;
     remote: Remote | undefined;
     generationStartedAt: string | undefined;
     captureIntervalSeconds: number | undefined;
@@ -420,6 +421,8 @@
         snapshot: overview.replication.snapshot,
         txid: text(overview.replication.txid),
         sameFilesystem: overview.replication.same_filesystem,
+        generationUnavailable:
+          overview.replication.generation_unavailable === true,
         generationStartedAt: text(overview.replication.generation_started_at),
         captureIntervalSeconds:
           typeof overview.replication.capture_interval_seconds === 'number'
@@ -1168,7 +1171,10 @@
       </p>
       <p>
         Replicação:
-        {#if panel.replication.snapshot}
+        {#if panel.replication.generationUnavailable}
+          geração local indisponível; confira o diretório de replicação antes de
+          restaurar
+        {:else if panel.replication.snapshot}
           snapshot presente{panel.replication.txid === undefined
             ? ''
             : `, ponto ${panel.replication.txid}`}

@@ -75,6 +75,7 @@ pub struct RestoreReport {
 #[derive(Debug)]
 pub struct ReplicationStatus {
     pub snapshot: bool,
+    pub generation_unavailable: bool,
     pub txid: Option<String>,
     pub same_filesystem: bool,
     /// When the current generation began, in Unix milliseconds.
@@ -410,6 +411,7 @@ pub async fn status(database: &Database) -> ReplicationStatus {
     tokio::task::spawn_blocking(move || read_status(&source, &root, policy, remote.as_deref()))
         .await
         .unwrap_or(ReplicationStatus {
+            generation_unavailable: true,
             snapshot: false,
             txid: None,
             same_filesystem: true,
@@ -712,6 +714,7 @@ fn read_status(
         Ok(None) => Some(root.to_path_buf()),
         Err(_) => None,
     };
+    let invalid_pointer = current.is_err();
     let generation = current.ok().flatten();
     let snapshot = repository
         .as_ref()
@@ -753,6 +756,7 @@ fn read_status(
         }
     });
     ReplicationStatus {
+        generation_unavailable: invalid_pointer || (generation.is_some() && !snapshot),
         snapshot,
         txid,
         same_filesystem: same_filesystem(source, root),
