@@ -409,6 +409,16 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         .unwrap();
     let admin_session = sessions.issue(&stranger, Utc::now()).await.unwrap();
     fixtures.push(json!({"kind":"domain-admin","token":admin_session.token.expose()}));
+    puxiri::auth::captcha_draft::save(
+        database.pool(),
+        &MasterKeyStore::load_or_create(&directory.path().join("master.key")).unwrap(),
+        "turnstile",
+        "signup.example.test",
+        "fixture-public-sitekey",
+        "fixture-draft-secret",
+    )
+    .await
+    .unwrap();
     let input = json!({"fixtures": fixtures, "artifacts": artifacts});
     let mut stdin = child.0.stdin.take().unwrap();
     serde_json::to_writer(&mut stdin, &input).unwrap();

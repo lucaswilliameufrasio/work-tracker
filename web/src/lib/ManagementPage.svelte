@@ -66,6 +66,14 @@
     registrationMode: 'open' | 'disabled' | 'invite_only';
     disposableCount: number;
     disposableVersion: string | undefined;
+    captchaDraft:
+      | {
+          provider: string;
+          hostname: string;
+          revision: string;
+          tested: boolean;
+        }
+      | undefined;
     overdueJobs: number;
     invitationDelivery: Record<string, number>;
     replication: Replication;
@@ -256,6 +264,24 @@
       rows.push(row);
     }
     const loginSource = text(overview.login_source);
+    let captchaDraft: Panel['captchaDraft'];
+    const draft = overview.captcha_draft;
+    if (draft !== undefined) {
+      if (
+        !record(draft) ||
+        typeof draft.provider !== 'string' ||
+        typeof draft.hostname !== 'string' ||
+        typeof draft.revision !== 'string' ||
+        typeof draft.tested !== 'boolean'
+      )
+        return undefined;
+      captchaDraft = {
+        provider: draft.provider,
+        hostname: draft.hostname,
+        revision: draft.revision,
+        tested: draft.tested,
+      };
+    }
     if (
       loginSource !== undefined &&
       loginSource !== 'puxiri' &&
@@ -265,6 +291,7 @@
     }
     return {
       loginSource,
+      captchaDraft,
       mailConfigured: overview.mail_configured,
       registrationMode: overview.registration_mode,
       disposableCount: overview.disposable_domain_count,
@@ -688,6 +715,17 @@
 
     <section aria-labelledby="overview-title">
       <h2 id="overview-title">Instalação</h2>
+      {#if panel.captchaDraft}
+        <p>
+          Rascunho de CAPTCHA: {panel.captchaDraft.provider} em {panel
+            .captchaDraft.hostname} ({panel.captchaDraft.tested
+            ? 'testado'
+            : 'aguardando teste'}). Revisão:
+          <code>{panel.captchaDraft.revision}</code>.
+        </p>
+      {:else}
+        <p>Nenhum rascunho de CAPTCHA configurado.</p>
+      {/if}
       <form
         onsubmit={(event) => {
           event.preventDefault();

@@ -647,6 +647,12 @@ pub fn browser_document() -> Value {
                 &["snapshot", "same_filesystem", "generation_hours", "retained_generations"],
             ),
         );
+        schemas
+            .get_mut("InstallationOverview")
+            .expect("overview schema")["properties"]["captcha_draft"] = object(
+            json!({"revision":{"type":"string","format":"uuid"},"provider":{"type":"string","enum":["turnstile","hcaptcha","recaptcha_v2"]},"hostname":{"type":"string"},"tested":{"type":"boolean"}}),
+            &["revision", "provider", "hostname", "tested"],
+        );
         schemas.insert(
             "ReplicationRemoteStatus".into(),
             object(

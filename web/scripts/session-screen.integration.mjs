@@ -132,6 +132,11 @@ try {
     if (fixture.kind === 'domain-admin') {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
+      await expect(
+        page.getByText(
+          /Rascunho de CAPTCHA: turnstile em signup\.example\.test \(aguardando teste\)/,
+        ),
+      ).toBeVisible();
       const stalePage = await context.newPage();
       await stalePage.goto(`${origin}/gestao`);
       await stalePage
