@@ -478,6 +478,20 @@
         return;
       }
       if (!response.ok) {
+        if (action === 'registration' && response.status === 409) {
+          const current = await load();
+          if (current.type === 'ready') {
+            view = {
+              type: 'ready',
+              panel: {
+                ...current.panel,
+                notice:
+                  'O modo de cadastro mudou. Confira o modo atual antes de tentar novamente.',
+              },
+            };
+          }
+          return;
+        }
         view = {
           type: 'ready',
           panel: { ...panel, notice: await failureMessage(response) },
@@ -680,7 +694,7 @@
           void mutate(
             'registration',
             '/api/v1/admin/registration/mode',
-            { mode: nextMode },
+            { mode: nextMode, expected_mode: panel.registrationMode },
             'Modo de cadastro atualizado.',
           );
           nextMode = '';

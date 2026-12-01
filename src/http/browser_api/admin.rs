@@ -608,6 +608,7 @@ struct DomainPolicyInput {
 #[serde(deny_unknown_fields)]
 struct ModeInput {
     mode: String,
+    expected_mode: Option<String>,
 }
 
 async fn registration_mode(
@@ -624,6 +625,20 @@ async fn registration_mode(
         .await
         .map_err(|_| storage_unavailable())?;
     authorize_settings(&state, &mut tx, &token).await?;
+    if let Some(expected) = input.expected_mode {
+        let current: String = sqlx::query_scalar("SELECT mode FROM registration_policy WHERE id=1")
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(|_| storage_unavailable())?;
+        if current != expected {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "registration_mode_changed",
+                "Registration mode changed; review the current setting",
+                false,
+            ));
+        }
+    }
     if !crate::auth::registration_policy::set_mode(&mut tx, &input.mode)
         .await
         .map_err(|_| storage_unavailable())?

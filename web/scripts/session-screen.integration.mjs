@@ -132,6 +132,11 @@ try {
     if (fixture.kind === 'domain-admin') {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
+      const stalePage = await context.newPage();
+      await stalePage.goto(`${origin}/gestao`);
+      await stalePage
+        .getByLabel('Novo modo de cadastro')
+        .selectOption('invite_only');
       await page.getByLabel('Novo modo de cadastro').selectOption('disabled');
       await page
         .getByRole('button', { name: 'Alterar modo de cadastro' })
@@ -143,6 +148,16 @@ try {
       await expect(
         page.getByText('Cadastro: suspenso.', { exact: true }),
       ).toBeVisible();
+      await stalePage
+        .getByRole('button', { name: 'Alterar modo de cadastro' })
+        .click();
+      await expect(stalePage.getByRole('status')).toContainText(
+        'O modo de cadastro mudou.',
+      );
+      await expect(
+        stalePage.getByText('Cadastro: suspenso.', { exact: true }),
+      ).toBeVisible();
+      await stalePage.close();
       await page
         .getByLabel('Novo modo de cadastro')
         .selectOption('invite_only');
