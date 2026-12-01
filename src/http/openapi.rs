@@ -914,6 +914,11 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    document["components"]["schemas"]["EmailConfirmation"] = object(
+        json!({"confirmed":{"type":"boolean","const":true}}),
+        &["confirmed"],
+    );
+    document["paths"]["/api/v1/auth/email/confirm"] = json!({"post":anonymous_mutation("confirmEmailAddress","EmailConfirmation","Consume an email verification token without issuing a session or assigning membership.",object(json!({"token":{"type":"string"}}),&["token"]))});
     document["components"]["schemas"]["ResetRequestReceipt"] = object(
         json!({"accepted":{"type":"boolean","const":true}}),
         &["accepted"],

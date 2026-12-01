@@ -340,6 +340,7 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     | "loginPuxiri"
                     | "registerPuxiri"
                     | "resetPuxiriPassword"
+                    | "confirmEmailAddress"
                     | "requestPasswordReset"
             ) {
                 continue;
@@ -995,6 +996,35 @@ async fn assert_anonymous_entry(document: &Value) {
         .unwrap();
     assert_eq!(role, "member");
     let muira_directory = TempDir::new().unwrap();
+    let email_id = uuid::Uuid::now_v7().to_string();
+    sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,created_at) VALUES(?,?,'secondary@example.test','secondary@example.test',0,'now')").bind(&email_id).bind(&owner).execute(database.pool()).await.unwrap();
+    use puxiri::auth::email_verification::{EmailVerificationPolicy, EmailVerificationStore};
+    let verification = EmailVerificationStore::new(
+        database.pool().clone(),
+        EmailVerificationPolicy::new(chrono::TimeDelta::hours(1)).unwrap(),
+    )
+    .issue(&owner, &email_id, Utc::now())
+    .await
+    .unwrap();
+    let path = "/api/v1/auth/email/confirm";
+    for status in [StatusCode::OK, StatusCode::UNAUTHORIZED] {
+        let response = router
+            .clone()
+            .oneshot(anonymous_json(
+                path,
+                serde_json::json!({"token":verification.token.expose()}).to_string(),
+            ))
+            .await
+            .unwrap();
+        assert!(!response.headers().contains_key(header::SET_COOKIE));
+        let value = json(response, status).await;
+        assert_contract_shape(
+            document,
+            &document["paths"][path]["post"]["responses"][status.as_str()]["content"]["application/json"]
+                ["schema"],
+            &value,
+        );
+    }
     let muira_database = Arc::new(Database::open(muira_directory.path()).await.unwrap());
     let muira = app(&muira_directory, muira_database.clone());
     let muira_token = puxiri::auth::setup::SetupTokenStore::new(muira_database.pool().clone())

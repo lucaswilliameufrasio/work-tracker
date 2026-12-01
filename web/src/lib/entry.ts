@@ -297,6 +297,16 @@ export async function requestPasswordReset(
   if (response.status !== 200) throw new EntryRequestError(response.status);
 }
 
+export async function confirmEmail(
+  token: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await send('/api/v1/auth/email/confirm', 'POST', signal, {
+    token,
+  });
+  if (response.status !== 200) throw new EntryRequestError(response.status);
+}
+
 export async function createProject(
   input: { project_key: string; name: string; description?: string },
   csrf: string,

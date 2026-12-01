@@ -321,6 +321,38 @@ pub(super) async fn reset_password(
     Ok(no_store(serde_json::json!({"reset":true})))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConfirmEmail {
+    token: String,
+}
+pub(super) async fn confirm_email(
+    State(state): State<std::sync::Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    use crate::auth::email_verification::{
+        EmailVerificationPolicy, EmailVerificationStore, EmailVerificationToken,
+    };
+    let (parts, body) = request.into_parts();
+    authorize_anonymous(&state, &parts)?;
+    reject_query(&parts)?;
+    let input: ConfirmEmail = read_json(body).await?;
+    let denied = || entry_error(EntryError::LoginUnavailable);
+    let token = EmailVerificationToken::parse(&input.token).map_err(|_| denied())?;
+    let store = EmailVerificationStore::new(
+        state.database.pool().clone(),
+        EmailVerificationPolicy::new(chrono::TimeDelta::hours(1)).map_err(|_| unexpected())?,
+    );
+    if !store
+        .confirm(&token, Utc::now())
+        .await
+        .map_err(|_| storage_unavailable())?
+    {
+        return Err(denied());
+    }
+    Ok(no_store(serde_json::json!({"confirmed":true})))
+}
+
 pub(super) async fn register_puxiri(
     State(state): State<std::sync::Arc<BrowserState>>,
     request: Request,

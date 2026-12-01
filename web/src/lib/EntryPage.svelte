@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import {
     completePuxiriSetup,
+    confirmEmail,
     EntryRequestError,
     entryFailureMessage,
     loginPuxiri,
@@ -25,7 +26,10 @@
   let submitState = $state<SubmitState>({ type: 'idle' });
   let failure = $state<string | undefined>(undefined);
   let setupToken = $state('');
-  let mode = $state<'login' | 'register' | 'reset' | 'request'>('login');
+  let mode = $state<'login' | 'register' | 'reset' | 'request' | 'verify'>(
+    'login',
+  );
+  let verificationToken = $state('');
   let registering = $derived(mode === 'register');
   let resetting = $derived(mode === 'reset');
   let notice = $state('');
@@ -44,6 +48,7 @@
 
   function changeMode(next: typeof mode) {
     mode = next;
+    verificationToken = '';
     password = '';
     totp = '';
     invitationToken = '';
@@ -134,6 +139,12 @@
         globalThis.location.assign('/projects');
         return;
       }
+      if (mode === 'verify') {
+        await confirmEmail(verificationToken, controller.signal);
+        changeMode('login');
+        notice = 'E-mail confirmado.';
+        return;
+      }
       if (status.login === 'muira') {
         const url = await startMuiraLogin(controller.signal);
         globalThis.location.assign(url);
@@ -181,13 +192,15 @@
   <h2 id="entry-title">
     {status.setup_required
       ? 'Configurar a instalação'
-      : mode === 'request'
-        ? 'Recuperar senha'
-        : resetting
-          ? 'Redefinir senha'
-          : registering
-            ? 'Criar conta por convite'
-            : 'Entrar'}
+      : mode === 'verify'
+        ? 'Confirmar e-mail'
+        : mode === 'request'
+          ? 'Recuperar senha'
+          : resetting
+            ? 'Redefinir senha'
+            : registering
+              ? 'Criar conta por convite'
+              : 'Entrar'}
   </h2>
   <p>
     O Muira confirma quem é a pessoa. O Puxiri decide o que ela pode ver. Sem
@@ -306,6 +319,15 @@
           />
         </label>
       {/if}
+    {:else if mode === 'verify'}
+      <label
+        >Token de confirmação de e-mail<input
+          type="password"
+          autocomplete="off"
+          required
+          bind:value={verificationToken}
+        /></label
+      >
     {:else if status.login === 'muira'}
       <p>A instalação usa o Muira para confirmar a sua identidade.</p>
     {:else}
@@ -372,15 +394,26 @@
     <button type="submit" disabled={submitState.type === 'submitting'}>
       {status.setup_required
         ? 'Continuar'
-        : mode === 'request'
-          ? 'Solicitar token'
-          : resetting
-            ? 'Redefinir senha'
-            : registering
-              ? 'Criar conta'
-              : 'Entrar'}
+        : mode === 'verify'
+          ? 'Confirmar e-mail'
+          : mode === 'request'
+            ? 'Solicitar token'
+            : resetting
+              ? 'Redefinir senha'
+              : registering
+                ? 'Criar conta'
+                : 'Entrar'}
     </button>
   </form>
+  {#if !status.setup_required && mode === 'login'}<button
+      disabled={submitState.type === 'submitting'}
+      onclick={() => changeMode('verify')}
+      >Tenho um token de confirmação de e-mail</button
+    >{/if}
+  {#if status.login === 'muira' && mode === 'verify'}<button
+      disabled={submitState.type === 'submitting'}
+      onclick={() => changeMode('login')}>Voltar ao login</button
+    >{/if}
   {#if !status.setup_required && status.login === 'puxiri'}
     {#if mode !== 'login' || status.invitations_enabled !== false}<button
         disabled={submitState.type === 'submitting'}
