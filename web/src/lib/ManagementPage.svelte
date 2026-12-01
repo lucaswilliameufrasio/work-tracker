@@ -28,7 +28,8 @@
     | 'mail'
     | 'ban'
     | 'unban'
-    | 'domain';
+    | 'domain'
+    | 'registration';
 
   type Person = {
     userId: string;
@@ -92,6 +93,7 @@
   let provider = $state('sabia');
   let domain = $state('');
   let domainAction = $state('check');
+  let nextMode = $state('');
   let apiKey = $state('');
   let fromAddress = $state('');
   let fromName = $state('');
@@ -672,6 +674,36 @@
 
     <section aria-labelledby="overview-title">
       <h2 id="overview-title">Instalação</h2>
+      <form
+        onsubmit={(event) => {
+          event.preventDefault();
+          void mutate(
+            'registration',
+            '/api/v1/admin/registration/mode',
+            { mode: nextMode },
+            'Modo de cadastro atualizado.',
+          );
+          nextMode = '';
+        }}
+      >
+        <label
+          >Novo modo de cadastro<select required bind:value={nextMode}>
+            <option value="" disabled>Escolha um modo</option>
+            <option value="invite_only">Somente por convite</option>
+            <option
+              value="open"
+              disabled={panel.loginSource === 'puxiri' && !panel.mailConfigured}
+              >Aberto, com aprovação</option
+            >
+            <option value="disabled">Suspender cadastros e convites</option>
+          </select></label
+        >
+        <button
+          type="submit"
+          disabled={busy || !nextMode || nextMode === panel.registrationMode}
+          >Alterar modo de cadastro</button
+        >
+      </form>
       <form
         onsubmit={(event) => {
           event.preventDefault();

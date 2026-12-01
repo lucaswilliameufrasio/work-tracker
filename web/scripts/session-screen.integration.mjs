@@ -132,6 +132,26 @@ try {
     if (fixture.kind === 'domain-admin') {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
+      await page.getByLabel('Novo modo de cadastro').selectOption('disabled');
+      await page
+        .getByRole('button', { name: 'Alterar modo de cadastro' })
+        .click();
+      await expect(
+        page.getByText('Cadastro: suspenso.', { exact: true }),
+      ).toBeVisible();
+      await page.reload();
+      await expect(
+        page.getByText('Cadastro: suspenso.', { exact: true }),
+      ).toBeVisible();
+      await page
+        .getByLabel('Novo modo de cadastro')
+        .selectOption('invite_only');
+      await page
+        .getByRole('button', { name: 'Alterar modo de cadastro' })
+        .click();
+      await expect(
+        page.getByText('Cadastro: somente por convite.', { exact: true }),
+      ).toBeVisible();
       const domain = page.getByLabel('Domínio de cadastro');
       const action = page.getByLabel('Ação no domínio');
       await domain.fill('disposable.example.test');

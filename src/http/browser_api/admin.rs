@@ -26,6 +26,7 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
     Router::new()
         .route("/api/v1/admin/overview", get(overview))
         .route("/api/v1/admin/registration/domain", post(domain_policy))
+        .route("/api/v1/admin/registration/mode", post(registration_mode))
         .route("/api/v1/admin/people", get(people))
         .route("/api/v1/admin/people/{person_id}/ban", post(ban_person))
         .route("/api/v1/admin/people/{person_id}/unban", post(unban_person))
@@ -603,6 +604,54 @@ struct DomainPolicyInput {
     action: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModeInput {
+    mode: String,
+}
+
+async fn registration_mode(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    let (parts, body) = request.into_parts();
+    let token = authenticated_token(&state, &parts).await?;
+    if parts.uri.query().is_some() {
+        return Err(malformed_query());
+    }
+    let input: ModeInput = read_json(body).await?;
+    let mut tx = crate::db::admitted_write(state.database.pool())
+        .await
+        .map_err(|_| storage_unavailable())?;
+    authorize_settings(&state, &mut tx, &token).await?;
+    if !crate::auth::registration_policy::set_mode(&mut tx, &input.mode)
+        .await
+        .map_err(|_| storage_unavailable())?
+    {
+        return Err(ApiError::invalid_field(
+            "mode",
+            "Select a supported mode; open registration requires a configured login and email verification",
+        ));
+    }
+    tx.commit().await.map_err(|_| storage_unavailable())?;
+    Ok(no_store(serde_json::json!({"mode":input.mode})))
+}
+
+async fn authorize_settings(
+    state: &BrowserState,
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    token: &crate::auth::SessionToken,
+) -> Result<(), ApiError> {
+    let actor = super::inbox::recipient(state, tx, token).await?;
+    let context = AccessStore::load_organization_context_in_transaction(tx, &actor, false)
+        .await
+        .map_err(|_| storage_unavailable())?
+        .ok_or_else(forbidden)?;
+    authorize(&context, AccessCapability::ConfigureInstallationSettings)
+        .map_err(|_| forbidden())?;
+    Ok(())
+}
+
 async fn domain_policy(
     State(state): State<Arc<BrowserState>>,
     request: Request,
@@ -618,13 +667,7 @@ async fn domain_policy(
     let mut tx = crate::db::admitted_write(state.database.pool())
         .await
         .map_err(|_| storage_unavailable())?;
-    let actor = super::inbox::recipient(&state, &mut tx, &token).await?;
-    let context = AccessStore::load_organization_context_in_transaction(&mut tx, &actor, false)
-        .await
-        .map_err(|_| storage_unavailable())?
-        .ok_or_else(forbidden)?;
-    authorize(&context, AccessCapability::ConfigureInstallationSettings)
-        .map_err(|_| forbidden())?;
+    authorize_settings(&state, &mut tx, &token).await?;
     match input.action.as_str() {
         "check" => {}
         "allow" | "deny" => {

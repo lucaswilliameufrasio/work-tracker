@@ -24,6 +24,7 @@ pub mod rate_limit;
 pub mod reauthentication;
 pub mod recovery;
 pub mod registration_domains;
+pub mod registration_policy;
 pub mod session;
 pub mod setup;
 pub mod signup;

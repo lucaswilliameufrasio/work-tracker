@@ -914,6 +914,12 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    let mode = object(
+        json!({"mode":{"type":"string","enum":["open","disabled","invite_only"]}}),
+        &["mode"],
+    );
+    document["components"]["schemas"]["RegistrationMode"] = mode.clone();
+    document["paths"]["/api/v1/admin/registration/mode"] = json!({"post":authenticated_mutation("setRegistrationMode","RegistrationMode","200","Change installation registration mode.",mode,vec![])});
     document["components"]["schemas"]["DomainDecision"] = object(
         json!({"domain":{"type":"string"},"decision":{"type":"string","enum":["allow","deny"]},"matched":{"oneOf":[{"type":"string"},{"type":"null"}]},"source":{"type":"string","enum":["imported","explicit","default"]}}),
         &["domain", "decision", "matched", "source"],
