@@ -25,6 +25,22 @@
         "kind":"Atribuição",
         "issue_url":"https://example.test/projects/00000000-0000-4000-8000-000000000001/issues/1"
       }
+    },
+    {
+      "id":"puxiri-password-reset",
+      "application_id":null,
+      "template_key":"puxiri-password-reset",
+      "name":"Redefinição de senha",
+      "channel":"email",
+      "locale":"pt-BR",
+      "editor_mode":"text",
+      "subject_template":"Redefinição de senha do Puxiri",
+      "text_source":"Abra {{origin}}, escolha Tenho um token de recuperação e use {{token}} em até 30 minutos. Se você não solicitou a troca, ignore esta mensagem.",
+      "variables":[
+        {"key":"origin","label":"Instalação","type":"url","required":true},
+        {"key":"token","label":"Token de recuperação","type":"string","required":true}
+      ],
+      "preview_data":{"origin":"https://example.test","token":"EXEMPLO"}
     }
   ]
 }

@@ -7,6 +7,7 @@
     loginPuxiri,
     registerPuxiri,
     resetPassword,
+    requestPasswordReset,
     startMuiraLogin,
     startMuiraSetup,
     type InstallationStatus,
@@ -24,7 +25,7 @@
   let submitState = $state<SubmitState>({ type: 'idle' });
   let failure = $state<string | undefined>(undefined);
   let setupToken = $state('');
-  let mode = $state<'login' | 'register' | 'reset'>('login');
+  let mode = $state<'login' | 'register' | 'reset' | 'request'>('login');
   let registering = $derived(mode === 'register');
   let resetting = $derived(mode === 'reset');
   let notice = $state('');
@@ -144,6 +145,13 @@
         notice = 'Senha redefinida. Entre com a nova senha.';
         return;
       }
+      if (mode === 'request') {
+        await requestPasswordReset(email, controller.signal);
+        changeMode('reset');
+        notice =
+          'Se o endereço puder receber a mensagem, enviaremos um token válido por 30 minutos.';
+        return;
+      }
       if (registering) {
         await registerPuxiri(
           invitationToken,
@@ -172,11 +180,13 @@
   <h2 id="entry-title">
     {status.setup_required
       ? 'Configurar a instalação'
-      : resetting
-        ? 'Redefinir senha'
-        : registering
-          ? 'Criar conta por convite'
-          : 'Entrar'}
+      : mode === 'request'
+        ? 'Recuperar senha'
+        : resetting
+          ? 'Redefinir senha'
+          : registering
+            ? 'Criar conta por convite'
+            : 'Entrar'}
   </h2>
   <p>
     O Muira confirma quem é a pessoa. O Puxiri decide o que ela pode ver. Sem
@@ -327,16 +337,18 @@
           />
         </label>
       {/if}
-      <label>
-        Senha
-        <input
-          name="password"
-          type="password"
-          autocomplete={mode !== 'login' ? 'new-password' : 'current-password'}
-          required
-          bind:value={password}
-        />
-      </label>
+      {#if mode !== 'request'}<label>
+          Senha
+          <input
+            name="password"
+            type="password"
+            autocomplete={mode !== 'login'
+              ? 'new-password'
+              : 'current-password'}
+            required
+            bind:value={password}
+          />
+        </label>{/if}
       {#if mode === 'login'}<label
           >Código do autenticador (se ativado)<input
             bind:value={totp}
@@ -350,11 +362,13 @@
     <button type="submit" disabled={submitState.type === 'submitting'}>
       {status.setup_required
         ? 'Continuar'
-        : resetting
-          ? 'Redefinir senha'
-          : registering
-            ? 'Criar conta'
-            : 'Entrar'}
+        : mode === 'request'
+          ? 'Solicitar token'
+          : resetting
+            ? 'Redefinir senha'
+            : registering
+              ? 'Criar conta'
+              : 'Entrar'}
     </button>
   </form>
   {#if !status.setup_required && status.login === 'puxiri'}
@@ -364,6 +378,9 @@
       >{mode !== 'login' ? 'Voltar ao login' : 'Tenho um convite'}</button
     >
     {#if mode === 'login'}<button
+        disabled={submitState.type === 'submitting'}
+        onclick={() => changeMode('request')}>Esqueci minha senha</button
+      ><button
         disabled={submitState.type === 'submitting'}
         onclick={() => changeMode('reset')}
         >Tenho um token de recuperação</button

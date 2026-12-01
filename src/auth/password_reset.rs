@@ -95,6 +95,14 @@ impl PasswordResetStore {
         email_address: &str,
         now: DateTime<Utc>,
     ) -> Result<Option<IssuedPasswordReset>, PasswordResetError> {
+        self.issue_for_recipient(email_address, None, now).await
+    }
+    pub(crate) async fn issue_for_recipient(
+        &self,
+        email_address: &str,
+        email_id: Option<&str>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<IssuedPasswordReset>, PasswordResetError> {
         let Ok(email) = normalize_email_address(email_address) else {
             return Ok(None);
         };
@@ -114,11 +122,13 @@ impl PasswordResetStore {
              JOIN users ON users.id = user_emails.user_id \
              JOIN password_credentials ON password_credentials.user_id = users.id \
               WHERE user_emails.address_key = ? \
+                AND (?2 IS NULL OR user_emails.id=?2) \
                 AND EXISTS (SELECT 1 FROM installation_login WHERE singleton = 1 AND source = 'puxiri') \
                AND user_emails.confirmed_at IS NOT NULL \
                AND users.state = 'active'",
         )
         .bind(&email.key)
+        .bind(email_id)
         .fetch_optional(&mut **transaction)
         .await?;
         let Some(eligible) = eligible else {

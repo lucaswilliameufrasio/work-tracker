@@ -113,6 +113,84 @@ pub struct MailSenderStore {
 }
 
 impl MailSenderStore {
+    /// Only queue confirmed accounts. The HTTP response never reports whether
+    /// this inserted a row; the provider is contacted by the periodic worker.
+    pub async fn request_password_reset(&self, address: &str) -> Result<(), MailError> {
+        let Ok(email) = crate::auth::normalize_email_address(address) else {
+            return Ok(());
+        };
+        let now = chrono::Utc::now();
+        let mut tx = crate::db::admitted_write(&self.pool).await?;
+        sqlx::query("INSERT INTO password_reset_requests(email_id,requested_at,pending)
+            SELECT e.id,?,1 FROM user_emails e JOIN users u ON u.id=e.user_id
+            JOIN password_credentials p ON p.user_id=u.id WHERE e.address_key=? AND e.confirmed_at IS NOT NULL AND u.state='active'
+            AND EXISTS(SELECT 1 FROM installation_login WHERE source='puxiri')
+            AND EXISTS(SELECT 1 FROM mail_sender)
+            AND NOT EXISTS(SELECT 1 FROM blocked_mail_addresses WHERE address_key=e.address_key)
+            ON CONFLICT(email_id) DO UPDATE SET requested_at=excluded.requested_at,pending=1
+            WHERE password_reset_requests.requested_at<=?")
+            .bind(format_timestamp(now)).bind(email.key).bind(format_timestamp(now-chrono::TimeDelta::minutes(15))).execute(&mut **tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn resume_password_resets(&self, origin: &str) -> Result<(), MailError> {
+        use crate::auth::{
+            PasswordService,
+            password_reset::{PasswordResetPolicy, PasswordResetStore},
+        };
+        let resets = PasswordResetStore::new(
+            self.pool.clone(),
+            PasswordService::default(),
+            PasswordResetPolicy::new(chrono::TimeDelta::minutes(30))
+                .map_err(|_| MailError::InvalidConfiguration)?,
+        );
+        for _ in 0..8 {
+            let now = chrono::Utc::now();
+            let mut tx = crate::db::admitted_write(&self.pool).await?;
+            let claimed:Option<(String,String)>=sqlx::query_as("UPDATE password_reset_requests SET pending=0 WHERE email_id=(SELECT email_id FROM password_reset_requests WHERE pending=1 ORDER BY requested_at LIMIT 1) RETURNING email_id,requested_at").fetch_optional(&mut **tx).await?;
+            let Some((id, requested)) = claimed else {
+                tx.commit().await?;
+                break;
+            };
+            let recipient: Option<String> =
+                sqlx::query_scalar("SELECT address FROM user_emails WHERE id=?")
+                    .bind(&id)
+                    .fetch_optional(&mut **tx)
+                    .await?;
+            let revision:Option<i64>=sqlx::query_scalar("SELECT MAX(revision) FROM mail_sender_revisions WHERE EXISTS(SELECT 1 FROM mail_sender)").fetch_one(&mut **tx).await?;
+            tx.commit().await?;
+            let (Some(address), Some(revision)) = (recipient, revision) else {
+                continue;
+            };
+            if requested < format_timestamp(now - chrono::TimeDelta::minutes(30)) {
+                continue;
+            }
+            let Some(reset) = resets
+                .issue_for_recipient(&address, Some(&id), now)
+                .await
+                .map_err(|_| MailError::Unknown)?
+            else {
+                continue;
+            };
+            let token = reset.token.expose();
+            let content = Content {
+                subject: "Redefinição de senha do Puxiri".into(),
+                text: format!(
+                    "Abra {origin}, escolha Tenho um token de recuperação e use {token} em até 30 minutos. Se você não solicitou a troca, ignore esta mensagem."
+                ),
+                template: Some("puxiri-password-reset"),
+                variables: json!({"origin":origin,"token":token}),
+            };
+            let receipt = self
+                .send_message(Some(revision), &address, &reset.id, content)
+                .await?;
+            let mut tx = crate::db::admitted_write(&self.pool).await?;
+            Self::record_receipt(&mut tx, revision, &receipt.provider_message_id, &address).await?;
+            tx.commit().await?;
+        }
+        Ok(())
+    }
     /// Mark acceptance unknown before crossing the provider boundary. A crash
     /// after dispatch must never cause a silent second send.
     pub async fn dispatch_invitation(

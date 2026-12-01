@@ -352,6 +352,65 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
         .await
         .unwrap();
     let before = captured.lock().unwrap().len();
+    sqlx::query("INSERT INTO installation_login(singleton,source) VALUES(1,'puxiri')")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,confirmed_at,created_at) VALUES(?,?,'reset@example.test','reset@example.test',1,'now','now')").bind(Uuid::now_v7().to_string()).bind(&owner).execute(database.pool()).await.unwrap();
+    let passwords = puxiri::auth::PasswordService::default();
+    puxiri::auth::credentials::CredentialStore::new(database.pool().clone(), passwords.clone())
+        .set_password(
+            None,
+            &owner,
+            "old reset passphrase".into(),
+            Utc::now(),
+            None,
+        )
+        .await
+        .unwrap();
+    let reset_mail = puxiri::mail::MailSenderStore::new(
+        database.pool().clone(),
+        MasterKeyStore::load_or_create(&directory.path().join("master.key")).unwrap(),
+    );
+    for address in [
+        "unknown@example.test",
+        "reset@example.test",
+        "RESET@example.test",
+    ] {
+        reset_mail.request_password_reset(address).await.unwrap();
+    }
+    let (a, b) = tokio::join!(
+        reset_mail.resume_password_resets("https://tracker.example.test"),
+        reset_mail.resume_password_resets("https://tracker.example.test")
+    );
+    a.unwrap();
+    b.unwrap();
+    let body: Value = {
+        let calls = captured.lock().unwrap();
+        assert_eq!(calls.len(), before + 1);
+        serde_json::from_str(&calls.last().unwrap().body).unwrap()
+    };
+    assert_eq!(body["template"], "puxiri-password-reset");
+    assert_eq!(body["to"], "reset@example.test");
+    use puxiri::auth::password_reset::{
+        PasswordResetPolicy, PasswordResetStore, PasswordResetToken,
+    };
+    let token = PasswordResetToken::parse(body["data"]["token"].as_str().unwrap()).unwrap();
+    let resets = PasswordResetStore::new(
+        database.pool().clone(),
+        passwords,
+        PasswordResetPolicy::new(chrono::TimeDelta::minutes(30)).unwrap(),
+    );
+    assert!(
+        resets
+            .reset_password(&token, "new reset passphrase".into(), Utc::now())
+            .await
+            .unwrap()
+            .is_some()
+    );
+    drop(reset_mail);
+    drop(resets);
+    let before = before + 1;
     database.close().await;
     drop(database);
     let reopened = Database::open(directory.path()).await.unwrap();

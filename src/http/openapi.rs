@@ -914,6 +914,11 @@ pub fn browser_document() -> Value {
         &["id", "project_key", "name", "default_view"],
     );
     views::document(&mut document);
+    document["components"]["schemas"]["ResetRequestReceipt"] = object(
+        json!({"accepted":{"type":"boolean","const":true}}),
+        &["accepted"],
+    );
+    document["paths"]["/api/v1/auth/puxiri/reset/request"] = json!({"post":anonymous_mutation("requestPasswordReset","ResetRequestReceipt","Request a local password reset. Eligibility and provider state are not disclosed.",object(json!({"email":{"type":"string"}}),&["email"]))});
     document["components"]["schemas"]["PasswordResetReceipt"] =
         object(json!({"reset":{"type":"boolean","const":true}}), &["reset"]);
     document["paths"]["/api/v1/auth/puxiri/reset"] = json!({"post":anonymous_mutation("resetPuxiriPassword","PasswordResetReceipt","Consume a password reset token and revoke existing sessions without starting a new session.",object(json!({"token":{"type":"string"},"password":{"type":"string"}}),&["token","password"]))});

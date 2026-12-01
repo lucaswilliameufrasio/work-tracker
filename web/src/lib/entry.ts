@@ -270,6 +270,18 @@ export async function resetPassword(
   });
   if (response.status !== 200) throw new EntryRequestError(response.status);
 }
+export async function requestPasswordReset(
+  email: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await send(
+    '/api/v1/auth/puxiri/reset/request',
+    'POST',
+    signal,
+    { email },
+  );
+  if (response.status !== 200) throw new EntryRequestError(response.status);
+}
 
 export async function createProject(
   input: { project_key: string; name: string; description?: string },

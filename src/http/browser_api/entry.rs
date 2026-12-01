@@ -261,6 +261,26 @@ struct PasswordResetBody {
     password: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResetRequest {
+    email: String,
+}
+pub(super) async fn request_password_reset(
+    State(state): State<std::sync::Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    let (parts, body) = request.into_parts();
+    authorize_anonymous(&state, &parts)?;
+    reject_query(&parts)?;
+    let input: ResetRequest = read_json(body).await?;
+    state
+        .mail
+        .request_password_reset(&input.email)
+        .await
+        .map_err(|_| storage_unavailable())?;
+    Ok(no_store(serde_json::json!({"accepted":true})))
+}
 pub(super) async fn reset_password(
     State(state): State<std::sync::Arc<BrowserState>>,
     request: Request,

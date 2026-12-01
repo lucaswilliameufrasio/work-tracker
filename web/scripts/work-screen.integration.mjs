@@ -427,6 +427,13 @@ export async function readWork(context, origin, fixture, artifacts) {
   if (fixture.reset_token) {
     await context.clearCookies();
     await page.goto(origin);
+    await page.getByRole('button', { name: 'Esqueci minha senha' }).click();
+    await page.getByLabel('E-mail', { exact: true }).fill(fixture.reset_email);
+    await page.getByRole('button', { name: 'Solicitar token' }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'enviaremos um token' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Voltar ao login' }).click();
     await page
       .getByRole('button', { name: 'Tenho um token de recuperação' })
       .click();

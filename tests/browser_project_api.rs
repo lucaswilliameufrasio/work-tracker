@@ -340,6 +340,7 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     | "loginPuxiri"
                     | "registerPuxiri"
                     | "resetPuxiriPassword"
+                    | "requestPasswordReset"
             ) {
                 continue;
             }
@@ -871,6 +872,21 @@ async fn assert_anonymous_entry(document: &Value) {
     .unwrap()
     .unwrap();
     let reset_path = "/api/v1/auth/puxiri/reset";
+    let request_path = "/api/v1/auth/puxiri/reset/request";
+    for email in ["new@example.test", "unknown@example.test"] {
+        let response = router
+            .clone()
+            .oneshot(anonymous_json(
+                request_path,
+                serde_json::json!({"email":email}).to_string(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            json(response, StatusCode::OK).await,
+            serde_json::json!({"accepted":true})
+        );
+    }
     let payload =
         serde_json::json!({"token":reset.token.expose(),"password":"a new long passphrase"})
             .to_string();
