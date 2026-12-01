@@ -593,6 +593,8 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
         "installations/test/generations/not-a-generation/keep.txt",
         "installations/test/generations/00000000-0000-0000-0000-000000000001/0000/notes.ltx",
         "installations/test/generations/ffffffff-ffff-ffff-ffff-ffffffffffff/_meta/notes.json",
+        // A newer upload which never published its manifest is not a restore point.
+        "installations/test/generations/ffffffff-ffff-ffff-ffff-fffffffffffe/0000/0000000000000001-0000000000000001.ltx",
         "installations/test/notes.txt",
     ];
     for key in foreign {

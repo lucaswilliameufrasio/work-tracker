@@ -461,7 +461,13 @@ async fn prune_remote(
     retained: NonZeroUsize,
 ) -> io::Result<usize> {
     let objects = list_generation_objects(remote).await?;
-    let generations: BTreeSet<Uuid> = objects.iter().map(|(generation, _)| *generation).collect();
+    // An interrupted upload can leave segments without its final manifest.
+    // It cannot be restored and must not displace a published generation.
+    let generations: BTreeSet<Uuid> = objects
+        .iter()
+        .filter(|(_, key)| key.ends_with("/_meta/repository.json"))
+        .map(|(generation, _)| *generation)
+        .collect();
     let keep: BTreeSet<Uuid> = generations
         .iter()
         .rev()
@@ -469,16 +475,18 @@ async fn prune_remote(
         .copied()
         .chain(std::iter::once(current))
         .collect();
-    let doomed: Vec<String> = objects
+    let (manifests, segments): (Vec<String>, Vec<String>) = objects
         .into_iter()
-        .filter(|(generation, _)| !keep.contains(generation))
+        .filter(|(generation, _)| generations.contains(generation) && !keep.contains(generation))
         .map(|(_, key)| key)
-        .collect();
+        .partition(|key| key.ends_with("/_meta/repository.json"));
     let removed = generations
         .iter()
         .filter(|generation| !keep.contains(generation))
         .count();
-    for keys in doomed.chunks(1000) {
+    // Keep the manifest until every segment deletion has been acknowledged,
+    // so a failed prune remains discoverable on the next capture.
+    for keys in segments.chunks(1000).chain(manifests.chunks(1000)) {
         remote
             .store
             .delete_batch(keys)

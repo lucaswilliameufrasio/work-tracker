@@ -123,6 +123,8 @@ Com as variáveis `PUXIRI_REPLICATION_S3_*` do destino configuradas, execute `pu
 
 ### Recuperar depois de perder o servidor
 
+A retenção da réplica S3 conta gerações com manifesto publicado. Uma transferência interrompida antes do manifesto pode deixar segmentos no bucket; esses segmentos não são pontos de restauração e não reduzem o número de gerações completas mantidas. O Puxiri deixa esses objetos parciais intactos.
+
 Em um host isolado, use a mesma versão do Puxiri, as variáveis `PUXIRI_REPLICATION_S3_*` do destino e um diretório novo e privado. Não inicie `serve` no volume vazio: uma captura automática poderia publicar outra geração no mesmo prefixo.
 
 ```sh
