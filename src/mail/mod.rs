@@ -236,8 +236,7 @@ impl MailSenderStore {
                     .bind(&id)
                     .fetch_optional(&mut **tx)
                     .await?;
-            let revision:Option<i64>=sqlx::query_scalar("SELECT MAX(revision) FROM mail_sender_revisions WHERE EXISTS(SELECT 1 FROM mail_sender)").fetch_one(&mut **tx).await?;
-            let (Some(address), Some(revision)) = (recipient, revision) else {
+            let Some(address) = recipient else {
                 tx.commit().await?;
                 continue;
             };
@@ -245,6 +244,11 @@ impl MailSenderStore {
                 tx.commit().await?;
                 continue;
             }
+            let revision:Option<i64>=sqlx::query_scalar("SELECT MAX(revision) FROM mail_sender_revisions WHERE EXISTS(SELECT 1 FROM mail_sender)").fetch_one(&mut **tx).await?;
+            let Some(revision) = revision else {
+                tx.rollback().await?;
+                break;
+            };
             let reset = resets
                 .issue_for_recipient(&mut tx, &address, Some(&id), now)
                 .await

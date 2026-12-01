@@ -414,6 +414,32 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     ] {
         reset_mail.request_password_reset(address).await.unwrap();
     }
+    sqlx::query("CREATE TABLE fixture_sender AS SELECT * FROM mail_sender")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM mail_sender")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    reset_mail
+        .resume_password_resets("https://tracker.example.test")
+        .await
+        .unwrap();
+    let pending: bool = sqlx::query_scalar("SELECT pending FROM password_reset_requests")
+        .fetch_one(database.pool())
+        .await
+        .unwrap();
+    assert!(pending);
+    assert_eq!(captured.lock().unwrap().len(), before);
+    sqlx::query("INSERT INTO mail_sender SELECT * FROM fixture_sender")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    sqlx::query("DROP TABLE fixture_sender")
+        .execute(database.pool())
+        .await
+        .unwrap();
     let (a, b) = tokio::join!(
         reset_mail.resume_password_resets("https://tracker.example.test"),
         reset_mail.resume_password_resets("https://tracker.example.test")
