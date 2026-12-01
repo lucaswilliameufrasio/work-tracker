@@ -379,6 +379,18 @@ impl InstallationEntry {
         peer: std::net::IpAddr,
         now: DateTime<Utc>,
     ) -> Result<IssuedSession, EntryError> {
+        self.login_puxiri_with_invitation(email, password, code, None, peer, now)
+            .await
+    }
+    pub async fn login_puxiri_with_invitation(
+        &self,
+        email: &str,
+        password: String,
+        code: Option<&str>,
+        invitation: Option<&crate::invitations::OrganizationInvitationToken>,
+        peer: std::net::IpAddr,
+        now: DateTime<Utc>,
+    ) -> Result<IssuedSession, EntryError> {
         use super::rate_limit::{AuthRateLimitPolicies, AuthRateLimitPolicy, AuthRateLimiter};
         let email = normalize_email_address(email).map_err(|_| EntryError::LoginUnavailable)?;
         let limiter = self
@@ -412,15 +424,14 @@ impl InstallationEntry {
              FROM user_emails \
              JOIN users ON users.id = user_emails.user_id \
              JOIN password_credentials ON password_credentials.user_id = users.id \
-             JOIN organization_members \
-               ON organization_members.organization_id = 1 \
-              AND organization_members.user_id = users.id \
-              WHERE user_emails.address_key = ? \
+               WHERE user_emails.address_key = ? \
+                 AND (? OR EXISTS(SELECT 1 FROM organization_members WHERE organization_id=1 AND user_id=users.id)) \
                 AND EXISTS (SELECT 1 FROM installation_login WHERE singleton=1 AND source='puxiri') \
                AND user_emails.confirmed_at IS NOT NULL \
                AND users.state = 'active'",
         )
         .bind(&email.key)
+        .bind(invitation.is_some())
         .fetch_optional(&self.pool)
         .await?;
         let Some(account) = account else {
@@ -453,15 +464,14 @@ impl InstallationEntry {
         {
             return Err(EntryError::Throttled);
         }
-        let allowed: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM installation_login JOIN organization_members
-             ON organization_members.organization_id=1 WHERE singleton=1 AND source='puxiri'
-             AND organization_members.user_id=?)",
+        let (local, member): (bool, bool) = sqlx::query_as(
+            "SELECT EXISTS(SELECT 1 FROM installation_login WHERE singleton=1 AND source='puxiri'),
+             EXISTS(SELECT 1 FROM organization_members WHERE organization_id=1 AND user_id=?)",
         )
         .bind(&user_id)
         .fetch_one(&mut **tx)
         .await?;
-        if !allowed {
+        if !local || member == invitation.is_some() {
             return Err(EntryError::LoginUnavailable);
         }
         let (enrolled,admin):(bool,bool)=sqlx::query_as("SELECT EXISTS(SELECT 1 FROM mfa_credentials WHERE user_id=?1 AND activated_at IS NOT NULL), EXISTS(SELECT 1 FROM installation_admins WHERE user_id=?1)").bind(&user_id).fetch_one(&mut **tx).await?;
@@ -499,6 +509,14 @@ impl InstallationEntry {
             )
             .await?
             .ok_or(EntryError::LoginUnavailable)?;
+        if let Some(token) = invitation
+            && !crate::invitations::accept_local_login_invitation(
+                &mut tx, &user_id, &email.key, token, now,
+            )
+            .await?
+        {
+            return Err(EntryError::LoginUnavailable);
+        }
         limiter
             .record_success_in_transaction(&mut tx, &email.key)
             .await?;

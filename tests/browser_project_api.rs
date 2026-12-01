@@ -905,6 +905,53 @@ async fn assert_anonymous_entry(document: &Value) {
             &body,
         );
     }
+    let existing: String =
+        sqlx::query_scalar("SELECT user_id FROM user_emails WHERE address_key='new@example.test'")
+            .fetch_one(database.pool())
+            .await
+            .unwrap();
+    sqlx::query("DELETE FROM organization_members WHERE user_id=?")
+        .bind(&existing)
+        .execute(database.pool())
+        .await
+        .unwrap();
+    let invite =
+        OrganizationInvitationStore::new(database.pool().clone(), InvitationPolicy::initial())
+            .issue(
+                &owner,
+                "new@example.test",
+                OrganizationInviteRole::Member,
+                &[],
+                Utc::now(),
+            )
+            .await
+            .unwrap();
+    for (password, expected) in [
+        ("invalid", StatusCode::UNAUTHORIZED),
+        ("a new long passphrase", StatusCode::OK),
+        ("a new long passphrase", StatusCode::UNAUTHORIZED),
+    ] {
+        let body = serde_json::json!({"email":"new@example.test","password":password,"invitation_token":invite.token.expose()});
+        let response = router
+            .clone()
+            .oneshot(anonymous_json(
+                "/api/v1/auth/puxiri/login",
+                body.to_string(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        assert_eq!(
+            response.headers().contains_key(header::SET_COOKIE),
+            expected == StatusCode::OK
+        );
+    }
+    let role: String = sqlx::query_scalar("SELECT role FROM organization_members WHERE user_id=?")
+        .bind(existing)
+        .fetch_one(database.pool())
+        .await
+        .unwrap();
+    assert_eq!(role, "member");
     let muira_directory = TempDir::new().unwrap();
     let muira_database = Arc::new(Database::open(muira_directory.path()).await.unwrap());
     let muira = app(&muira_directory, muira_database.clone());

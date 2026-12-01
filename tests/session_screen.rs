@@ -290,7 +290,23 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
             };
             let account = user(&database).await;
             let email = "reset-ui@example.test";
-            sqlx::query("INSERT INTO organization_members(organization_id,user_id,role,created_at) VALUES(1,?,'member','now')").bind(&account).execute(database.pool()).await.unwrap();
+            use puxiri::invitations::{
+                InvitationPolicy, OrganizationInvitationStore, OrganizationInviteRole,
+            };
+            let invite = OrganizationInvitationStore::new(
+                database.pool().clone(),
+                InvitationPolicy::initial(),
+            )
+            .issue(
+                &reader,
+                email,
+                OrganizationInviteRole::Member,
+                &[],
+                Utc::now(),
+            )
+            .await
+            .unwrap();
+            fixture["existing_invite"] = json!(invite.token.expose());
             sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,confirmed_at,created_at) VALUES(?,?,?,?,1,'now','now')").bind(Uuid::now_v7().to_string()).bind(&account).bind(email).bind(email).execute(database.pool()).await.unwrap();
             CredentialStore::new(database.pool().clone(), PasswordService::default())
                 .set_password(
@@ -366,6 +382,9 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         for fixture in input["fixtures"].as_array().unwrap() {
             if let Some(reset) = fixture["reset_token"].as_str() {
                 diagnostic = diagnostic.replace(reset, "[redacted synthetic reset]");
+            }
+            if let Some(invite) = fixture["existing_invite"].as_str() {
+                diagnostic = diagnostic.replace(invite, "[redacted synthetic invitation]");
             }
             diagnostic = diagnostic.replace(
                 fixture["token"].as_str().unwrap(),

@@ -88,6 +88,7 @@ struct PuxiriLoginBody {
     email: String,
     password: String,
     totp: Option<String>,
+    invitation_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -235,10 +236,17 @@ pub(super) async fn login_puxiri(
         .unwrap_or(std::net::Ipv4Addr::LOCALHOST.into());
     let session = state
         .entry
-        .login_puxiri_with_factor(
+        .login_puxiri_with_invitation(
             &input.email,
             input.password,
             input.totp.as_deref(),
+            input
+                .invitation_token
+                .as_deref()
+                .map(crate::invitations::OrganizationInvitationToken::parse)
+                .transpose()
+                .map_err(|_| entry_error(EntryError::LoginUnavailable))?
+                .as_ref(),
             peer,
             now,
         )

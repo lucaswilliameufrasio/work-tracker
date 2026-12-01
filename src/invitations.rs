@@ -834,6 +834,30 @@ pub(crate) async fn accept_pending_invitation_for_email(
     Ok(true)
 }
 
+pub(crate) async fn accept_local_login_invitation(
+    transaction: &mut Transaction<'_, sqlx::Sqlite>,
+    user_id: &str,
+    email_key: &str,
+    token: &OrganizationInvitationToken,
+    now: DateTime<Utc>,
+) -> Result<bool, OrganizationInvitationError> {
+    let invitation = match load_pending_invitation(transaction, token, now).await {
+        Ok(invitation) => invitation,
+        Err(
+            OrganizationInvitationError::InvalidToken
+            | OrganizationInvitationError::InvitationAlreadyAccepted
+            | OrganizationInvitationError::InvitationNotPending
+            | OrganizationInvitationError::InvitationExpired,
+        ) => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if invitation.email_key != email_key {
+        return Ok(false);
+    }
+    complete_invitation(transaction, user_id, &invitation, now).await?;
+    Ok(true)
+}
+
 async fn load_pending_invitation(
     transaction: &mut Transaction<'_, sqlx::Sqlite>,
     token: &OrganizationInvitationToken,

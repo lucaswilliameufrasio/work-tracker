@@ -165,6 +165,7 @@
           password,
           controller.signal,
           totp || undefined,
+          invitationToken || undefined,
         );
       }
       globalThis.location.assign('/projects');
@@ -358,6 +359,15 @@
             autocomplete="one-time-code"
           /></label
         >{/if}
+      {#if mode === 'login'}<details>
+          <summary>Já tenho conta e recebi um convite</summary><label
+            >Token para entrar na organização<input
+              type="password"
+              autocomplete="off"
+              bind:value={invitationToken}
+            /></label
+          >
+        </details>{/if}
     {/if}
     <button type="submit" disabled={submitState.type === 'submitting'}>
       {status.setup_required

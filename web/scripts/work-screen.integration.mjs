@@ -453,6 +453,12 @@ export async function readWork(context, origin, fixture, artifacts) {
     );
     await page.getByLabel('E-mail', { exact: true }).fill(fixture.reset_email);
     await page
+      .getByText('Já tenho conta e recebi um convite', { exact: true })
+      .click();
+    await page
+      .getByLabel('Token para entrar na organização')
+      .fill(fixture.existing_invite);
+    await page
       .getByLabel('Senha', { exact: true })
       .fill('fixture-replaced-passphrase');
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
