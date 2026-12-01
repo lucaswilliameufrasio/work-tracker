@@ -434,10 +434,33 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         .await
         .unwrap();
     let admin_session = sessions.issue(&stranger, Utc::now()).await.unwrap();
-    fixtures.push(json!({"kind":"domain-admin","token":admin_session.token.expose()}));
+    let key = MasterKeyStore::load_or_create(&directory.path().join("master.key")).unwrap();
+    let previous = puxiri::auth::captcha_draft::save(
+        database.pool(),
+        &key,
+        "turnstile",
+        "previous.example.test",
+        "previous-public",
+        "previous-fixture-secret",
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE captcha_draft SET tested_at=? WHERE revision=?")
+        .bind(Utc::now().to_rfc3339())
+        .bind(previous.to_string())
+        .execute(database.pool())
+        .await
+        .unwrap();
+    puxiri::auth::captcha_draft::set_signup(database.pool(), previous, true)
+        .await
+        .unwrap();
+    puxiri::auth::captcha_draft::set_signup(database.pool(), previous, false)
+        .await
+        .unwrap();
+    fixtures.push(json!({"kind":"domain-admin","token":admin_session.token.expose(),"disabled_revision":previous}));
     puxiri::auth::captcha_draft::save(
         database.pool(),
-        &MasterKeyStore::load_or_create(&directory.path().join("master.key")).unwrap(),
+        &key,
         "turnstile",
         "signup.example.test",
         "fixture-public-sitekey",

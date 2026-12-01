@@ -665,6 +665,12 @@ pub fn browser_document() -> Value {
             json!({"revision":{"type":"string","format":"uuid"},"provider":{"type":"string","enum":["turnstile","hcaptcha","recaptcha_v2"]},"hostname":{"type":"string"},"tested":{"type":"boolean"}}),
             &["revision", "provider", "hostname", "tested"],
         );
+        schemas
+            .get_mut("InstallationOverview")
+            .expect("overview schema")["properties"]["last_captcha_change"] = object(
+            json!({"revision":{"type":"string","format":"uuid"},"action":{"type":"string","enum":["activate","disable","rollback"]},"changed_at":{"type":"string","format":"date-time"}}),
+            &["revision", "action", "changed_at"],
+        );
         schemas.insert(
             "ReplicationRemoteStatus".into(),
             object(

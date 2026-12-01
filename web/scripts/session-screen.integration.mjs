@@ -148,6 +148,9 @@ try {
         page.getByText('CAPTCHA desativado.', { exact: true }),
       ).toBeVisible();
       await expect(
+        page.getByText(/Última alteração de CAPTCHA: desativação/),
+      ).toContainText(fixture.disabled_revision);
+      await expect(
         page.getByText(
           /Rascunho de CAPTCHA: turnstile em signup\.example\.test \(aguardando teste\)/,
         ),

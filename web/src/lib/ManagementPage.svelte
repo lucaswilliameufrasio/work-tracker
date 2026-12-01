@@ -66,6 +66,8 @@
   };
 
   type Panel = {
+    lastCaptchaChange:
+      { label: string; changedAt: string; revision: string } | undefined;
     loginSource: string | undefined;
     mailConfigured: boolean;
     registrationMode: 'open' | 'disabled' | 'invite_only';
@@ -282,6 +284,33 @@
       rows.push(row);
     }
     const loginSource = text(overview.login_source);
+    let lastCaptchaChange: Panel['lastCaptchaChange'];
+    const change = overview.last_captcha_change;
+    if (change !== undefined) {
+      if (
+        !record(change) ||
+        typeof change.revision !== 'string' ||
+        typeof change.changed_at !== 'string' ||
+        !Number.isFinite(Date.parse(change.changed_at))
+      )
+        return undefined;
+      const labels = {
+        activate: 'ativação',
+        disable: 'desativação',
+        rollback: 'restauração',
+      };
+      if (
+        change.action !== 'activate' &&
+        change.action !== 'disable' &&
+        change.action !== 'rollback'
+      )
+        return undefined;
+      lastCaptchaChange = {
+        label: labels[change.action],
+        changedAt: change.changed_at,
+        revision: change.revision,
+      };
+    }
     let captchaDraft: Panel['captchaDraft'];
     let activeCaptcha: Panel['activeCaptcha'];
     const active = overview.active_captcha;
@@ -331,6 +360,7 @@
     }
     return {
       loginSource,
+      lastCaptchaChange,
       captchaDraft,
       activeCaptcha,
       mailConfigured: overview.mail_configured,
@@ -794,6 +824,16 @@
         </p>
       {:else}
         <p>Nenhum rascunho de CAPTCHA configurado.</p>
+      {/if}
+      {#if panel.lastCaptchaChange}
+        <p>
+          Última alteração de CAPTCHA: {panel.lastCaptchaChange.label} em
+          <time datetime={panel.lastCaptchaChange.changedAt}
+            >{new Date(panel.lastCaptchaChange.changedAt).toLocaleString(
+              'pt-BR',
+            )}</time
+          >. Revisão: <code>{panel.lastCaptchaChange.revision}</code>.
+        </p>
       {/if}
       <form
         onsubmit={(event) => {
