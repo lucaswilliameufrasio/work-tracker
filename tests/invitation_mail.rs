@@ -454,6 +454,25 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     ] {
         reset_mail.request_signup(email).await.unwrap();
     }
+    sqlx::query("CREATE TRIGGER unavailable_token_store BEFORE INSERT ON local_signup_tokens BEGIN SELECT RAISE(ABORT,'fixture failure'); END")
+        .execute(database.pool()).await.unwrap();
+    assert!(
+        reset_mail
+            .resume_signups("https://tracker.example.test")
+            .await
+            .is_err()
+    );
+    let pending: bool = sqlx::query_scalar(
+        "SELECT pending FROM signup_mail_requests WHERE address_key='signup@example.test'",
+    )
+    .fetch_one(database.pool())
+    .await
+    .unwrap();
+    assert!(pending);
+    sqlx::query("DROP TRIGGER unavailable_token_store")
+        .execute(database.pool())
+        .await
+        .unwrap();
     let (first, second) = tokio::join!(
         reset_mail.resume_signups("https://tracker.example.test"),
         reset_mail.resume_signups("https://tracker.example.test")

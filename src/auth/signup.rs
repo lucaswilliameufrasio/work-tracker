@@ -13,14 +13,24 @@ pub async fn issue(
     address: &str,
     now: DateTime<Utc>,
 ) -> Result<Option<SessionToken>, EntryError> {
+    let mut tx = crate::db::admitted_write(pool).await?;
+    let token = issue_in_transaction(&mut tx, address, now).await?;
+    tx.commit().await?;
+    Ok(token)
+}
+
+pub(crate) async fn issue_in_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    address: &str,
+    now: DateTime<Utc>,
+) -> Result<Option<SessionToken>, EntryError> {
     let Ok(email) = normalize_email_address(address) else {
         return Ok(None);
     };
     if email.address.len() > 254 {
         return Ok(None);
     }
-    let mut tx = crate::db::admitted_write(pool).await?;
-    if super::registration_domains::denied(&mut tx, &email.key).await? {
+    if super::registration_domains::denied(tx, &email.key).await? {
         return Ok(None);
     }
     let token = SessionToken::generate().map_err(|_| EntryError::LoginUnavailable)?;
@@ -31,7 +41,6 @@ pub async fn issue(
         ON CONFLICT(address_key) DO UPDATE SET address=excluded.address,token_hash=excluded.token_hash,issued_at=excluded.issued_at,expires_at=excluded.expires_at
         WHERE local_signup_tokens.expires_at<=excluded.issued_at")
         .bind(email.key).bind(email.address).bind(token.digest().to_vec()).bind(format_timestamp(now)).bind(format_timestamp(now+TimeDelta::minutes(30))).execute(&mut **tx).await?;
-    tx.commit().await?;
     Ok((result.rows_affected() == 1).then_some(token))
 }
 

@@ -159,12 +159,13 @@ impl MailSenderStore {
                 break;
             };
             let revision:Option<i64>=sqlx::query_scalar("SELECT MAX(revision) FROM mail_sender_revisions WHERE EXISTS(SELECT 1 FROM mail_sender)").fetch_one(&mut **tx).await?;
+            let Some(revision) = revision else { break };
+            let token =
+                crate::auth::signup::issue_in_transaction(&mut tx, &address, chrono::Utc::now())
+                    .await
+                    .map_err(|_| MailError::Unknown)?;
             tx.commit().await?;
-            let Some(revision) = revision else { continue };
-            let Some(token) = crate::auth::signup::issue(&self.pool, &address, chrono::Utc::now())
-                .await
-                .map_err(|_| MailError::Unknown)?
-            else {
+            let Some(token) = token else {
                 continue;
             };
             let content = Content {
