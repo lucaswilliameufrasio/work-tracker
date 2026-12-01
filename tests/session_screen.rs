@@ -343,6 +343,8 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
             .unwrap()
             .unwrap();
             fixture["signup_token"] = json!(signup.expose());
+            let approver = sessions.issue(&reader, Utc::now()).await.unwrap();
+            fixture["approval_session"] = json!(approver.token.expose());
             sqlx::query("INSERT INTO user_emails(id,user_id,address,address_key,is_primary,confirmed_at,created_at) VALUES(?,?,?,?,1,'now','now')").bind(Uuid::now_v7().to_string()).bind(&account).bind(email).bind(email).execute(database.pool()).await.unwrap();
             CredentialStore::new(database.pool().clone(), PasswordService::default())
                 .set_password(
@@ -434,6 +436,9 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
             }
             if let Some(token) = fixture["signup_token"].as_str() {
                 diagnostic = diagnostic.replace(token, "[redacted signup]");
+            }
+            if let Some(token) = fixture["approval_session"].as_str() {
+                diagnostic = diagnostic.replace(token, "[redacted approval session]");
             }
             diagnostic = diagnostic.replace(
                 fixture["token"].as_str().unwrap(),

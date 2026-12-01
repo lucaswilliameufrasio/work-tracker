@@ -467,6 +467,69 @@ export async function readWork(context, origin, fixture, artifacts) {
     const verify = page.getByRole('button', {
       name: 'Tenho um token de confirmação de e-mail',
     });
+    await page
+      .getByLabel('E-mail', { exact: true })
+      .fill('browser-signup@example.test');
+    await page
+      .getByLabel('Senha', { exact: true })
+      .fill('browser-signup-passphrase');
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    assert.equal(
+      (await context.request.get(`${origin}/api/v1/auth/session`)).status(),
+      401,
+    );
+
+    await context.addCookies([
+      {
+        name: '__Host-puxiri_session',
+        value: fixture.approval_session,
+        url: origin,
+        secure: true,
+        httpOnly: true,
+        sameSite: 'Lax',
+      },
+    ]);
+    await page.goto(`${origin}/convites`);
+    await page.getByRole('button', { name: 'Consultar cadastros' }).click();
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: 'browser-signup@example.test' })
+      .getByRole('button', { name: 'Usar no convite' })
+      .click();
+    await page.getByLabel('Papel', { exact: true }).selectOption('guest');
+    await page
+      .getByLabel('Projeto 1', { exact: true })
+      .fill(fixture.project_id);
+    await page.getByRole('button', { name: 'Emitir convite' }).click();
+    const approvalToken = await page
+      .getByText('Token de uso único:', { exact: false })
+      .locator('code')
+      .innerText();
+
+    await context.clearCookies();
+    await page.goto(origin);
+    await page
+      .getByLabel('E-mail', { exact: true })
+      .fill('browser-signup@example.test');
+    await page
+      .getByLabel('Senha', { exact: true })
+      .fill('browser-signup-passphrase');
+    await page
+      .getByText('Já tenho conta e recebi um convite', { exact: true })
+      .click();
+    await page
+      .getByLabel('Token para entrar na organização')
+      .fill(approvalToken);
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.waitForURL('**/projects');
+    await expect(page.locator('[data-project-id]')).toHaveCount(1);
+    await expect(page.locator('[data-project-id]')).toHaveAttribute(
+      'data-project-id',
+      fixture.project_id,
+    );
+    await context.clearCookies();
+    await page.goto(origin);
     await verify.click();
     await page
       .getByLabel('Token de confirmação de e-mail', { exact: true })
