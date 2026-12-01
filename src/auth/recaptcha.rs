@@ -9,6 +9,8 @@ pub enum VerificationError {
     Rejected,
     #[error("verification service unavailable")]
     Unavailable,
+    #[error("verification provider rejected the configured credential or site key")]
+    Configuration,
 }
 
 #[derive(Deserialize)]
@@ -18,6 +20,8 @@ struct Verification {
     challenge_ts: Option<String>,
     score: Option<f64>,
     action: Option<String>,
+    #[serde(default, rename = "error-codes")]
+    errors: Vec<String>,
 }
 
 impl Verification {
@@ -27,6 +31,20 @@ impl Verification {
         now: DateTime<Utc>,
         provider: CheckboxProvider<'_>,
     ) -> Result<(), VerificationError> {
+        if !self.success {
+            if self.errors.iter().any(|code| {
+                matches!(
+                    code.as_str(),
+                    "missing-input-secret" | "invalid-input-secret" | "sitekey-secret-mismatch"
+                )
+            }) {
+                return Err(VerificationError::Configuration);
+            }
+            if self.errors.iter().any(|code| code == "internal-error") {
+                return Err(VerificationError::Unavailable);
+            }
+            return Err(VerificationError::Rejected);
+        }
         let timestamp = self
             .challenge_ts
             .as_deref()
@@ -43,7 +61,7 @@ impl Verification {
             let age = now.signed_duration_since(ts);
             (TimeDelta::zero()..lifetime).contains(&age)
         });
-        if self.success
+        if self.errors.is_empty()
             && variant_matches
             && recent
             && self
@@ -235,6 +253,7 @@ mod tests {
             challenge_ts: Some(now.to_rfc3339()),
             score: None,
             action: None,
+            errors: Vec::new(),
         };
         let provider = CheckboxProvider::RecaptchaV2;
         assert!(reply.check("example.test", now, provider).is_ok());
@@ -264,5 +283,20 @@ mod tests {
         );
         reply.success = false;
         assert!(reply.check("example.test", now, provider).is_err());
+        reply.errors.push("timeout-or-duplicate".into());
+        assert!(matches!(
+            reply.check("example.test", now, provider),
+            Err(VerificationError::Rejected)
+        ));
+        reply.errors = vec!["invalid-input-secret".into()];
+        assert!(matches!(
+            reply.check("example.test", now, provider),
+            Err(VerificationError::Configuration)
+        ));
+        reply.errors = vec!["internal-error".into()];
+        assert!(matches!(
+            reply.check("example.test", now, provider),
+            Err(VerificationError::Unavailable)
+        ));
     }
 }

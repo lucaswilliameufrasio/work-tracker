@@ -48,6 +48,14 @@ Com o servidor parado, `puxiri import-registration-domains --data-dir /caminho/d
 
 O login por senha conta falhas em uma janela de 15 minutos: 5 por endereço de email, 30 por IP de conexão e 300 na instalação. Ao atingir um limite, novas tentativas recebem HTTP 429 durante uma pausa que começa em 30 segundos e pode chegar a cinco minutos. Os contadores ficam no SQLite. Atrás de um proxy reverso, o limite por IP considera o proxy; cabeçalhos enviados pelo cliente não alteram a contagem.
 
+**Diagnóstico de CAPTCHA (CLI).** Para testar um desafio recém-resolvido no seu domínio, use o comando do provedor:
+
+- `puxiri check-turnstile --hostname tracker.example.org --action signup`
+- `puxiri check-hcaptcha --hostname tracker.example.org --sitekey <UUID-público>`
+- `puxiri check-recaptcha --hostname tracker.example.org` (reCAPTCHA v2 checkbox)
+
+Forneça duas linhas por entrada padrão não interativa: primeiro o segredo, depois a resposta do widget. A verificação consome o token no provedor. O CLI distingue desafio recusado, credencial recusada e serviço indisponível. Esses comandos não ativam CAPTCHA no cadastro, recuperação ou login.
+
 Para ativar o autenticador de uma conta local, pare o servidor e execute `puxiri enroll-totp --data-dir /caminho/dos/dados --email pessoa@exemplo.org` em um terminal privado, usando a mesma chave mestra da instalação. Insira a chave exibida no aplicativo autenticador e confirme com o código de seis dígitos. No próximo login, use um código novo junto com a senha. O comando não substitui um autenticador já ativo.
 
 A sessão inicial de setup permite configurar a instalação. Para entrar novamente por senha, um administrador da instalação precisa ter o autenticador ativo, inclusive se a conta foi criada antes desta exigência. Membros sem o privilégio de administração da instalação podem continuar entrando apenas com senha se não tiverem ativado o autenticador.
