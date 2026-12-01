@@ -107,6 +107,33 @@ Imagem publicada, para não compilar: `ghcr.io/lucaswilliameufrasio/puxiri:<vers
 
 ## Configuração
 
+### Linux com systemd, sem contêiner
+
+Para uma instalação nova em um host com systemd, compile com `mise exec -- make install build` no checkout com `../sqlite-replication`. A unidade em `deploy/systemd/puxiri.service` usa um usuário de sistema dedicado, o diretório `/var/lib/puxiri` e a porta `127.0.0.1:3000`. Configure o proxy HTTPS para essa porta. Não execute o serviço e o Compose sobre o mesmo banco.
+
+```sh
+sudo useradd --system --user-group --home-dir /var/lib/puxiri --no-create-home --shell /usr/sbin/nologin puxiri
+sudo install -m 0755 target/release/puxiri /usr/local/bin/puxiri
+sudo install -m 0644 deploy/systemd/puxiri.service /etc/systemd/system/puxiri.service
+sudo install -d -m 0700 -o puxiri -g puxiri /var/lib/puxiri
+sudo install -d -m 0700 /etc/puxiri
+sudoedit /etc/puxiri/puxiri.env
+```
+
+No arquivo de ambiente, defina `PUXIRI_BROWSER_ORIGIN=https://seu-dominio` com a origem pública real, sem `export`. Para a primeira configuração, em um terminal interativo:
+
+```sh
+sudo chmod 0600 /etc/puxiri/puxiri.env
+sudo -u puxiri /usr/local/bin/puxiri setup-token --data-dir /var/lib/puxiri
+sudo systemctl daemon-reload
+sudo systemctl enable --now puxiri.service
+sudo systemctl status puxiri.service
+```
+
+Abra a origem pública e use o token. Os logs ficam em `journalctl -u puxiri.service`. Para conferir o SQLite sem modificá-lo, use `sudo -u puxiri /usr/local/bin/puxiri doctor --data-dir /var/lib/puxiri`.
+
+### Variáveis de ambiente
+
 Tudo vem do ambiente, segredos inclusive. Ciphera, Infisical e Vault entram pelo `run` ou pelo agente de cada um.
 
 | Variável | Padrão | Para quê |

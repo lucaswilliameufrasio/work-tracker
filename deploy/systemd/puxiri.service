@@ -1,0 +1,24 @@
+[Unit]
+Description=Puxiri work tracker
+After=network.target
+
+[Service]
+Type=exec
+User=puxiri
+Group=puxiri
+EnvironmentFile=/etc/puxiri/puxiri.env
+ExecStart=/usr/local/bin/puxiri serve --data-dir /var/lib/puxiri --bind 127.0.0.1:3000
+StateDirectory=puxiri
+StateDirectoryMode=0700
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=60s
+
+[Install]
+WantedBy=multi-user.target
