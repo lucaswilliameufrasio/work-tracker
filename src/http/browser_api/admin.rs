@@ -57,6 +57,8 @@ struct OverviewBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     database_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    database_available_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     wal_bytes: Option<u64>,
     version: &'static str,
     uptime_seconds: u64,
@@ -263,6 +265,7 @@ async fn overview(
         .fetch_one(state.database.pool()).await.map_err(|_|storage_unavailable())?;
     Ok(no_store(OverviewBody {
         database_bytes: replication.database_bytes,
+        database_available_bytes: replication.database_available_bytes,
         wal_bytes: replication.wal_bytes,
         version: env!("CARGO_PKG_VERSION"),
         uptime_seconds: state.started.elapsed().as_secs(),

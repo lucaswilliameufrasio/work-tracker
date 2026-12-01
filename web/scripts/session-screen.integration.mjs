@@ -133,6 +133,11 @@ try {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
       await expect(
+        page
+          .getByRole('paragraph')
+          .filter({ hasText: 'Espaço disponível no volume do banco:' }),
+      ).toHaveText(/Espaço disponível no volume do banco:\s*[\d.]+ bytes\./);
+      await expect(
         page.getByRole('paragraph').filter({ hasText: 'Arquivo SQLite:' }),
       ).toHaveText(
         /Arquivo SQLite:\s*[\d.]+\s+bytes\s*·\s*WAL:\s*[\d.]+\s+bytes\./,

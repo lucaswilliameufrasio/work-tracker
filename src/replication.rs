@@ -75,6 +75,7 @@ pub struct RestoreReport {
 #[derive(Debug)]
 pub struct ReplicationStatus {
     pub database_bytes: Option<u64>,
+    pub database_available_bytes: Option<u64>,
     pub wal_bytes: Option<u64>,
     pub snapshot: bool,
     pub generation_unavailable: bool,
@@ -415,6 +416,7 @@ pub async fn status(database: &Database) -> ReplicationStatus {
         .await
         .unwrap_or(ReplicationStatus {
             database_bytes: None,
+            database_available_bytes: None,
             wal_bytes: None,
             generation_unavailable: true,
             snapshot: false,
@@ -805,6 +807,9 @@ fn read_status(
     };
     ReplicationStatus {
         database_bytes: std::fs::metadata(source).ok().map(|meta| meta.len()),
+        database_available_bytes: rustix::fs::statvfs(source)
+            .ok()
+            .and_then(|stat| stat.f_bavail.checked_mul(stat.f_frsize)),
         wal_bytes,
         generation_unavailable: invalid_pointer || (generation.is_some() && !snapshot),
         snapshot,

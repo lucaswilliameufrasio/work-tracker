@@ -107,6 +107,7 @@
     version: string | undefined;
     uptimeSeconds: number | undefined;
     databaseBytes: number | undefined;
+    databaseAvailableBytes: number | undefined;
     walBytes: number | undefined;
     invitationDelivery: Record<string, number>;
     replication: Replication;
@@ -415,6 +416,10 @@
       overdueJobs:
         typeof overview.overdue_jobs === 'number' ? overview.overdue_jobs : 0,
       version: text(overview.version),
+      databaseAvailableBytes:
+        typeof overview.database_available_bytes === 'number'
+          ? overview.database_available_bytes
+          : undefined,
       databaseBytes:
         typeof overview.database_bytes === 'number'
           ? overview.database_bytes
@@ -878,6 +883,12 @@
 
     <section aria-labelledby="overview-title">
       <h2 id="overview-title">Instalação</h2>
+      <p>
+        Espaço disponível no volume do banco: {panel.databaseAvailableBytes ===
+        undefined
+          ? 'indisponível'
+          : `${panel.databaseAvailableBytes.toLocaleString('pt-BR')} bytes`}.
+      </p>
       <p>
         Arquivo SQLite: {panel.databaseBytes?.toLocaleString('pt-BR') ??
           'indisponível'}{panel.databaseBytes === undefined ? '' : ' bytes'} · WAL:
