@@ -49,6 +49,41 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .init();
     match Cli::parse().command {
+        Command::DraftCaptcha {
+            data_dir,
+            master_key_path,
+            provider,
+            hostname,
+            sitekey,
+        } => {
+            use std::io::Read;
+            if std::io::stdin().is_terminal() {
+                return Err("supply the provider secret using private standard input".into());
+            }
+            let mut input = zeroize::Zeroizing::new(String::new());
+            std::io::stdin().take(4099).read_to_string(&mut input)?;
+            let secret = input
+                .strip_suffix("\r\n")
+                .or_else(|| input.strip_suffix('\n'))
+                .unwrap_or(&input);
+            let key = installation_key(
+                &master_key_path.unwrap_or_else(|| data_dir.join("master.key")),
+                false,
+            )?;
+            let db = Database::open(&data_dir).await?;
+            let revision = puxiri::auth::captcha_draft::save(
+                db.pool(),
+                &key,
+                &provider,
+                &hostname,
+                &sitekey,
+                secret,
+            )
+            .await?;
+            db.close().await;
+            println!("Saved inactive CAPTCHA draft {revision}");
+            Ok(())
+        }
         Command::CheckRecaptcha { hostname } => {
             check_checkbox(&hostname, CheckboxProvider::RecaptchaV2).await
         }

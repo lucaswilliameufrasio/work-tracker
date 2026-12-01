@@ -12,6 +12,7 @@ use tokio::{sync::Semaphore, task};
 use zeroize::Zeroizing;
 
 pub mod authentication;
+pub mod captcha_draft;
 pub mod credentials;
 pub mod email_addresses;
 pub mod email_verification;

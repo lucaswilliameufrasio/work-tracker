@@ -58,6 +58,19 @@ pub enum Command {
         #[arg(long,value_parser=clap::value_parser!(i64).range(1..=365))]
         days: i64,
     },
+    /// Save an inactive CAPTCHA configuration; supply the secret through stdin.
+    DraftCaptcha {
+        #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+        #[arg(long = "master-key", env = "PUXIRI_MASTER_KEY")]
+        master_key_path: Option<PathBuf>,
+        #[arg(long,value_parser=["turnstile","hcaptcha","recaptcha_v2"])]
+        provider: String,
+        #[arg(long)]
+        hostname: String,
+        #[arg(long)]
+        sitekey: String,
+    },
     /// Test a reCAPTCHA v2 checkbox without enabling it. Read secret and response on stdin.
     CheckRecaptcha {
         #[arg(long)]
