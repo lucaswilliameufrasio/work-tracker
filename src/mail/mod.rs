@@ -599,7 +599,10 @@ impl MailSenderStore {
             }
             MailProvider::Resend => {
                 send_direct(
-                    "https://api.resend.com/emails",
+                    DirectMailEndpoint {
+                        url: "https://api.resend.com/emails",
+                        include_html: true,
+                    },
                     &api_key,
                     from_address
                         .as_deref()
@@ -626,7 +629,10 @@ impl MailSenderStore {
             }
             MailProvider::MillionSend => {
                 send_direct(
-                    "https://api.millionsend.com/emails",
+                    DirectMailEndpoint {
+                        url: "https://api.millionsend.com/emails",
+                        include_html: false,
+                    },
                     &api_key,
                     from_address
                         .as_deref()
@@ -725,8 +731,13 @@ async fn send_sabia(
     json_receipt(&payload, "delivery_id")
 }
 
+struct DirectMailEndpoint<'a> {
+    url: &'a str,
+    include_html: bool,
+}
+
 async fn send_direct(
-    url: &str,
+    endpoint: DirectMailEndpoint<'_>,
     api_key: &str,
     from_address: &str,
     from_name: &str,
@@ -743,13 +754,16 @@ async fn send_direct(
         let escaped_name = from_name.replace('\\', "\\\\").replace('"', "\\\"");
         format!("\"{escaped_name}\" <{from_address}>")
     };
-    let body = json!({
+    let mut body = json!({
         "from": from,
         "to": [to],
         "subject":content.subject,
         "text":content.text
     });
-    let (status, payload) = post_json(url, api_key, key, &body).await?;
+    if endpoint.include_html {
+        body["html"] = json!(content.html());
+    }
+    let (status, payload) = post_json(endpoint.url, api_key, key, &body).await?;
     if status != 200 {
         return Err(MailError::Unknown);
     }
@@ -1232,7 +1246,10 @@ mod tests {
         let content = Content::invitation(&message.invite_url, "pt-BR");
         let millionsend = format!("http://{address}/emails");
         let first = send_direct(
-            &resend,
+            DirectMailEndpoint {
+                url: &resend,
+                include_html: true,
+            },
             "resend-key",
             "puxiri@example.test",
             "Puxiri, Equipe \\ Sul",
@@ -1243,7 +1260,10 @@ mod tests {
         .await
         .unwrap();
         let second = send_direct(
-            &millionsend,
+            DirectMailEndpoint {
+                url: &millionsend,
+                include_html: false,
+            },
             "millionsend-key",
             "puxiri@example.test",
             "Puxiri",
@@ -1264,7 +1284,10 @@ mod tests {
             r#""Puxiri, Equipe \\ Sul" <puxiri@example.test>"#
         );
         assert!(calls[1].0.contains("millionsend-key"));
-        assert!(!calls[0].1.contains("\"html\""));
+        let html = envelope["html"].as_str().unwrap();
+        assert!(html.contains("lang=\"pt-BR\""));
+        assert!(html.contains(&message.invite_url));
+        assert_eq!(envelope["text"], content.text);
         assert!(!calls[1].1.contains("\"html\""));
         assert!(calls[0].1.contains("\"text\""));
     }
