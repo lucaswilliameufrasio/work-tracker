@@ -336,6 +336,7 @@ try {
       const key = sender.getByLabel('Chave da API');
       const address = sender.getByLabel('Endereço do remetente');
       await provider.selectOption('sendgrid');
+      await expect(sender).toContainText('uma chave com permissão Mail Send');
       await address.fill('sender@example.test');
       await sender.getByLabel('Nome do remetente').fill('Puxiri');
       await key.fill('synthetic-sendgrid-test-key');

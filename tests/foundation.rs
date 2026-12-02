@@ -784,6 +784,8 @@ async fn upgrade_from_v48_preserves_history_and_keeps_the_original_recoverable()
         .unwrap();
     let migrations = sqlx::migrate!("./migrations");
     migrations.run_to(48, &before).await.unwrap();
+    sqlx::query("INSERT INTO mail_sender(id,provider,api_key_envelope,from_address,updated_at) VALUES(1,'resend',X'010203','original@example.test','now')")
+        .execute(&before).await.unwrap();
     sqlx::query(
         "INSERT INTO organizations (id, name, locale, timezone, created_at, updated_at)
         VALUES (1, 'Existing installation', 'en', 'UTC', 'now', 'now')",
@@ -809,6 +811,34 @@ async fn upgrade_from_v48_preserves_history_and_keeps_the_original_recoverable()
         .await
         .unwrap();
     assert_eq!(history, after);
+    let active: (String, Vec<u8>, String) =
+        sqlx::query_as("SELECT provider,api_key_envelope,from_address FROM mail_sender WHERE id=1")
+            .fetch_one(upgraded.pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        active,
+        (
+            "resend".to_owned(),
+            vec![1, 2, 3],
+            "original@example.test".to_owned()
+        )
+    );
+    sqlx::query("INSERT OR REPLACE INTO mail_sender(id,provider,api_key_envelope,from_address,updated_at) VALUES(1,'sendgrid',X'040506','replacement@example.test','later')")
+        .execute(upgraded.pool()).await.unwrap();
+    let revisions: Vec<(i64, String, Vec<u8>)> = sqlx::query_as(
+        "SELECT revision,provider,api_key_envelope FROM mail_sender_revisions ORDER BY revision",
+    )
+    .fetch_all(upgraded.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        revisions,
+        [
+            (1, "resend".to_owned(), vec![1, 2, 3]),
+            (2, "sendgrid".to_owned(), vec![4, 5, 6])
+        ]
+    );
     assert_eq!(
         sqlx::query_scalar::<_, String>("SELECT name FROM organizations WHERE id = 1")
             .fetch_one(upgraded.pool())

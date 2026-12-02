@@ -1513,6 +1513,13 @@
             <option value="sendgrid">SendGrid</option>
           </select>
         </label>
+        {#if provider === 'sendgrid'}
+          <p class="hint">
+            Use um remetente verificado no SendGrid e uma chave com permissão
+            Mail Send. O recibo confirma que o provedor aceitou o envio; não
+            confirma a entrega.
+          </p>
+        {/if}
         <label>
           Chave da API
           <input
