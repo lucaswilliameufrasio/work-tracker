@@ -1248,8 +1248,8 @@ fn insert_admin_contract(paths: &mut serde_json::Map<String, Value>) {
     paths.insert(
         "/api/v1/admin/catalog".into(),
         json!({
-            "get": operation("listInstallationCatalog", Some("OperationalProjectPage"), vec![], catalog),
-            "head": operation("listInstallationCatalogHead", None, vec![], catalog),
+            "get": operation("listInstallationCatalog", Some("OperationalProjectPage"), vec![json!({"name":"cursor","in":"query","schema":{"type":"string","pattern":"^[A-Z]{2,6}$"}})], catalog),
+            "head": operation("listInstallationCatalogHead", None, vec![json!({"name":"cursor","in":"query","schema":{"type":"string","pattern":"^[A-Z]{2,6}$"}})], catalog),
         }),
     );
     let audit_text = "Up to 50 audit events, newest first. Follow next_cursor for older events. An absent cursor record ends traversal. Issue text is not included.";

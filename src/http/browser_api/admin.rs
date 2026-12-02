@@ -422,7 +422,16 @@ async fn catalog(
     request: Request,
 ) -> Result<Response, ApiError> {
     let (parts, _) = request.into_parts();
-    let _actor = installation_admin(&state, &parts).await?;
+    authorize_installation_admin(&state, &parts).await?;
+    let cursor = match parts.uri.query() {
+        None => "",
+        Some(query) => query
+            .strip_prefix("cursor=")
+            .filter(|key| {
+                (2..=6).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_uppercase())
+            })
+            .ok_or_else(malformed_query)?,
+    };
     let mut transaction = state
         .database
         .pool()
@@ -436,10 +445,11 @@ async fn catalog(
                 (SELECT COUNT(*) FROM issues \
                   WHERE issues.project_id = projects.id) AS issue_count \
          FROM projects \
-         WHERE projects.organization_id = 1 \
+         WHERE projects.organization_id = 1 AND projects.project_key > ? \
          ORDER BY projects.project_key ASC \
-         LIMIT 101",
+          LIMIT 101",
     )
+    .bind(cursor)
     .fetch_all(&mut *transaction)
     .await
     .map_err(|error| {

@@ -31,6 +31,7 @@
 
   type Action =
     | 'audit'
+    | 'catalog'
     | 'capture'
     | 'restore'
     | 'remote-restore'
@@ -121,7 +122,7 @@
     replication: Replication;
     people: Person[];
     projects: Project[];
-    projectsContinue: boolean;
+    projectCursor: string | undefined;
     audit: AuditRow[];
     auditCursor: string | undefined;
     notice: string | undefined;
@@ -509,7 +510,7 @@
       },
       people: parsedPeople,
       projects,
-      projectsContinue: catalog.has_more,
+      projectCursor: text(catalog.next_cursor),
       audit: rows,
       auditCursor: text(audit.next_cursor),
       notice: undefined,
@@ -653,18 +654,41 @@
     return undefined;
   }
 
-  async function olderAudit() {
-    if (view.type !== 'ready' || !view.panel.auditCursor) return;
+  async function loadMore(section: 'catalog' | 'audit') {
+    if (view.type !== 'ready') return;
     const panel = view.panel;
-    view = { type: 'working', panel, action: 'audit' };
+    const cursor =
+      section === 'audit' ? panel.auditCursor : panel.projectCursor;
+    if (!cursor) return;
+    view = { type: 'working', panel, action: section };
     const page = await getJson(
-      `/api/v1/admin/audit?cursor=${encodeURIComponent(panel.auditCursor!)}`,
+      `/api/v1/admin/${section}?cursor=${encodeURIComponent(cursor)}`,
     );
     if (page === 'unauthenticated' || page === 'forbidden') {
       view = { type: page };
       return;
     }
-    if (page !== 'failed' && Array.isArray(page.data)) {
+    if (
+      section === 'catalog' &&
+      page !== 'failed' &&
+      Array.isArray(page.data)
+    ) {
+      const projects = page.data.map(parseProject);
+      if (
+        projects.every((project): project is Project => project !== undefined)
+      ) {
+        view = {
+          type: 'ready',
+          panel: {
+            ...panel,
+            projects: [...panel.projects, ...projects],
+            projectCursor: text(page.next_cursor),
+          },
+        };
+        return;
+      }
+    }
+    if (section === 'audit' && page !== 'failed' && Array.isArray(page.data)) {
       const rows = page.data.map(parseAudit);
       if (rows.every((row): row is AuditRow => row !== undefined)) {
         view = {
@@ -682,7 +706,7 @@
       type: 'ready',
       panel: {
         ...panel,
-        notice: 'Não foi possível carregar os eventos anteriores.',
+        notice: 'Não foi possível carregar a próxima página.',
       },
     };
   }
@@ -1501,8 +1525,13 @@
           </p>
         </article>
       {/each}
-      {#if panel.projectsContinue}
-        <p class="hint">A lista mostra os primeiros 100 projetos.</p>
+      {#if panel.projectCursor}
+        <button
+          type="button"
+          disabled={busy}
+          onclick={() => void loadMore('catalog')}
+          >Carregar mais projetos</button
+        >
       {/if}
     </section>
 
@@ -1650,7 +1679,10 @@
         </article>
       {/each}
       {#if panel.auditCursor}
-        <button type="button" disabled={busy} onclick={() => void olderAudit()}
+        <button
+          type="button"
+          disabled={busy}
+          onclick={() => void loadMore('audit')}
           >Carregar eventos anteriores</button
         >
       {/if}
