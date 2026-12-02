@@ -30,7 +30,12 @@
   let categories = $state<Category[] | null>(null),
     busy = $state(false),
     message = $state('');
-  async function update(change?: { category: string; enabled: boolean }) {
+  let newLimit = $state<number | undefined>(undefined);
+  async function update(
+    change?:
+      | { category: string; enabled: boolean }
+      | { daily_limit: number; expected_daily_limit: number },
+  ) {
     if (busy) return;
     busy = true;
     message = '';
@@ -45,12 +50,18 @@
       categories = data.categories;
       delivery = data.delivery ?? null;
       budget = data.budget ?? null;
-      if (change) message = 'Preferência salva.';
+      newLimit = budget?.daily_limit;
+      if (change)
+        message =
+          'daily_limit' in change
+            ? 'Limite diário salvo.'
+            : 'Preferência salva.';
     } catch {
       categories = null;
       delivery = null;
       budget = null;
-      message = 'Não foi possível verificar as preferências.';
+      message =
+        'Não foi possível verificar as preferências. Consulte os valores atuais antes de tentar novamente.';
     } finally {
       busy = false;
     }
@@ -76,6 +87,32 @@
   {#if categories}
     {#if admin && delivery}
       {#if budget}
+        <form
+          onsubmit={(event) => {
+            event.preventDefault();
+            if (budget && newLimit !== undefined)
+              void update({
+                daily_limit: newLimit,
+                expected_daily_limit: budget.daily_limit,
+              });
+          }}
+        >
+          <label
+            >Limite diário de tentativas<input
+              type="number"
+              min="0"
+              max="1000000"
+              step="1"
+              required
+              bind:value={newLimit}
+            /></label
+          >
+          <button
+            type="submit"
+            disabled={busy || newLimit === budget.daily_limit}
+            >Salvar limite diário</button
+          >
+        </form>
         <p>
           Orçamento de email de atividade em {budget.local_day} ({budget.timezone}):
           {budget.attempts} tentativas usadas; limite diário de {budget.daily_limit}.

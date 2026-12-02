@@ -35,6 +35,18 @@ struct Change {
     category: String,
     enabled: bool,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BudgetChange {
+    daily_limit: i64,
+    expected_daily_limit: i64,
+}
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PolicyChange {
+    Category(Change),
+    Budget(BudgetChange),
+}
 async fn require_admin(tx: &mut Transaction<'_, Sqlite>, user: &str) -> Result<(), ApiError> {
     let admin: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM installation_admins WHERE user_id=?)")
@@ -116,7 +128,11 @@ async fn edit(
     admin: bool,
 ) -> Result<Response, ApiError> {
     let token = credentials(&state, &mut request).await?;
-    let change: Change = input(request).await?;
+    let change = if admin {
+        input::<PolicyChange>(request).await?
+    } else {
+        PolicyChange::Category(input(request).await?)
+    };
     let mut tx = crate::db::admitted_write(state.database.pool())
         .await
         .map_err(|_| storage_unavailable())?;
@@ -124,6 +140,36 @@ async fn edit(
     if admin {
         require_admin(&mut tx, &user).await?;
     }
+    let change = match change {
+        PolicyChange::Budget(budget) => {
+            if !(0..=1_000_000).contains(&budget.daily_limit) {
+                return Err(ApiError::invalid_field(
+                    "daily_limit",
+                    "Expected a limit between 0 and 1000000",
+                ));
+            }
+            let updated = sqlx::query(
+                "UPDATE activity_email_budget SET daily_limit=? WHERE id=1 AND daily_limit=?",
+            )
+            .bind(budget.daily_limit)
+            .bind(budget.expected_daily_limit)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| storage_unavailable())?;
+            if updated.rows_affected() != 1 {
+                return Err(ApiError::new(
+                    StatusCode::CONFLICT,
+                    "budget_changed",
+                    "Refresh the current budget before editing",
+                    false,
+                ));
+            }
+            let response = categories(&mut tx, &user, admin).await?;
+            tx.commit().await.map_err(|_| storage_unavailable())?;
+            return Ok(response);
+        }
+        PolicyChange::Category(change) => change,
+    };
     let allowed: bool =
         sqlx::query_scalar("SELECT enabled FROM activity_email_policy WHERE category=?")
             .bind(&change.category)

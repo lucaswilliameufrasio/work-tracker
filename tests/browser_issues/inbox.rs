@@ -56,6 +56,15 @@ async fn installation_policy_bounds_user_choices_and_preserves_opt_out() {
         .unwrap();
     let refreshed = json(f.get(admin, Some(token)).await, StatusCode::OK).await;
     assert_eq!(refreshed["budget"]["attempts"], 3);
+    let change = serde_json::json!({"daily_limit":0,"expected_daily_limit":100});
+    let (status, updated) = write(&f, token, admin, change.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["budget"]["daily_limit"], 0);
+    assert_eq!(updated["budget"]["attempts"], 3);
+    assert_eq!(
+        write(&f, token, admin, change).await.0,
+        StatusCode::CONFLICT
+    );
     assert_eq!(
         policy["delivery"],
         serde_json::json!({"unattempted":0,"retries":0,"unknown":0,"blocked_addresses":1})

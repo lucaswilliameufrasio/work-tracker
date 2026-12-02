@@ -1075,7 +1075,15 @@ pub fn browser_document() -> Value {
         ("admin", "ActivityEmailPolicy"),
     ] {
         let path = format!("/api/v1/{scope}/activity-email");
-        document["paths"][path] = json!({"get":operation(&format!("read{name}"),Some(name),vec![],"Read activity email settings."),"head":operation(&format!("read{name}Head"),None,vec![],"Headers only."),"put":authenticated_mutation(&format!("update{name}"),name,"200","Change one category; inbox notifications remain enabled.",object(json!({"category":category,"enabled":{"type":"boolean"}}),&["category","enabled"]),vec![])});
+        let mut change = object(
+            json!({"category":category,"enabled":{"type":"boolean"}}),
+            &["category", "enabled"],
+        );
+        if scope == "admin" {
+            let limit = json!({"type":"integer","minimum":0,"maximum":1000000});
+            change = json!({"oneOf":[change,object(json!({"daily_limit":limit,"expected_daily_limit":limit}),&["daily_limit","expected_daily_limit"])]});
+        }
+        document["paths"][path] = json!({"get":operation(&format!("read{name}"),Some(name),vec![],"Read activity email settings."),"head":operation(&format!("read{name}Head"),None,vec![],"Headers only."),"put":authenticated_mutation(&format!("update{name}"),name,"200","Change email policy or preferences; inbox notifications remain enabled.",change,vec![])});
     }
     let notice = object(
         json!({"id":uuid,"project_id":uuid,"issue_key":{"type":"string"},"issue_number":decimal_i64(),"title":{"type":"string"},"kind":{"type":"string","enum":["assignment","comment"]},"read":{"type":"boolean"}}),
