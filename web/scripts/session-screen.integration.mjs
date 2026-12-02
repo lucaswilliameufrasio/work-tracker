@@ -132,7 +132,27 @@ try {
     assert.equal(sessionCookie.path, '/');
     if (fixture.kind === 'captcha-admin') {
       const page = await context.newPage();
+      const firstPeople = page.waitForResponse(`${origin}/api/v1/admin/people`);
       await page.goto(`${origin}/gestao`);
+      const people = page.getByRole('region', { name: 'Pessoas', exact: true });
+      const members = people.getByRole('article');
+      await expect(members).toHaveCount(200);
+      const first = await (await firstPeople).json();
+      const nextPeople = page.waitForResponse(
+        `${origin}/api/v1/admin/people?cursor=${first.next_cursor}`,
+      );
+      await people
+        .getByRole('button', { name: 'Carregar mais pessoas' })
+        .click();
+      const next = await (await nextPeople).json();
+      assert.deepEqual(
+        [...first.data, ...next.data].map((member) => member.user_id),
+        fixture.people_ids,
+      );
+      await expect(members).toHaveCount(fixture.people_ids.length);
+      await expect(
+        people.getByRole('button', { name: 'Carregar mais pessoas' }),
+      ).toHaveCount(0);
       const audit = page.getByRole('region', { name: 'Auditoria recente' });
       const catalog = page.getByRole('region', {
         name: 'Projetos',
