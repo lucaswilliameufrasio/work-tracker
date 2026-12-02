@@ -63,6 +63,8 @@ struct OverviewBody {
     version: &'static str,
     uptime_seconds: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    process_rss_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     last_captcha_change: Option<CaptchaChangeSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     captcha_draft: Option<CaptchaDraftSummary>,
@@ -306,6 +308,7 @@ async fn overview(
         wal_bytes: replication.wal_bytes,
         version: env!("CARGO_PKG_VERSION"),
         uptime_seconds: state.started.elapsed().as_secs(),
+        process_rss_bytes: process_rss_bytes().await,
         last_captcha_change:sqlx::query_as("SELECT id AS change_number,change_origin,actor_user_id,revision, CASE WHEN is_rollback THEN 'rollback' ELSE action END AS action,changed_at, EXISTS(SELECT 1 FROM previous_captcha) AND NOT is_rollback AS rollback_available FROM signup_captcha_changes ORDER BY id DESC LIMIT 1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         active_captcha:sqlx::query_as("SELECT revision,provider,hostname,protect_recovery,protect_login,protect_signup FROM signup_captcha WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         captcha_draft:sqlx::query_as("SELECT revision,provider,hostname,tested_at IS NOT NULL AS tested FROM captcha_draft WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
@@ -346,6 +349,22 @@ async fn overview(
             }),
         },
     }))
+}
+
+async fn process_rss_bytes() -> Option<u64> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let status = tokio::fs::read_to_string("/proc/self/status").await.ok()?;
+    let rss = status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmRSS:"))?;
+    rss.trim()
+        .strip_suffix(" kB")?
+        .trim()
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(1024)
 }
 
 async fn people(

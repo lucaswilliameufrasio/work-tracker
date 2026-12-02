@@ -135,6 +135,11 @@ try {
       const firstPeople = page.waitForResponse(`${origin}/api/v1/admin/people`);
       await page.goto(`${origin}/gestao`);
       const people = page.getByRole('region', { name: 'Pessoas', exact: true });
+      if (process.platform === 'linux') {
+        await expect(
+          page.getByText(/^Memória residente do processo: [1-9]\d* bytes\.$/),
+        ).toBeVisible();
+      }
       const members = people.getByRole('article');
       await expect(members).toHaveCount(200);
       const first = await (await firstPeople).json();
