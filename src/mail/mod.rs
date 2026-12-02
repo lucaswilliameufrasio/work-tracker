@@ -684,11 +684,7 @@ async fn send_sabia(
     });
     let (status, payload) = post_json(&url, api_key, key, &body).await?;
     if status != 202 {
-        return Err(if (400..500).contains(&status) {
-            MailError::Rejected
-        } else {
-            MailError::Unknown
-        });
+        return Err(MailError::Unknown);
     }
     let id = payload
         .get("delivery_id")
@@ -725,11 +721,7 @@ async fn send_direct(
     });
     let (status, payload) = post_json(url, api_key, key, &body).await?;
     if status != 200 {
-        return Err(if (400..500).contains(&status) {
-            MailError::Rejected
-        } else {
-            MailError::Unknown
-        });
+        return Err(MailError::Unknown);
     }
     let id = payload
         .get("id")
@@ -780,6 +772,15 @@ async fn post_json(
             })
             .unwrap_or(0);
         return Err(MailError::Temporary { retry_after });
+    }
+    // A provider can reject a request with plain text or an empty body.
+    // Only a successful response needs parsing for a delivery receipt.
+    if !response.status().is_success() {
+        return Err(if response.status().is_client_error() && status != 408 {
+            MailError::Rejected
+        } else {
+            MailError::Unknown
+        });
     }
     let mut bytes = Vec::new();
     let mut response = response;
@@ -910,6 +911,42 @@ fn mail_aad(key_id: &[u8; 16]) -> Vec<u8> {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn non_json_mail_errors_distinguish_rejection_from_uncertain_delivery() {
+        use axum::{Router, http::StatusCode, routing::post};
+        let router = Router::new()
+            .route(
+                "/invalid",
+                post(|| async { (StatusCode::UNPROCESSABLE_ENTITY, "invalid sender") }),
+            )
+            .route(
+                "/timeout",
+                post(|| async { (StatusCode::REQUEST_TIMEOUT, "timed out") }),
+            )
+            .route(
+                "/gateway",
+                post(|| async { (StatusCode::BAD_GATEWAY, "bad gateway") }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        for path in ["invalid", "timeout", "gateway"] {
+            let result = post_json(
+                &format!("http://{address}/{path}"),
+                "fixture",
+                "fixture",
+                &json!({}),
+            )
+            .await;
+            if path == "invalid" {
+                assert!(matches!(result, Err(MailError::Rejected)));
+            } else {
+                assert!(matches!(result, Err(MailError::Unknown)));
+            }
+        }
+        server.abort();
+    }
 
     #[tokio::test]
     async fn direct_providers_use_separate_hosts_and_send_text_only() {
