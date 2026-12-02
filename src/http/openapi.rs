@@ -958,7 +958,13 @@ pub fn browser_document() -> Value {
         &["mode"],
     );
     document["components"]["schemas"]["RegistrationMode"] = mode.clone();
-    for field in ["ready_jobs", "running_jobs", "expired_job_leases"] {
+    document["components"]["schemas"]["InstallationOverview"]["properties"]["next_job_available_at"] = json!({"type":"string","format":"date-time","description":"Earliest future availability of a pending job; omitted if none."});
+    for field in [
+        "ready_jobs",
+        "running_jobs",
+        "expired_job_leases",
+        "scheduled_jobs",
+    ] {
         document["components"]["schemas"]["InstallationOverview"]["properties"][field] =
             json!({"type":"integer","minimum":0});
         document["components"]["schemas"]["InstallationOverview"]["required"]

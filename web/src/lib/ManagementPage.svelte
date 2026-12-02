@@ -105,6 +105,8 @@
       | undefined;
     overdueJobs: number;
     readyJobs: number | undefined;
+    scheduledJobs: number | undefined;
+    nextJobAvailableAt: string | undefined;
     runningJobs: number | undefined;
     expiredJobLeases: number | undefined;
     version: string | undefined;
@@ -419,6 +421,11 @@
       overdueJobs:
         typeof overview.overdue_jobs === 'number' ? overview.overdue_jobs : 0,
       version: text(overview.version),
+      nextJobAvailableAt: text(overview.next_job_available_at),
+      scheduledJobs:
+        typeof overview.scheduled_jobs === 'number'
+          ? overview.scheduled_jobs
+          : undefined,
       readyJobs:
         typeof overview.ready_jobs === 'number'
           ? overview.ready_jobs
@@ -1456,6 +1463,17 @@
 
     <section aria-labelledby="jobs-title">
       <h2 id="jobs-title">Fila de trabalhos</h2>
+      {#if panel.scheduledJobs !== undefined}
+        <p>
+          Agendados para depois: {panel.scheduledJobs}.{#if panel.nextJobAvailableAt}
+            &nbsp;Próximo disponível em
+            <time datetime={panel.nextJobAvailableAt}
+              >{new Date(panel.nextJobAvailableAt).toLocaleString(
+                'pt-BR',
+              )}</time
+            >.{/if}
+        </p>
+      {/if}
       {#if panel.readyJobs !== undefined && panel.runningJobs !== undefined && panel.expiredJobLeases !== undefined}
         <p>
           Prontos para execução: {panel.readyJobs}. Em execução com reserva

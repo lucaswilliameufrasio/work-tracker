@@ -78,6 +78,9 @@ struct OverviewBody {
     invitation_delivery: std::collections::BTreeMap<String, i64>,
     overdue_jobs: i64,
     ready_jobs: i64,
+    scheduled_jobs: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_job_available_at: Option<String>,
     running_jobs: i64,
     expired_job_leases: i64,
     replication: ReplicationBody,
@@ -260,11 +263,20 @@ async fn overview(
         .is_some();
     let replication = crate::replication::status(&state.database).await;
     let now = Utc::now();
-    let (ready_jobs, overdue_jobs, running_jobs, expired_job_leases) = sqlx::query_as(
+    let (
+        ready_jobs,
+        overdue_jobs,
+        running_jobs,
+        expired_job_leases,
+        scheduled_jobs,
+        next_job_available_at,
+    ) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM jobs WHERE state='pending' AND available_at<=?1),
                 (SELECT count(*) FROM jobs WHERE state='pending' AND available_at<?2),
                 (SELECT count(*) FROM jobs WHERE state='running' AND lease_expires_at>?1),
-                (SELECT count(*) FROM jobs WHERE state='running' AND lease_expires_at<=?1)",
+                (SELECT count(*) FROM jobs WHERE state='running' AND lease_expires_at<=?1),
+                (SELECT count(*) FROM jobs WHERE state='pending' AND available_at>?1),
+                (SELECT min(available_at) FROM jobs WHERE state='pending' AND available_at>?1)",
     )
     .bind(crate::auth::time::format_timestamp(now))
     .bind(crate::auth::time::format_timestamp(
@@ -293,6 +305,7 @@ async fn overview(
         disposable_domain_count,
         disposable_list_version,
         ready_jobs, overdue_jobs, running_jobs, expired_job_leases,
+        scheduled_jobs, next_job_available_at,
         login_source,
         mail_configured,
         invitation_delivery: deliveries.into_iter().collect(),
