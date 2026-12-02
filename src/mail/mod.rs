@@ -50,6 +50,7 @@ pub enum MailProvider {
     Sabia,
     Resend,
     MillionSend,
+    SendGrid,
 }
 
 impl MailProvider {
@@ -58,6 +59,7 @@ impl MailProvider {
             Self::Sabia => "sabia",
             Self::Resend => "resend",
             Self::MillionSend => "millionsend",
+            Self::SendGrid => "sendgrid",
         }
     }
 
@@ -66,6 +68,7 @@ impl MailProvider {
             "sabia" => Some(Self::Sabia),
             "resend" => Some(Self::Resend),
             "millionsend" => Some(Self::MillionSend),
+            "sendgrid" => Some(Self::SendGrid),
             _ => None,
         }
     }
@@ -594,6 +597,19 @@ impl MailSenderStore {
                 )
                 .await
             }
+            MailProvider::SendGrid => {
+                send_sendgrid(
+                    "https://api.sendgrid.com/v3/mail/send",
+                    &api_key,
+                    from_address
+                        .as_deref()
+                        .ok_or(MailError::InvalidConfiguration)?,
+                    from_name.as_deref().unwrap_or("Puxiri"),
+                    to,
+                    &content,
+                )
+                .await
+            }
             MailProvider::MillionSend => {
                 send_direct(
                     "https://api.millionsend.com/emails",
@@ -642,7 +658,7 @@ pub fn validate_configuration(configuration: &MailSenderConfiguration) -> Result
                 return Err(MailError::InvalidConfiguration);
             }
         }
-        MailProvider::Resend | MailProvider::MillionSend => {
+        MailProvider::Resend | MailProvider::MillionSend | MailProvider::SendGrid => {
             if configuration.template_key.is_some() || configuration.sabia_origin.is_some() {
                 return Err(MailError::InvalidConfiguration);
             }
@@ -739,6 +755,41 @@ async fn post_json(
     idempotency_key: &str,
     body: &Value,
 ) -> Result<(u16, Value), MailError> {
+    let response = post_mail(url, api_key, Some(idempotency_key), body).await?;
+    let status = response.status().as_u16();
+    Ok((status, read_payload(response).await?))
+}
+
+async fn send_sendgrid(
+    url: &str,
+    api_key: &str,
+    from_address: &str,
+    from_name: &str,
+    to: &str,
+    content: &Content,
+) -> Result<MailReceipt, MailError> {
+    let body = json!({"personalizations":[{"to":[{"email":to}]}],"from":{"email":from_address,"name":from_name},"subject":content.subject,"content":[{"type":"text/plain","value":content.text}]});
+    let response = post_mail(url, api_key, None, &body).await?;
+    if response.status() != reqwest::StatusCode::ACCEPTED {
+        return Err(MailError::Unknown);
+    }
+    let id = response
+        .headers()
+        .get("x-message-id")
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| !v.trim().is_empty() && v.len() <= 256)
+        .ok_or(MailError::Unknown)?;
+    Ok(MailReceipt {
+        provider_message_id: id.to_owned(),
+    })
+}
+
+async fn post_mail(
+    url: &str,
+    api_key: &str,
+    idempotency_key: Option<&str>,
+    body: &Value,
+) -> Result<reqwest::Response, MailError> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .timeout(Duration::from_secs(10))
@@ -746,11 +797,14 @@ async fn post_json(
         .retry(reqwest::retry::never())
         .build()
         .map_err(|_| MailError::Unknown)?;
-    let response = client
+    let mut request = client
         .post(url)
         .header(reqwest::header::AUTHORIZATION, format!("Bearer {api_key}"))
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .header("idempotency-key", idempotency_key)
+        .header(reqwest::header::CONTENT_TYPE, "application/json");
+    if let Some(key) = idempotency_key {
+        request = request.header("idempotency-key", key);
+    }
+    let response = request
         .json(body)
         .send()
         .await
@@ -782,8 +836,10 @@ async fn post_json(
             MailError::Unknown
         });
     }
+    Ok(response)
+}
+async fn read_payload(mut response: reqwest::Response) -> Result<Value, MailError> {
     let mut bytes = Vec::new();
-    let mut response = response;
     while let Some(chunk) = response.chunk().await.map_err(|_| MailError::Unknown)? {
         if bytes.len().saturating_add(chunk.len()) > BODY_LIMIT {
             return Err(MailError::Unknown);
@@ -791,10 +847,10 @@ async fn post_json(
         bytes.extend_from_slice(&chunk);
     }
     if bytes.is_empty() {
-        return Ok((status, Value::Null));
+        return Ok(Value::Null);
     }
     let payload = serde_json::from_slice(&bytes).map_err(|_| MailError::Unknown)?;
-    Ok((status, payload))
+    Ok(payload)
 }
 
 fn allowed_origin(value: &str) -> Option<String> {
@@ -911,6 +967,44 @@ fn mail_aad(key_id: &[u8; 16]) -> Vec<u8> {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn sendgrid_acceptance_uses_the_header_receipt_and_one_personalization() {
+        use axum::{
+            Json, Router,
+            http::{HeaderMap, StatusCode},
+            routing::post,
+        };
+        let app = Router::new().route(
+            "/v3/mail/send",
+            post(|headers: HeaderMap, Json(body): Json<Value>| async move {
+                assert_eq!(headers["authorization"], "Bearer fixture");
+                assert!(headers.get("idempotency-key").is_none());
+                assert_eq!(
+                    body["personalizations"],
+                    json!([{"to":[{"email":"recipient@example.test"}]}])
+                );
+                assert_eq!(body["from"]["email"], "sender@example.test");
+                assert_eq!(body["content"][0]["type"], "text/plain");
+                (StatusCode::ACCEPTED, [("x-message-id", "fixture-id")])
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/v3/mail/send", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let receipt = send_sendgrid(
+            &endpoint,
+            "fixture",
+            "sender@example.test",
+            "Puxiri",
+            "recipient@example.test",
+            &Content::invitation("https://example.test", "en"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(receipt.provider_message_id, "fixture-id");
+        server.abort();
+    }
 
     #[tokio::test]
     async fn non_json_mail_errors_distinguish_rejection_from_uncertain_delivery() {

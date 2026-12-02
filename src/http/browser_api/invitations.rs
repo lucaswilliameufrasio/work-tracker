@@ -291,7 +291,7 @@ pub(super) async fn configure_mail(
     let Some(provider) = MailProvider::parse(&input.provider) else {
         return Err(crate::http::error::ApiError::invalid_field(
             "provider",
-            "Use sabia, resend, or millionsend",
+            "Use sabia, resend, millionsend, or sendgrid",
         ));
     };
     let status = state

@@ -580,7 +580,8 @@
     if (
       selected === 'sabia' ||
       selected === 'resend' ||
-      selected === 'millionsend'
+      selected === 'millionsend' ||
+      selected === 'sendgrid'
     ) {
       provider = selected;
     }
@@ -1488,9 +1489,9 @@
     <section aria-labelledby="mail-title">
       <h2 id="mail-title">Email</h2>
       <p>
-        Um remetente por instalação, sem troca automática. Sabiá, Resend e
-        MillionSend são integrações separadas. A aceitação na fila não é
-        entrega.
+        Um remetente por instalação, sem troca automática. Sabiá, Resend,
+        MillionSend e SendGrid são integrações separadas. A aceitação na fila
+        não é entrega.
       </p>
       <p><a href="/convites">Abrir convites</a></p>
       <p>
@@ -1509,6 +1510,7 @@
             <option value="sabia">Sabiá</option>
             <option value="resend">Resend</option>
             <option value="millionsend">MillionSend</option>
+            <option value="sendgrid">SendGrid</option>
           </select>
         </label>
         <label>
