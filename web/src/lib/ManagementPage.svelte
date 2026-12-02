@@ -104,6 +104,7 @@
         }
       | undefined;
     overdueJobs: number;
+    previousSenderRetries: number | undefined;
     readyJobs: number | undefined;
     scheduledJobs: number | undefined;
     nextJobAvailableAt: string | undefined;
@@ -421,6 +422,10 @@
       overdueJobs:
         typeof overview.overdue_jobs === 'number' ? overview.overdue_jobs : 0,
       version: text(overview.version),
+      previousSenderRetries:
+        typeof overview.previous_sender_retries === 'number'
+          ? overview.previous_sender_retries
+          : undefined,
       nextJobAvailableAt: text(overview.next_job_available_at),
       scheduledJobs:
         typeof overview.scheduled_jobs === 'number'
@@ -1494,6 +1499,13 @@
         não é entrega.
       </p>
       <p><a href="/convites">Abrir convites</a></p>
+      {#if panel.previousSenderRetries !== undefined && panel.previousSenderRetries > 0}
+        <p>
+          Emails de atividade aguardando nova tentativa com um remetente
+          anterior: {panel.previousSenderRetries}. Mantenha as credenciais
+          anteriores válidas até essas tentativas terminarem.
+        </p>
+      {/if}
       <p>
         Envios de convites: {panel.invitationDelivery.pending ?? 0} pendentes,
         {panel.invitationDelivery.queued ?? 0} aceitos pelo provedor,

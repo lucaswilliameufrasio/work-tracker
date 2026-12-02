@@ -681,6 +681,7 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
         .await
         .unwrap();
     // Switching the active sender must not reroute a retry.
+    assert_eq!(mail.pending_retries_on_previous_senders().await.unwrap(), 0);
     mail.replace(
         puxiri::mail::MailSenderConfiguration {
             provider: puxiri::mail::MailProvider::Sabia,
@@ -694,7 +695,9 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
     )
     .await
     .unwrap();
+    assert_eq!(mail.pending_retries_on_previous_senders().await.unwrap(), 1);
     mail.resume_activity(&origin).await.unwrap();
+    assert_eq!(mail.pending_retries_on_previous_senders().await.unwrap(), 0);
     let attempts: i64 = sqlx::query_scalar(
         "SELECT attempts FROM activity_email_delivery WHERE state='accepted' AND attempts=2",
     )

@@ -21,6 +21,11 @@ struct Activity {
 }
 
 impl MailSenderStore {
+    pub async fn pending_retries_on_previous_senders(&self) -> Result<i64, MailError> {
+        Ok(sqlx::query_scalar("SELECT count(*) FROM activity_email_delivery
+            WHERE state='pending' AND attempts>0 AND sender_revision < (SELECT max(revision) FROM mail_sender_revisions)")
+            .fetch_one(&self.pool).await?)
+    }
     pub async fn resume_activity(&self, origin: &BrowserOrigin) -> Result<(), MailError> {
         let pending:Vec<(String,String)>=sqlx::query_as("SELECT recipient_id,event_id FROM activity_email_delivery WHERE state='pending' AND next_attempt_at<=? ORDER BY next_attempt_at,event_id,recipient_id LIMIT 32").bind(format_timestamp(Utc::now())).fetch_all(&self.pool).await?;
         for (user, event) in pending {

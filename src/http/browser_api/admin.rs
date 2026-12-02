@@ -75,6 +75,7 @@ struct OverviewBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     login_source: Option<&'static str>,
     mail_configured: bool,
+    previous_sender_retries: i64,
     invitation_delivery: std::collections::BTreeMap<String, i64>,
     overdue_jobs: i64,
     ready_jobs: i64,
@@ -308,6 +309,7 @@ async fn overview(
         scheduled_jobs, next_job_available_at,
         login_source,
         mail_configured,
+        previous_sender_retries: state.mail.pending_retries_on_previous_senders().await.map_err(|_|storage_unavailable())?,
         invitation_delivery: deliveries.into_iter().collect(),
         replication: ReplicationBody {
             snapshot: replication.snapshot,

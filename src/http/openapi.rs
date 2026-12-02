@@ -958,6 +958,11 @@ pub fn browser_document() -> Value {
         &["mode"],
     );
     document["components"]["schemas"]["RegistrationMode"] = mode.clone();
+    document["components"]["schemas"]["InstallationOverview"]["properties"]["previous_sender_retries"] = json!({"type":"integer","minimum":0,"description":"Activity deliveries awaiting a retry with an earlier sender revision."});
+    document["components"]["schemas"]["InstallationOverview"]["required"]
+        .as_array_mut()
+        .expect("overview required fields")
+        .push(json!("previous_sender_retries"));
     document["components"]["schemas"]["InstallationOverview"]["properties"]["next_job_available_at"] = json!({"type":"string","format":"date-time","description":"Earliest future availability of a pending job; omitted if none."});
     for field in [
         "ready_jobs",
