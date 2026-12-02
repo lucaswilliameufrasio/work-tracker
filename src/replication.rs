@@ -530,42 +530,43 @@ async fn prune_remote(
     current: Uuid,
     retained: NonZeroUsize,
 ) -> io::Result<usize> {
-    let mut objects = Vec::new();
-    visit_generation_objects(remote, |generation, key| {
-        objects.push((generation, key.to_owned()))
-    })
-    .await?;
     // An interrupted upload can leave segments without its final manifest.
     // It cannot be restored and must not displace a published generation.
-    let generations: BTreeSet<Uuid> = objects
-        .iter()
-        .filter(|(_, key)| key.ends_with("/_meta/repository.json"))
-        .map(|(generation, _)| *generation)
-        .collect();
-    let keep: BTreeSet<Uuid> = generations
-        .iter()
-        .rev()
-        .take(retained.get())
-        .copied()
-        .chain(std::iter::once(current))
-        .collect();
-    let (manifests, segments): (Vec<String>, Vec<String>) = objects
-        .into_iter()
-        .filter(|(generation, _)| generations.contains(generation) && !keep.contains(generation))
-        .map(|(_, key)| key)
-        .partition(|key| key.ends_with("/_meta/repository.json"));
-    let removed = generations
-        .iter()
-        .filter(|generation| !keep.contains(generation))
-        .count();
-    // Keep the manifest until every segment deletion has been acknowledged,
-    // so a failed prune remains discoverable on the next capture.
-    for keys in segments.chunks(1000).chain(manifests.chunks(1000)) {
-        remote
-            .store
-            .delete_batch(keys)
-            .await
-            .map_err(|error| io::Error::other(error.to_string()))?;
+    let generations = published_generations(remote).await?;
+    let mut removed = 0;
+    for generation in generations.into_iter().skip(retained.get()) {
+        if generation == current {
+            continue;
+        }
+        let prefix = format!("{}/", remote.generation_prefix(generation));
+        let manifest = format!("{prefix}_meta/repository.json");
+        let mut segments = Vec::new();
+        let mut manifest_present = false;
+        // Complete the listing before deleting any keys. Continuation tokens
+        // from S3-compatible servers may not survive mutation during traversal.
+        visit_remote_keys(remote, &prefix, |key| {
+            if key == manifest {
+                manifest_present = true;
+            } else if key.strip_prefix(&prefix).is_some_and(is_replication_object) {
+                segments.push(key.to_owned());
+            }
+        })
+        .await?;
+        if !manifest_present {
+            continue;
+        }
+        // Leave the manifest discoverable if deleting any segment fails.
+        for keys in segments
+            .chunks(1000)
+            .chain(std::iter::once(std::slice::from_ref(&manifest)))
+        {
+            remote
+                .store
+                .delete_batch(keys)
+                .await
+                .map_err(|error| io::Error::other(error.to_string()))?;
+        }
+        removed += 1;
     }
     Ok(removed)
 }
@@ -598,31 +599,36 @@ async fn visit_generation_objects(
     mut visit: impl FnMut(Uuid, &str),
 ) -> io::Result<()> {
     let prefix = remote.generations_prefix();
+    visit_remote_keys(remote, &prefix, |key| {
+        if let Some((segment, rest)) = key
+            .strip_prefix(&prefix)
+            .and_then(|relative| relative.split_once('/'))
+            && let Some(generation) = parse_generation_id(segment)
+            && is_replication_object(rest)
+        {
+            visit(generation, key);
+        }
+    })
+    .await
+}
+
+async fn visit_remote_keys(
+    remote: &RemoteReplica,
+    prefix: &str,
+    mut visit: impl FnMut(&str),
+) -> io::Result<()> {
     let mut cursor: Option<String> = None;
     let mut seen_tokens = std::collections::HashSet::new();
     loop {
         let page = remote
             .store
-            .list_page(&prefix, cursor.as_deref(), 1000)
+            .list_page(prefix, cursor.as_deref(), 1000)
             .await
             .map_err(|error| io::Error::other(error.to_string()))?;
         for object in page.contents() {
-            let Some(key) = object.key() else {
-                continue;
-            };
-            let Some((segment, rest)) = key
-                .strip_prefix(&prefix)
-                .and_then(|relative| relative.split_once('/'))
-            else {
-                continue;
-            };
-            let Some(generation) = parse_generation_id(segment) else {
-                continue;
-            };
-            if !is_replication_object(rest) {
-                continue;
+            if let Some(key) = object.key() {
+                visit(key);
             }
-            visit(generation, key);
         }
         if page.is_truncated() != Some(true) {
             break;

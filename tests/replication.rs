@@ -832,6 +832,18 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
             Some(replication::RemoteSync::Synced { .. })
         ));
     }
+    let retired = replication::published_generations(&database.remote_replica().unwrap())
+        .await
+        .unwrap()[1];
+    let retired_note = format!("installations/test/generations/{retired}/0000/notes.ltx");
+    client
+        .put_object()
+        .bucket(&bucket)
+        .key(&retired_note)
+        .body(aws_sdk_s3::primitives::ByteStream::from_static(b"keep"))
+        .send()
+        .await
+        .unwrap();
     insert_probe(&database, 3, "third").await;
     let writer = puxiri::db::admitted_write(database.pool()).await.unwrap();
     {
@@ -884,6 +896,7 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
         }
     }
     assert_eq!(generations.len(), 2, "{keys:?}");
+    assert!(keys.contains(&retired_note));
     let settings = remote_settings(&endpoint, &bucket);
     let listing = replication_cli(&settings)
         .arg("list-replication-generations")
