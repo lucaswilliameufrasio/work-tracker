@@ -64,6 +64,7 @@ struct OverviewBody {
     uptime_seconds: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     process_rss_bytes: Option<u64>,
+    sqlite_busy_write_starts: u64,
     #[cfg(target_os = "linux")]
     process_cpu_milliseconds: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -311,6 +312,7 @@ async fn overview(
         version: env!("CARGO_PKG_VERSION"),
         uptime_seconds: state.started.elapsed().as_secs(),
         process_rss_bytes: process_rss_bytes().await,
+        sqlite_busy_write_starts: state.database.admission().busy_write_starts(),
         #[cfg(target_os = "linux")]
         process_cpu_milliseconds: {
             let cpu = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);

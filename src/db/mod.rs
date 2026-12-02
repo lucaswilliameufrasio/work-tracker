@@ -234,6 +234,7 @@ fn unregister_admission(database_file: &str) {
 struct GateState {
     closed: bool,
     inflight: usize,
+    busy_write_starts: u64,
 }
 
 /// Stops application writers before `sqlite-replication` captures the WAL.
@@ -249,10 +250,18 @@ impl WriteAdmission {
             state: Mutex::new(GateState {
                 closed: false,
                 inflight: 0,
+                busy_write_starts: 0,
             }),
             drained: Condvar::new(),
             resumed: Notify::new(),
         }
+    }
+
+    pub(crate) fn busy_write_starts(&self) -> u64 {
+        self.state
+            .lock()
+            .expect("write admission")
+            .busy_write_starts
     }
 
     async fn enter_writer(self: &Arc<Self>) -> WriterPermit {
@@ -418,7 +427,20 @@ pub async fn admitted_write(pool: &SqlitePool) -> Result<WriteTransaction<'_>, s
             inner: Some(inner),
             permit: Some(permit),
         }),
-        Err(error) => Err(error),
+        Err(error) => {
+            if let Some(code) = error
+                .as_database_error()
+                .and_then(|db| db.code())
+                .and_then(|code| code.parse::<u32>().ok())
+            {
+                // Extended SQLite result codes retain the primary code in the low byte.
+                if code & 0xff == 5 {
+                    let mut state = admission.state.lock().expect("write admission");
+                    state.busy_write_starts = state.busy_write_starts.saturating_add(1);
+                }
+            }
+            Err(error)
+        }
     }
 }
 
@@ -426,6 +448,23 @@ pub async fn admitted_write(pool: &SqlitePool) -> Result<WriteTransaction<'_>, s
 mod tests {
     use super::*;
     use sqlx::Row;
+
+    #[tokio::test]
+    async fn busy_write_starts_count_contention_and_preserve_recovery() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let database = Database::open(directory.path()).await.unwrap();
+        let held = admitted_write(database.pool()).await.unwrap();
+        assert!(admitted_write(database.pool()).await.is_err());
+        assert_eq!(database.admission().busy_write_starts(), 1);
+        drop(held);
+        admitted_write(database.pool())
+            .await
+            .unwrap()
+            .commit()
+            .await
+            .unwrap();
+        assert_eq!(database.admission().busy_write_starts(), 1);
+    }
 
     #[tokio::test]
     async fn dropping_database_releases_lock_even_when_a_duplicate_descriptor_survives() {

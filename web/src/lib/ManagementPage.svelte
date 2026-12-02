@@ -118,6 +118,7 @@
     version: string | undefined;
     uptimeSeconds: number | undefined;
     processRssBytes: number | undefined;
+    sqliteBusyWriteStarts: number | undefined;
     processCpuMilliseconds: number | undefined;
     databaseBytes: number | undefined;
     databaseAvailableBytes: number | undefined;
@@ -466,6 +467,10 @@
       processCpuMilliseconds:
         typeof overview.process_cpu_milliseconds === 'number'
           ? overview.process_cpu_milliseconds
+          : undefined,
+      sqliteBusyWriteStarts:
+        typeof overview.sqlite_busy_write_starts === 'number'
+          ? overview.sqlite_busy_write_starts
           : undefined,
       processRssBytes:
         typeof overview.process_rss_bytes === 'number'
@@ -1022,6 +1027,11 @@
           'indisponível'}{panel.walBytes === undefined ? '' : ' bytes'}.
       </p>
       {#if panel.version && panel.uptimeSeconds !== undefined}
+        {#if panel.sqliteBusyWriteStarts !== undefined}
+          <p>
+            Escritas que não puderam iniciar por SQLite ocupado: {panel.sqliteBusyWriteStarts}.
+          </p>
+        {/if}
         {#if panel.processRssBytes !== undefined}
           <p>Memória residente do processo: {panel.processRssBytes} bytes.</p>
         {/if}
