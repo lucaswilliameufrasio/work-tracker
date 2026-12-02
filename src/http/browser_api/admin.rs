@@ -730,9 +730,57 @@ async fn restore_remote(
     State(state): State<Arc<BrowserState>>,
     request: Request,
 ) -> Result<Response, ApiError> {
-    let (parts, _) = request.into_parts();
-    let _actor = installation_admin(&state, &parts).await?;
-    let report = crate::replication::restore_latest_from_remote(&state.database)
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct RestorePoint {
+        generation: uuid::Uuid,
+        txid: String,
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    #[serde(untagged)]
+    enum Selection {
+        Exact(RestorePoint),
+        Latest {},
+    }
+    let (parts, body) = request.into_parts();
+    installation_admin(&state, &parts).await?;
+    let bytes = axum::body::to_bytes(body, 512 * 1024)
+        .await
+        .map_err(|_| malformed_query())?;
+    let selection = if bytes.is_empty() {
+        Selection::Latest {}
+    } else {
+        serde_json::from_slice(&bytes).map_err(|_| {
+            ApiError::invalid_field(
+                "body",
+                "Expected both generation and txid, or an empty object",
+            )
+        })?
+    };
+    let (generation, txid) = match selection {
+        Selection::Latest {} => (None, None),
+        Selection::Exact(point) => {
+            if point.generation.get_version_num() != 7
+                || point.generation.get_variant() != uuid::Variant::RFC4122
+            {
+                return Err(ApiError::invalid_field(
+                    "generation",
+                    "Use a UUIDv7 generation",
+                ));
+            }
+            let txid = point
+                .txid
+                .parse::<u64>()
+                .ok()
+                .filter(|value| *value > 0 && value.to_string() == point.txid)
+                .ok_or_else(|| {
+                    ApiError::invalid_field("txid", "Use a positive decimal transaction ID")
+                })?;
+            (Some(point.generation), Some(txid))
+        }
+    };
+    let report = crate::replication::restore_remote_generation(&state.database, generation, txid)
         .await
         .map_err(replication_error)?;
     Ok(no_store(RestoreBody {

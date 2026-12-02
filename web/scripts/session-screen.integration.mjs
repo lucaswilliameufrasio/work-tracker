@@ -253,6 +253,48 @@ try {
       );
       await expect(probe).toContainText('Limpeza pelo Puxiri não confirmada.');
       await expect(probe).toContainText('Chave de teste: replica/checks/');
+      const restorePath = '/api/v1/admin/replication/remote/restore';
+      const exactButton = page.getByRole('button', {
+        name: 'Restaurar o ponto confirmado em arquivo novo',
+      });
+      await expect(exactButton).toHaveCount(0);
+      const point = {
+        generation: '01900000-0000-7000-8000-000000000001',
+        txid: '42',
+      };
+      await page.route(
+        '**/api/v1/admin/overview',
+        async (route) => {
+          const response = await route.fetch();
+          const overview = await response.json();
+          overview.replication.generation_id = point.generation;
+          overview.replication.remote.acknowledged_txid = point.txid;
+          await route.fulfill({ response, json: overview });
+        },
+        { times: 1 },
+      );
+      await page.reload();
+      const restored = page.waitForResponse(`${origin}${restorePath}`);
+      await exactButton.click();
+      const restoreResponse = await restored;
+      assert.deepEqual(restoreResponse.request().postDataJSON(), point);
+      assert.equal(restoreResponse.status(), 503);
+      const malformed = await page.evaluate(
+        async ({ path, generation }) => {
+          const session = await (await fetch('/api/v1/auth/session')).json();
+          const response = await fetch(path, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-csrf-token': session.csrf_token,
+            },
+            body: JSON.stringify({ generation, txid: '0' }),
+          });
+          return response.status;
+        },
+        { path: restorePath, generation: point.generation },
+      );
+      assert.equal(malformed, 422);
       const activate = page.getByRole('button', {
         name: 'Ativar revisão testada',
       });

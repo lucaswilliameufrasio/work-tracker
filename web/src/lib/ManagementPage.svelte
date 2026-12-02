@@ -1496,6 +1496,8 @@
         Restaurar em arquivo novo
       </button>
       {#if panel.replication.remote !== undefined}
+        {@const generation = panel.replication.generationId}
+        {@const txid = panel.replication.remote.acknowledgedTxid}
         <button
           type="button"
           disabled={busy}
@@ -1520,6 +1522,19 @@
         >
           Restaurar do S3 em arquivo novo
         </button>
+        {#if generation && txid}
+          <button
+            type="button"
+            disabled={busy}
+            onclick={() =>
+              void mutate(
+                'remote-restore',
+                '/api/v1/admin/replication/remote/restore',
+                { generation, txid },
+                'Cópia do ponto confirmado gravada.',
+              )}>Restaurar o ponto confirmado em arquivo novo</button
+          >
+        {/if}
       {/if}
     </section>
 

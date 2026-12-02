@@ -1298,8 +1298,8 @@ fn insert_admin_contract(paths: &mut serde_json::Map<String, Value>) {
             "restoreRemoteReplication",
             "ReplicationRestore",
             "200",
-            "Download and verify the newest complete generation from the configured S3-compatible destination in temporary space, then restore its newest point into a new file under the data directory. 409 replication_remote_not_configured when no destination is configured; 503 replication_remote_unavailable when the destination cannot be read. The live database is not replaced.",
-            object(json!({}), &[]),
+            "Restore an exact generation and transaction ID, or pass an empty object for the newest available point. The restored copy is verified and saved into a new file; the live database is not replaced.",
+            json!({"oneOf":[object(json!({}),&[]),object(json!({"generation":{"type":"string","format":"uuid"},"txid":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}),&["generation","txid"])]}),
             headers,
         )}),
     );
