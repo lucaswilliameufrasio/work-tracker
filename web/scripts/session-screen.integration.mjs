@@ -91,6 +91,7 @@ try {
   for (const fixture of configuration.fixtures) {
     const context = await browser.newContext({
       ignoreHTTPSErrors: true,
+      timezoneId: 'America/Sao_Paulo',
       serviceWorkers: 'block',
       viewport:
         fixture.kind === 'global' || fixture.kind.endsWith('-dark')
@@ -146,6 +147,14 @@ try {
       await expect(
         page.getByRole('region', { name: 'Fila de trabalhos' }),
       ).toContainText('(UTC)');
+      const scheduledTime = page
+        .getByRole('region', { name: 'Fila de trabalhos' })
+        .locator('time');
+      const availableAt = await scheduledTime.getAttribute('datetime');
+      assert.ok(availableAt);
+      await expect(scheduledTime).toHaveText(
+        new Date(availableAt).toLocaleString('pt-BR', { timeZone: 'UTC' }),
+      );
       await expect(
         page
           .getByRole('paragraph')
