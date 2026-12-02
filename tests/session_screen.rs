@@ -513,6 +513,23 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         .await
         .unwrap();
     let mut audit_targets = Vec::new();
+    let mut catalog_setup = database.pool().begin().await.unwrap();
+    for index in 0..101u8 {
+        let key = format!(
+            "ZZ{}{}",
+            char::from(b'A' + index / 26),
+            char::from(b'A' + index % 26)
+        );
+        sqlx::query("INSERT INTO projects(id,project_key,name,created_at,updated_at) VALUES(?,?,'Catalog fixture','now','now')")
+            .bind(Uuid::now_v7().to_string()).bind(key).execute(&mut *catalog_setup).await.unwrap();
+    }
+    let catalog_keys: Vec<String> = sqlx::query_scalar(
+        "SELECT project_key FROM projects WHERE organization_id=1 ORDER BY project_key",
+    )
+    .fetch_all(&mut *catalog_setup)
+    .await
+    .unwrap();
+    catalog_setup.commit().await.unwrap();
     for _ in 0..51 {
         let id = Uuid::now_v7().to_string();
         sqlx::query("INSERT INTO audit_events(id,event_kind,result,target_kind,target_id,occurred_at) VALUES(?,'auth.session.revoked','success','session',?,'2099-01-01T00:00:00Z')")
@@ -520,7 +537,7 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         audit_targets.push(id);
     }
     audit_targets.sort_unstable_by(|a, b| b.cmp(a));
-    fixtures.insert(0,json!({"kind":"captcha-admin","token":admin_session.token.expose(),"disabled_revision":tested,"audit_targets":audit_targets}));
+    fixtures.insert(0,json!({"kind":"captcha-admin","token":admin_session.token.expose(),"disabled_revision":tested,"audit_targets":audit_targets,"catalog_keys":catalog_keys}));
     let input = json!({"fixtures": fixtures, "artifacts": artifacts});
     let mut stdin = child.0.stdin.take().unwrap();
     serde_json::to_writer(&mut stdin, &input).unwrap();

@@ -134,6 +134,25 @@ try {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
       const audit = page.getByRole('region', { name: 'Auditoria recente' });
+      const catalog = page.getByRole('region', {
+        name: 'Projetos',
+        exact: true,
+      });
+      const projects = catalog.getByRole('heading', { level: 3 });
+      await expect(projects).toHaveCount(100);
+      await catalog
+        .getByRole('button', { name: 'Carregar mais projetos' })
+        .click();
+      await expect(projects).toHaveCount(fixture.catalog_keys.length);
+      assert.deepEqual(
+        (await projects.allTextContents()).map(
+          (title) => title.split(' · ')[0],
+        ),
+        fixture.catalog_keys,
+      );
+      await expect(
+        catalog.getByRole('button', { name: 'Carregar mais projetos' }),
+      ).toHaveCount(0);
       const records = audit.getByRole('article');
       await expect(records).toHaveCount(50);
       await audit
