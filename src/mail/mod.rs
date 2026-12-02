@@ -778,18 +778,29 @@ async fn send_sendgrid(
             "open_tracking": {"enable": false}
         }
     });
-    let response = post_mail(url, api_key, None, &body).await?;
+    let mut response = post_mail(url, api_key, None, &body).await?;
     if response.status() != reqwest::StatusCode::ACCEPTED {
         return Err(MailError::Unknown);
     }
-    let id = response
-        .headers()
-        .get("x-message-id")
+    let mut ids = response.headers().get_all("x-message-id").iter();
+    let id = ids
+        .next()
         .and_then(|v| v.to_str().ok())
-        .filter(|v| !v.trim().is_empty() && v.len() <= 256)
-        .ok_or(MailError::Unknown)?;
+        .filter(|v| {
+            !v.is_empty() && v.len() <= 256 && v.bytes().all(|b| b.is_ascii_graphic() && b != b',')
+        })
+        .ok_or(MailError::Unknown)?
+        .to_owned();
+    if ids.next().is_some() {
+        return Err(MailError::Unknown);
+    }
+    while let Some(chunk) = response.chunk().await.map_err(|_| MailError::Unknown)? {
+        if !chunk.is_empty() {
+            return Err(MailError::Unknown);
+        }
+    }
     Ok(MailReceipt {
-        provider_message_id: id.to_owned(),
+        provider_message_id: id,
     })
 }
 
@@ -1019,6 +1030,45 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(receipt.provider_message_id, "fixture-id");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn sendgrid_ambiguous_receipts_are_unknown() {
+        use axum::{Router, http::StatusCode, routing::post};
+        let app = Router::new()
+            .route(
+                "/body",
+                post(|| async { (StatusCode::ACCEPTED, [("x-message-id", "id")], "unexpected") }),
+            )
+            .route(
+                "/duplicate",
+                post(|| async {
+                    (
+                        StatusCode::ACCEPTED,
+                        axum::response::AppendHeaders([
+                            ("x-message-id", "first"),
+                            ("x-message-id", "second"),
+                        ]),
+                    )
+                }),
+            )
+            .route("/missing", post(|| async { StatusCode::ACCEPTED }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        for path in ["body", "duplicate", "missing"] {
+            let result = send_sendgrid(
+                &format!("http://{address}/{path}"),
+                "fixture",
+                "sender@example.test",
+                "Puxiri",
+                "recipient@example.test",
+                &Content::invitation("https://example.test", "en"),
+            )
+            .await;
+            assert!(matches!(result, Err(MailError::Unknown)), "{path}");
+        }
         server.abort();
     }
 
