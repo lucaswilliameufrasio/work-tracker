@@ -801,6 +801,7 @@
       return;
     }
     const body: Record<string, string> = { provider, api_key: apiKey };
+    apiKey = '';
     if (provider === 'sabia') {
       body.template = template;
       body.origin = origin;
@@ -821,7 +822,6 @@
         body: JSON.stringify(body),
         signal: controller.signal,
       });
-      apiKey = '';
       if (response.status === 401) {
         view = { type: 'unauthenticated' };
         return;

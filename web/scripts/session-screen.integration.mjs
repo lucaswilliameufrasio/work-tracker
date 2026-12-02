@@ -328,6 +328,34 @@ try {
         stalePage.getByText('Cadastro: suspenso.', { exact: true }),
       ).toBeVisible();
       await stalePage.close();
+      const sender = page.getByRole('region', { name: 'Email', exact: true });
+      const provider = sender.getByRole('combobox', {
+        name: 'Provedor',
+        exact: true,
+      });
+      const key = sender.getByLabel('Chave da API');
+      const address = sender.getByLabel('Endereço do remetente');
+      await provider.selectOption('sendgrid');
+      await address.fill('sender@example.test');
+      await sender.getByLabel('Nome do remetente').fill('Puxiri');
+      await key.fill('synthetic-sendgrid-test-key');
+      await page.route('**/api/v1/mail/sender', (route) => route.abort(), {
+        times: 1,
+      });
+      await sender.getByRole('button', { name: 'Salvar remetente' }).click();
+      await expect(page.getByRole('status')).toContainText(
+        'Não foi possível falar com o Puxiri.',
+      );
+      await expect(key).toHaveValue('');
+      await key.fill('synthetic-sendgrid-test-key');
+      await sender.getByRole('button', { name: 'Salvar remetente' }).click();
+      await expect(page.getByRole('status')).toContainText(
+        'O remetente de email foi substituído.',
+      );
+      await page.reload();
+      await expect(provider).toHaveValue('sendgrid');
+      await expect(address).toHaveValue('sender@example.test');
+      await expect(key).toHaveValue('');
       await page
         .getByLabel('Novo modo de cadastro')
         .selectOption('invite_only');
