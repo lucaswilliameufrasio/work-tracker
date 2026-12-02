@@ -676,6 +676,51 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
             > Utc::now() + chrono::TimeDelta::seconds(115)
     );
     assert_eq!(attempts, 1);
+    sqlx::query("UPDATE activity_email_budget SET daily_limit=0")
+        .execute(reopened.pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE activity_email_delivery SET next_attempt_at='' WHERE state='pending'")
+        .execute(reopened.pool())
+        .await
+        .unwrap();
+    let before_budget_check = Utc::now();
+    mail.resume_activity(&origin).await.unwrap();
+    let after_budget_check = Utc::now();
+    let (next, attempts, created): (String, i64, String) = sqlx::query_as(
+        "SELECT d.next_attempt_at,d.attempts,n.created_at FROM activity_email_delivery d
+         JOIN activity_notifications n USING (recipient_id,event_id) WHERE d.state='pending'",
+    )
+    .fetch_one(reopened.pool())
+    .await
+    .unwrap();
+    let next = chrono::DateTime::parse_from_rfc3339(&next)
+        .unwrap()
+        .to_utc();
+    let zone = chrono_tz::America::Sao_Paulo;
+    let expires = chrono::DateTime::parse_from_rfc3339(&created)
+        .unwrap()
+        .to_utc()
+        + chrono::TimeDelta::hours(24);
+    let expected = |now: chrono::DateTime<Utc>| {
+        now.with_timezone(&zone)
+            .date_naive()
+            .succ_opt()
+            .unwrap()
+            .and_time(chrono::NaiveTime::MIN)
+            .and_local_timezone(zone)
+            .earliest()
+            .unwrap()
+            .to_utc()
+            .min(expires)
+    };
+    assert!([expected(before_budget_check), expected(after_budget_check)].contains(&next));
+    assert_eq!(attempts, 1);
+    assert_eq!(captured.lock().unwrap().len(), before + 3);
+    sqlx::query("UPDATE activity_email_budget SET daily_limit=3")
+        .execute(reopened.pool())
+        .await
+        .unwrap();
     sqlx::query("UPDATE activity_email_delivery SET next_attempt_at='' WHERE state='pending'")
         .execute(reopened.pool())
         .await

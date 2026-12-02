@@ -69,6 +69,7 @@ impl MailSenderStore {
             .map_err(|_| MailError::InvalidConfiguration)?
             .map(|created| created.to_utc());
         let mut allowed = false;
+        let mut budget_recheck = now;
         if let Some(created_at) = created_at {
             let zone: String = sqlx::query_scalar("SELECT timezone FROM organizations WHERE id=1")
                 .fetch_one(&mut **tx)
@@ -85,6 +86,13 @@ impl MailSenderStore {
                 (SELECT COALESCE(MAX(attempts),0) FROM activity_email_usage WHERE local_day IN (?,?)) < (SELECT daily_limit FROM activity_email_budget WHERE id=1)
                 ON CONFLICT(local_day) DO UPDATE SET attempts=attempts+1").bind(&day).bind(&source_day).bind(&day).execute(&mut **tx).await?;
             allowed = count.rows_affected() == 1;
+            if !allowed && attempts > 0 {
+                let expires = created_at + ACTIVITY_EMAIL_LIFETIME;
+                budget_recheck = zone
+                    .next_local_day_start(now)
+                    .unwrap_or(expires)
+                    .min(expires);
+            }
         }
         if !allowed {
             let state = if notice.is_some() && attempts > 0 {
@@ -98,7 +106,7 @@ impl MailSenderStore {
                 "UPDATE activity_email_delivery SET state=?, next_attempt_at=? WHERE recipient_id=? AND event_id=?",
             )
             .bind(state)
-            .bind(format_timestamp(now+TimeDelta::minutes(1)))
+            .bind(format_timestamp(budget_recheck))
             .bind(user)
             .bind(event)
             .execute(&mut **tx)
