@@ -28,8 +28,35 @@ impl Content {
             .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;");
+        let mut action = String::new();
+        // Only URLs supplied by the application get a link. Never linkify
+        // user-provided issue titles or project names.
+        if let Some(url) = ["invite_url", "issue_url", "origin"]
+            .iter()
+            .find_map(|key| self.variables.get(key)?.as_str())
+            .and_then(|value| Url::parse(value).ok())
+            .filter(|url| {
+                url.scheme() == "https"
+                    && url.host().is_some()
+                    && url.username().is_empty()
+                    && url.password().is_none()
+            })
+        {
+            let href = url
+                .as_str()
+                .replace('&', "&amp;")
+                .replace('"', "&quot;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            let label = if self.locale == "en" {
+                "Open Puxiri"
+            } else {
+                "Abrir o Puxiri"
+            };
+            action = format!("<p><a href=\"{href}\">{label}</a></p>");
+        }
         format!(
-            "<html lang=\"{}\"><body><p>{}</p></body></html>",
+            "<html lang=\"{}\"><body><p>{}</p>{action}</body></html>",
             self.locale,
             escaped.replace('\n', "<br>\n")
         )
@@ -1036,12 +1063,15 @@ mod tests {
 
     #[test]
     fn html_alternative_preserves_locale_and_renders_user_content_as_text() {
-        let mut content = Content::invitation("https://example.test", "pt-BR");
+        let mut content = Content::invitation("https://example.test/?a=1&b=2", "pt-BR");
         content.text = "Título: <rascunho> & revisão\nSegunda linha".to_owned();
         assert_eq!(
             content.html(),
-            "<html lang=\"pt-BR\"><body><p>Título: &lt;rascunho&gt; &amp; revisão<br>\nSegunda linha</p></body></html>"
+            "<html lang=\"pt-BR\"><body><p>Título: &lt;rascunho&gt; &amp; revisão<br>\nSegunda linha</p><p><a href=\"https://example.test/?a=1&amp;b=2\">Abrir o Puxiri</a></p></body></html>"
         );
+        content.variables =
+            json!({"invite_url": "javascript:example", "title": "https://project.example.test"});
+        assert!(!content.html().contains("<a "));
     }
 
     #[test]
@@ -1286,7 +1316,7 @@ mod tests {
         assert!(calls[1].0.contains("millionsend-key"));
         let html = envelope["html"].as_str().unwrap();
         assert!(html.contains("lang=\"pt-BR\""));
-        assert!(html.contains(&message.invite_url));
+        assert!(html.contains("href=\"https://tracker.example.test/\""));
         assert_eq!(envelope["text"], content.text);
         assert!(!calls[1].1.contains("\"html\""));
         assert!(calls[0].1.contains("\"text\""));
