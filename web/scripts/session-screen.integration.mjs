@@ -551,6 +551,17 @@ try {
       await expect(provider).toHaveValue('sendgrid');
       await expect(address).toHaveValue('sender@example.test');
       await expect(key).toHaveValue('');
+      const staleSenderTab = await context.newPage();
+      await staleSenderTab.goto(`${origin}/gestao`);
+      const staleSender = staleSenderTab.getByRole('region', {
+        name: 'Email',
+        exact: true,
+      });
+      const staleProvider = staleSender.getByRole('combobox', {
+        name: 'Provedor',
+        exact: true,
+      });
+      await expect(staleProvider).toHaveValue('sendgrid');
       await provider.selectOption('cloudflare');
       const account = sender.getByLabel('ID da conta Cloudflare');
       const accountId = '0123456789abcdef0123456789abcdef';
@@ -564,6 +575,17 @@ try {
       await expect(provider).toHaveValue('cloudflare');
       await expect(account).toHaveValue(accountId);
       await expect(key).toHaveValue('');
+      const staleKey = staleSender.getByLabel('Chave da API');
+      await staleKey.fill('synthetic-stale-key');
+      await staleSender
+        .getByRole('button', { name: 'Salvar remetente' })
+        .click();
+      await expect(staleSenderTab.getByRole('status')).toContainText(
+        'O remetente mudou em outra sessão.',
+      );
+      await expect(staleProvider).toHaveValue('cloudflare');
+      await expect(staleKey).toHaveValue('');
+      await staleSenderTab.close();
       await page
         .getByLabel('Novo modo de cadastro')
         .selectOption('invite_only');

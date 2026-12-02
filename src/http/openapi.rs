@@ -940,8 +940,8 @@ pub fn browser_document() -> Value {
         &["id", "expires_at", "delivery", "invite_url", "token"],
     );
     document["components"]["schemas"]["MailSender"] = object(
-        json!({"configured": {"type": "boolean"}, "provider": {"type": "string", "enum": ["sabia", "resend", "millionsend","sendgrid","cloudflare"]}, "from_address": {"type": "string"}, "from_name": {"type": "string"}, "template": {"type": "string"}, "origin": {"type": "string"},"cloudflare_account_id":{"type":"string","pattern":"^[a-f0-9]{32}$"}}),
-        &["configured"],
+        json!({"configured": {"type": "boolean"}, "revision":{"type":"integer","minimum":0}, "provider": {"type": "string", "enum": ["sabia", "resend", "millionsend","sendgrid","cloudflare"]}, "from_address": {"type": "string"}, "from_name": {"type": "string"}, "template": {"type": "string"}, "origin": {"type": "string"},"cloudflare_account_id":{"type":"string","pattern":"^[a-f0-9]{32}$"}}),
+        &["configured", "revision"],
     );
     document["components"]["schemas"]["CreatedProject"] = object(
         json!({
@@ -1448,7 +1448,7 @@ fn insert_entry_contract(paths: &mut serde_json::Map<String, Value>) {
                 "MailSender",
                 "200",
                 "Replace the only email sender. The API key is stored encrypted and is not returned. Sabiá uses a published template and origin. Resend and MillionSend are separate direct clients.",
-                 object(json!({"provider": {"type": "string", "enum": ["sabia", "resend", "millionsend","sendgrid","cloudflare"]}, "api_key": {"type": "string", "minLength": 1, "maxLength": 512}, "from_address": {"type": "string"}, "from_name": {"type": "string"}, "template": {"type": "string"}, "origin": {"type": "string"},"cloudflare_account_id":{"type":"string","pattern":"^[a-f0-9]{32}$","description":"Required only for Cloudflare Email Sending."}}), &["provider", "api_key"]),
+                 object(json!({"provider": {"type": "string", "enum": ["sabia", "resend", "millionsend","sendgrid","cloudflare"]}, "api_key": {"type": "string", "minLength": 1, "maxLength": 512}, "expected_revision":{"type":"integer","minimum":0,"description":"The revision read from sender status, or zero before initial configuration. A mismatch returns 409 mail_sender_changed. Omit only for compatibility with older clients."}, "from_address": {"type": "string"}, "from_name": {"type": "string"}, "template": {"type": "string"}, "origin": {"type": "string"},"cloudflare_account_id":{"type":"string","pattern":"^[a-f0-9]{32}$","description":"Required only for Cloudflare Email Sending."}}), &["provider", "api_key"]),
                 vec![
                     json!({"name": "Origin", "in": "header", "required": true, "schema": {"type": "string"}}),
                     json!({"name": "x-csrf-token", "in": "header", "required": true, "schema": {"type": "string", "minLength": 43, "maxLength": 43}}),

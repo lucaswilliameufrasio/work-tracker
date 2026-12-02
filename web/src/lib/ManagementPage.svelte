@@ -175,6 +175,7 @@
   let fromAddress = $state('');
   let fromName = $state('');
   let cloudflareAccountId = $state('');
+  let senderRevision = $state<number | undefined>(undefined);
   let template = $state('');
   let origin = $state('');
   let banReason = $state('');
@@ -659,6 +660,8 @@
   }
 
   function applyMail(mail: Record<string, unknown>): void {
+    senderRevision =
+      typeof mail.revision === 'number' ? mail.revision : undefined;
     if (mail.configured !== true) {
       return;
     }
@@ -1000,7 +1003,10 @@
     if (panel === undefined || csrf === undefined || view.type === 'working') {
       return;
     }
-    const body: Record<string, string> = { provider, api_key: apiKey };
+    const body: Record<string, string | number> = { provider, api_key: apiKey };
+    if (senderRevision !== undefined) {
+      body.expected_revision = senderRevision;
+    }
     apiKey = '';
     if (provider === 'sabia') {
       body.template = template;
@@ -1027,6 +1033,20 @@
       });
       if (response.status === 401) {
         view = { type: 'unauthenticated' };
+        return;
+      }
+      if (response.status === 409) {
+        const loaded = await load();
+        if (loaded.type === 'ready') {
+          view = {
+            type: 'ready',
+            panel: {
+              ...loaded.panel,
+              notice:
+                'O remetente mudou em outra sessão. Confira os dados atuais antes de tentar novamente.',
+            },
+          };
+        }
         return;
       }
       if (!response.ok) {

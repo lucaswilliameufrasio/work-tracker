@@ -120,6 +120,8 @@ impl MailProvider {
 
 #[derive(Debug, Error)]
 pub enum MailError {
+    #[error("the configured mail sender changed")]
+    SenderChanged,
     #[error("the provider temporarily refused the message")]
     Temporary { retry_after: u64 },
     #[error("mail sender is not configured")]
@@ -138,6 +140,7 @@ pub enum MailError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailSenderStatus {
+    pub revision: i64,
     pub provider: MailProvider,
     pub from_address: Option<String>,
     pub from_name: Option<String>,
@@ -502,7 +505,7 @@ impl MailSenderStore {
 
     pub async fn status(&self) -> Result<Option<MailSenderStatus>, MailError> {
         let row = sqlx::query(
-            "SELECT provider, from_address, from_name, template_key, sabia_origin, cloudflare_account_id \
+            "SELECT (SELECT max(revision) FROM mail_sender_revisions) AS revision, provider, from_address, from_name, template_key, sabia_origin, cloudflare_account_id \
              FROM mail_sender WHERE id = 1",
         )
         .fetch_optional(&self.pool)
@@ -512,6 +515,7 @@ impl MailSenderStore {
         };
         use sqlx::Row;
         Ok(Some(MailSenderStatus {
+            revision: row.try_get("revision")?,
             provider: MailProvider::parse(row.try_get("provider")?)
                 .ok_or(MailError::InvalidConfiguration)?,
             from_address: row.try_get("from_address")?,
@@ -527,9 +531,29 @@ impl MailSenderStore {
         configuration: MailSenderConfiguration,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<MailSenderStatus, MailError> {
+        self.replace_if_current(configuration, now, None).await
+    }
+
+    pub(crate) async fn replace_if_current(
+        &self,
+        configuration: MailSenderConfiguration,
+        now: chrono::DateTime<chrono::Utc>,
+        expected_revision: Option<i64>,
+    ) -> Result<MailSenderStatus, MailError> {
         validate_configuration(&configuration)?;
         let envelope = encrypt_api_key(&self.master_key, &configuration.api_key)?;
         let mut transaction = crate::db::admitted_write(&self.pool).await?;
+        if let Some(expected) = expected_revision {
+            let current: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(max(revision), 0) FROM mail_sender_revisions
+                 WHERE EXISTS (SELECT 1 FROM mail_sender WHERE id=1)",
+            )
+            .fetch_one(&mut **transaction)
+            .await?;
+            if current != expected {
+                return Err(MailError::SenderChanged);
+            }
+        }
         sqlx::query("DELETE FROM mail_sender WHERE id = 1")
             .execute(&mut **transaction)
             .await?;
@@ -549,8 +573,12 @@ impl MailSenderStore {
         .bind(&configuration.cloudflare_account_id)
         .execute(&mut **transaction)
         .await?;
+        let revision = sqlx::query_scalar("SELECT max(revision) FROM mail_sender_revisions")
+            .fetch_one(&mut **transaction)
+            .await?;
         transaction.commit().await?;
         Ok(MailSenderStatus {
+            revision,
             provider: configuration.provider,
             from_address: configuration.from_address,
             from_name: configuration.from_name,

@@ -141,6 +141,7 @@ struct IssueInput {
 struct MailInput {
     provider: String,
     api_key: String,
+    expected_revision: Option<i64>,
     from_address: Option<String>,
     from_name: Option<String>,
     template: Option<String>,
@@ -162,6 +163,7 @@ struct IssuedBody {
 #[derive(Serialize)]
 struct MailBody {
     configured: bool,
+    revision: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -291,6 +293,12 @@ pub(super) async fn configure_mail(
     }
     require_installation_admin(&state, &token).await?;
     let input: MailInput = read_json(body).await?;
+    if input.expected_revision.is_some_and(|revision| revision < 0) {
+        return Err(ApiErrorAlias::invalid_field(
+            "expected_revision",
+            "Use a nonnegative revision",
+        ));
+    }
     let Some(provider) = MailProvider::parse(&input.provider) else {
         return Err(crate::http::error::ApiError::invalid_field(
             "provider",
@@ -299,7 +307,7 @@ pub(super) async fn configure_mail(
     };
     let status = state
         .mail
-        .replace(
+        .replace_if_current(
             MailSenderConfiguration {
                 provider,
                 api_key: zeroize::Zeroizing::new(input.api_key),
@@ -310,6 +318,7 @@ pub(super) async fn configure_mail(
                 cloudflare_account_id: input.cloudflare_account_id,
             },
             Utc::now(),
+            input.expected_revision,
         )
         .await
         .map_err(mail_error)?;
@@ -322,6 +331,7 @@ fn no_store_mail(status: Option<MailSenderStatus>) -> Response {
     let body = match status {
         None => MailBody {
             configured: false,
+            revision: 0,
             provider: None,
             from_address: None,
             from_name: None,
@@ -331,6 +341,7 @@ fn no_store_mail(status: Option<MailSenderStatus>) -> Response {
         },
         Some(status) => MailBody {
             configured: true,
+            revision: status.revision,
             provider: Some(status.provider.as_str()),
             from_address: status.from_address,
             from_name: status.from_name,
@@ -457,6 +468,12 @@ fn invitation_error(error: OrganizationInvitationError) -> ApiErrorAlias {
 
 fn mail_error(error: MailError) -> ApiErrorAlias {
     match error {
+        MailError::SenderChanged => ApiErrorAlias::new(
+            StatusCode::CONFLICT,
+            "mail_sender_changed",
+            "The sender changed; reload the current configuration before editing",
+            false,
+        ),
         MailError::InvalidConfiguration => crate::http::error::ApiError::invalid_field(
             "provider",
             "The sender configuration is incomplete",
