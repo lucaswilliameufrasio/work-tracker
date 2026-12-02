@@ -31,6 +31,14 @@ async fn missing_generation_does_not_restore_an_older_legacy_snapshot() {
     assert!(status.generation_unavailable);
     assert!(status.txid.is_none());
     std::fs::remove_file(&pointer).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join("missing-pointer-target"), &pointer).unwrap();
+        assert!(replication::status(&database).await.generation_unavailable);
+        assert!(replication::restore_latest(&database).await.is_err());
+        assert!(replication::capture(&database).await.is_err());
+        std::fs::remove_file(&pointer).unwrap();
+    }
     assert!(replication::status(&database).await.snapshot);
     assert!(!replication::status(&database).await.generation_unavailable);
     let legacy = replication::restore_latest(&database).await.unwrap();

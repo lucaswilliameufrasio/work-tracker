@@ -969,11 +969,35 @@ fn generation_started_millis(generation: Uuid) -> Option<i64> {
 }
 
 fn current_generation(root: &Path) -> io::Result<Option<Uuid>> {
-    let text = match std::fs::read_to_string(root.join(CURRENT_GENERATION)) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
+    use std::io::Read;
+
+    const MAX_POINTER_BYTES: u64 = 128;
+    let file = match rustix::fs::open(
+        root.join(CURRENT_GENERATION),
+        rustix::fs::OFlags::RDONLY
+            | rustix::fs::OFlags::NOFOLLOW
+            | rustix::fs::OFlags::NONBLOCK
+            | rustix::fs::OFlags::CLOEXEC,
+        rustix::fs::Mode::empty(),
+    ) {
+        Ok(fd) => std::fs::File::from(fd),
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(error) => return Err(error.into()),
     };
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "current generation pointer is not a regular file",
+        ));
+    }
+    let mut text = String::new();
+    file.take(MAX_POINTER_BYTES + 1).read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_POINTER_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "current generation pointer is too large",
+        ));
+    }
     let generation = parse_generation_id(text.trim())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid current generation"))?;
     Ok(Some(generation))
