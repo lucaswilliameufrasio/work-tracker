@@ -75,6 +75,20 @@ async fn categories(
                 .await
                 .map_err(|_| storage_unavailable())?;
         result["delivery"] = serde_json::json!({"unattempted":unattempted,"retries":retries,"unknown":unknown,"blocked_addresses":blocked_addresses});
+        let timezone: Option<String> =
+            sqlx::query_scalar("SELECT timezone FROM organizations WHERE id=1")
+                .fetch_optional(&mut **tx)
+                .await
+                .map_err(|_| storage_unavailable())?;
+        if let Some(timezone) = timezone {
+            let day = crate::organization_timezone::OrganizationTimezone::parse(&timezone)
+                .map_err(|_| storage_unavailable())?
+                .local_date(chrono::Utc::now())
+                .to_string();
+            let (limit, attempts): (i64,i64) = sqlx::query_as("SELECT daily_limit,COALESCE((SELECT attempts FROM activity_email_usage WHERE local_day=?),0) FROM activity_email_budget WHERE id=1")
+                .bind(&day).fetch_one(&mut **tx).await.map_err(|_| storage_unavailable())?;
+            result["budget"] = serde_json::json!({"local_day":day,"timezone":timezone,"daily_limit":limit,"attempts":attempts});
+        }
     }
     Ok(no_store(result))
 }

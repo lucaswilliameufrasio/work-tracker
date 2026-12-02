@@ -46,6 +46,16 @@ async fn installation_policy_bounds_user_choices_and_preserves_opt_out() {
         .unwrap();
     sqlx::query("INSERT INTO resend_feedback VALUES(1,'first','sent','private@example.test','complaint'),(1,'second','sent','private@example.test','permanent_bounce'),(1,'third','other','unknown@example.test','complaint')").execute(f.db.pool()).await.unwrap();
     let policy = json(f.get(admin, Some(token)).await, StatusCode::OK).await;
+    assert_eq!(policy["budget"]["daily_limit"], 100);
+    assert_eq!(policy["budget"]["attempts"], 0);
+    let day = policy["budget"]["local_day"].as_str().unwrap();
+    sqlx::query("INSERT INTO activity_email_usage(local_day,attempts) VALUES(?,3)")
+        .bind(day)
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    let refreshed = json(f.get(admin, Some(token)).await, StatusCode::OK).await;
+    assert_eq!(refreshed["budget"]["attempts"], 3);
     assert_eq!(
         policy["delivery"],
         serde_json::json!({"unattempted":0,"retries":0,"unknown":0,"blocked_addresses":1})
@@ -54,6 +64,7 @@ async fn installation_policy_bounds_user_choices_and_preserves_opt_out() {
     assert_eq!(write(&f, token, admin, edit(false)).await.0, StatusCode::OK);
     assert_eq!(write(&f, token, admin, edit(true)).await.0, StatusCode::OK);
     let list = json(f.get(me, Some(token)).await, StatusCode::OK).await;
+    assert!(list.get("budget").is_none());
     let comment = list["categories"]
         .as_array()
         .unwrap()

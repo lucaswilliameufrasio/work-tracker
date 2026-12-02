@@ -1057,6 +1057,10 @@ pub fn browser_document() -> Value {
     );
     let mut policy = document["components"]["schemas"]["ActivityEmailPreferences"].clone();
     let count = json!({"type":"integer","minimum":0});
+    policy["properties"]["budget"] = object(
+        json!({"local_day":{"type":"string","format":"date"},"timezone":{"type":"string"},"daily_limit":count,"attempts":count}),
+        &["local_day", "timezone", "daily_limit", "attempts"],
+    );
     policy["properties"]["delivery"] = object(
         json!({"unattempted":count,"retries":count,"unknown":count,"blocked_addresses":count}),
         &["unattempted", "retries", "unknown", "blocked_addresses"],

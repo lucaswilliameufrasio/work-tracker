@@ -21,6 +21,12 @@
     blocked_addresses: number;
   } | null>(null);
   onDestroy(() => controller.abort());
+  let budget = $state<{
+    local_day: string;
+    timezone: string;
+    daily_limit: number;
+    attempts: number;
+  } | null>(null);
   let categories = $state<Category[] | null>(null),
     busy = $state(false),
     message = $state('');
@@ -38,10 +44,12 @@
       const data = await res.json();
       categories = data.categories;
       delivery = data.delivery ?? null;
+      budget = data.budget ?? null;
       if (change) message = 'Preferência salva.';
     } catch {
       categories = null;
       delivery = null;
+      budget = null;
       message = 'Não foi possível verificar as preferências.';
     } finally {
       busy = false;
@@ -67,6 +75,13 @@
   </p>
   {#if categories}
     {#if admin && delivery}
+      {#if budget}
+        <p>
+          Orçamento de email de atividade em {budget.local_day} ({budget.timezone}):
+          {budget.attempts} tentativas usadas; limite diário de {budget.daily_limit}.
+          Novas tentativas também contam.
+        </p>
+      {/if}
       <p>
         Sem tentativa: {delivery.unattempted}. Aguardando nova tentativa com o
         remetente original: {delivery.retries}. Sem confirmação do provedor
