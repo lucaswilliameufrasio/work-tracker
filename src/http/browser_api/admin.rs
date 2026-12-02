@@ -741,6 +741,7 @@ async fn restore_remote(
     #[serde(untagged)]
     enum Selection {
         Exact(RestorePoint),
+        Generation { generation: uuid::Uuid },
         Latest {},
     }
     let (parts, body) = request.into_parts();
@@ -754,21 +755,14 @@ async fn restore_remote(
         serde_json::from_slice(&bytes).map_err(|_| {
             ApiError::invalid_field(
                 "body",
-                "Expected both generation and txid, or an empty object",
+                "Expected a generation with an optional txid, or an empty object",
             )
         })?
     };
     let (generation, txid) = match selection {
         Selection::Latest {} => (None, None),
+        Selection::Generation { generation } => (Some(generation), None),
         Selection::Exact(point) => {
-            if point.generation.get_version_num() != 7
-                || point.generation.get_variant() != uuid::Variant::RFC4122
-            {
-                return Err(ApiError::invalid_field(
-                    "generation",
-                    "Use a UUIDv7 generation",
-                ));
-            }
             let txid = point
                 .txid
                 .parse::<u64>()
@@ -780,6 +774,14 @@ async fn restore_remote(
             (Some(point.generation), Some(txid))
         }
     };
+    if generation
+        .is_some_and(|id| id.get_version_num() != 7 || id.get_variant() != uuid::Variant::RFC4122)
+    {
+        return Err(ApiError::invalid_field(
+            "generation",
+            "Use a UUIDv7 generation",
+        ));
+    }
     let report = crate::replication::restore_remote_generation(&state.database, generation, txid)
         .await
         .map_err(replication_error)?;

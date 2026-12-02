@@ -1535,6 +1535,51 @@
               )}>Restaurar o ponto confirmado em arquivo novo</button
           >
         {/if}
+        <form
+          onsubmit={(event) => {
+            event.preventDefault();
+            const fields = new globalThis.FormData(event.currentTarget);
+            const generation = String(fields.get('generation')).trim();
+            const txid = String(fields.get('txid')).trim();
+            const point: Record<string, string> = { generation };
+            if (txid) {
+              point.txid = txid;
+            }
+            void mutate(
+              'remote-restore',
+              '/api/v1/admin/replication/remote/restore',
+              point,
+              'Cópia da geração escolhida gravada.',
+            );
+          }}
+        >
+          <p class="hint">
+            Liste as gerações disponíveis com <code
+              >puxiri list-replication-generations</code
+            >. Deixe o TXID em branco para restaurar o último ponto da geração
+            escolhida.
+          </p>
+          <label
+            >ID da geração S3 <input
+              name="generation"
+              required
+              minlength="36"
+              maxlength="36"
+              disabled={busy}
+            /></label
+          >
+          <label
+            >TXID opcional <input
+              name="txid"
+              inputmode="numeric"
+              pattern={'[1-9][0-9]{0,19}'}
+              disabled={busy}
+            /></label
+          >
+          <button disabled={busy}
+            >Restaurar geração escolhida em arquivo novo</button
+          >
+        </form>
       {/if}
     </section>
 

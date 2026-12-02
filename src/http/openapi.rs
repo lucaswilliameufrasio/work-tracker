@@ -1298,8 +1298,8 @@ fn insert_admin_contract(paths: &mut serde_json::Map<String, Value>) {
             "restoreRemoteReplication",
             "ReplicationRestore",
             "200",
-            "Restore an exact generation and transaction ID, or pass an empty object for the newest available point. The restored copy is verified and saved into a new file; the live database is not replaced.",
-            json!({"oneOf":[object(json!({}),&[]),object(json!({"generation":{"type":"string","format":"uuid"},"txid":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}),&["generation","txid"])]}),
+            "Restore a specific transaction within a generation, the newest point within a selected generation, or the newest available point when given an empty object. The verified copy is saved into a new file; the live database is not replaced.",
+            json!({"oneOf":[object(json!({}),&[]),object(json!({"generation":{"type":"string","format":"uuid"},"txid":{"type":"string","pattern":"^[1-9][0-9]{0,19}$"}}),&["generation"])]}),
             headers,
         )}),
     );

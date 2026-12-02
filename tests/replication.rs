@@ -633,14 +633,24 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     );
     insert_probe(&database, 3, "not captured").await;
     let database = Arc::new(database);
-    let file_name = recovery_drill::restore_exact_via_admin(
+    let file_name = recovery_drill::restore_via_admin(
         database.clone(),
         &key_path,
         &item,
-        &generation,
-        &first.txid,
+        serde_json::json!({"generation": generation, "txid": first.txid}),
     )
     .await;
+    let generation_latest = recovery_drill::restore_via_admin(
+        database.clone(),
+        &key_path,
+        &item,
+        serde_json::json!({"generation": generation}),
+    )
+    .await;
+    assert_eq!(
+        labels(&directory.path().join("restores").join(generation_latest)),
+        ["first", "second"]
+    );
     assert_eq!(
         labels(&directory.path().join("restores").join(file_name)),
         ["first"]

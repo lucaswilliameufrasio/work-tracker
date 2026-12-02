@@ -144,12 +144,11 @@ pub async fn seed(db: &Database, key_path: &Path) -> WorkItem {
     }
 }
 
-pub async fn restore_exact_via_admin(
+pub async fn restore_via_admin(
     db: Arc<Database>,
     key_path: &Path,
     item: &WorkItem,
-    generation: &str,
-    txid: &str,
+    selection: serde_json::Value,
 ) -> String {
     let session = SessionStore::new(db.pool().clone(), policy())
         .issue(&item.owner, Utc::now())
@@ -171,9 +170,7 @@ pub async fn restore_exact_via_admin(
                 )
                 .header("x-csrf-token", csrf.expose())
                 .header("content-type", "application/json")
-                .body(Body::from(
-                    serde_json::json!({"generation": generation, "txid": txid}).to_string(),
-                ))
+                .body(Body::from(selection.to_string()))
                 .unwrap(),
         )
         .await

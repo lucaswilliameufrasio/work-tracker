@@ -295,6 +295,18 @@ try {
         { path: restorePath, generation: point.generation },
       );
       assert.equal(malformed, 422);
+      await page.getByLabel('ID da geração S3').fill(point.generation);
+      const generationRestore = page.waitForResponse(`${origin}${restorePath}`);
+      await page
+        .getByRole('button', {
+          name: 'Restaurar geração escolhida em arquivo novo',
+        })
+        .click();
+      const generationResponse = await generationRestore;
+      assert.deepEqual(generationResponse.request().postDataJSON(), {
+        generation: point.generation,
+      });
+      assert.equal(generationResponse.status(), 503);
       const activate = page.getByRole('button', {
         name: 'Ativar revisão testada',
       });
