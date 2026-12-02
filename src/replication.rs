@@ -18,7 +18,7 @@ use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -162,7 +162,7 @@ pub struct RemoteReplica {
     prefix: String,
     remote_id: String,
     /// Cleared when a generation starts or a prune fails, so the next acknowledged upload prunes.
-    pruned: AtomicBool,
+    pruned_generation: Mutex<Option<Uuid>>,
     upload_failed: AtomicBool,
     retention_failed: AtomicBool,
 }
@@ -239,7 +239,7 @@ impl RemoteReplica {
             bucket,
             prefix,
             remote_id,
-            pruned: AtomicBool::new(false),
+            pruned_generation: Mutex::new(None),
             upload_failed: AtomicBool::new(false),
             retention_failed: AtomicBool::new(false),
         })
@@ -455,9 +455,6 @@ pub async fn capture(database: &Database) -> Result<CaptureReport, ReplicationEr
         .map_err(|error| ReplicationError::Unavailable(io::Error::other(error)))??
     };
     if let Some(remote) = database.remote_replica() {
-        if report.generation_started {
-            remote.pruned.store(false, Ordering::SeqCst);
-        }
         let repository = generation_dir(&root, generation);
         report.remote = Some(sync_and_prune(&remote, &repository, generation, policy).await);
     }
@@ -503,12 +500,15 @@ async fn sync_and_prune(
             }
         }
     };
-    if !remote.pruned.load(Ordering::SeqCst) {
+    // A local rotation can finish after its caller was canceled, before S3
+    // synchronization runs. Track the generation itself rather than the
+    // capture report's indication that a rotation started in this call.
+    if *remote.pruned_generation.lock().expect("retention state") != Some(generation) {
         // Retention is reported independently from confirmation of the upload.
         match prune_remote(remote, generation, policy.retained_generations).await {
             Ok(removed) => {
                 remote.retention_failed.store(false, Ordering::Relaxed);
-                remote.pruned.store(true, Ordering::SeqCst);
+                *remote.pruned_generation.lock().expect("retention state") = Some(generation);
                 if removed > 0 {
                     tracing::info!(removed, location = %remote.location(), "old replication generations removed");
                 }
