@@ -9,6 +9,7 @@
     snapshot: boolean;
     txid: string | undefined;
     sameFilesystem: boolean;
+    availableBytes: number | undefined;
     generationUnavailable: boolean;
     remote: Remote | undefined;
     generationStartedAt: string | undefined;
@@ -498,6 +499,10 @@
         snapshot: overview.replication.snapshot,
         txid: text(overview.replication.txid),
         sameFilesystem: overview.replication.same_filesystem,
+        availableBytes:
+          typeof overview.replication.available_bytes === 'number'
+            ? overview.replication.available_bytes
+            : undefined,
         generationUnavailable:
           overview.replication.generation_unavailable === true,
         generationStartedAt: text(overview.replication.generation_started_at),
@@ -1392,6 +1397,12 @@
         Aqui fica só a atual{panel.replication.remote === undefined
           ? '.'
           : `; no S3, a retenção mantém visíveis as ${panel.replication.retainedGenerations} gerações publicadas mais recentes.`}
+      </p>
+      <p>
+        Espaço disponível no volume da réplica local: {panel.replication
+          .availableBytes === undefined
+          ? 'indisponível'
+          : `${panel.replication.availableBytes} bytes`}.
       </p>
       {#if panel.replication.remote === undefined}
         <p>S3: não configurado</p>

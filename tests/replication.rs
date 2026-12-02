@@ -215,6 +215,8 @@ async fn status_reports_whether_the_replica_shares_the_database_device() {
         .await
         .unwrap();
     let status = replication::status(&separated).await;
+    let replica_fs = rustix::fs::statvfs(replica.path()).unwrap();
+    assert!(status.replica_available_bytes.unwrap() <= replica_fs.f_blocks * replica_fs.f_frsize);
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;

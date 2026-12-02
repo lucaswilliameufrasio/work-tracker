@@ -132,6 +132,8 @@ struct ReplicationBody {
     txid: Option<String>,
     same_filesystem: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    available_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     generation_started_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     generation_id: Option<uuid::Uuid>,
@@ -337,6 +339,7 @@ async fn overview(
             snapshot: replication.snapshot,
             txid: replication.txid,
             same_filesystem: replication.same_filesystem,
+            available_bytes: replication.replica_available_bytes,
             generation_id: replication.generation_id,
             generation_unavailable: replication.generation_unavailable,
             generation_started_at: replication

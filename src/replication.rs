@@ -76,6 +76,7 @@ pub struct RestoreReport {
 pub struct ReplicationStatus {
     pub database_bytes: Option<u64>,
     pub database_available_bytes: Option<u64>,
+    pub replica_available_bytes: Option<u64>,
     pub wal_bytes: Option<u64>,
     pub snapshot: bool,
     pub generation_unavailable: bool,
@@ -419,6 +420,7 @@ pub async fn status(database: &Database) -> ReplicationStatus {
         .unwrap_or(ReplicationStatus {
             database_bytes: None,
             database_available_bytes: None,
+            replica_available_bytes: None,
             wal_bytes: None,
             generation_unavailable: true,
             snapshot: false,
@@ -809,9 +811,8 @@ fn read_status(
     };
     ReplicationStatus {
         database_bytes: std::fs::metadata(source).ok().map(|meta| meta.len()),
-        database_available_bytes: rustix::fs::statvfs(source)
-            .ok()
-            .and_then(|stat| stat.f_bavail.checked_mul(stat.f_frsize)),
+        database_available_bytes: available_bytes(source),
+        replica_available_bytes: available_bytes(root),
         wal_bytes,
         generation_unavailable: invalid_pointer || (generation.is_some() && !snapshot),
         snapshot,
@@ -1124,6 +1125,11 @@ fn map_io(error: io::Error) -> ReplicationError {
         return ReplicationError::Busy;
     }
     ReplicationError::Unavailable(error)
+}
+
+fn available_bytes(path: &Path) -> Option<u64> {
+    let stat = rustix::fs::statvfs(path).ok()?;
+    stat.f_bavail.checked_mul(stat.f_frsize)
 }
 
 fn same_filesystem(left: &Path, right: &Path) -> bool {
