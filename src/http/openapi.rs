@@ -1215,6 +1215,29 @@ pub fn browser_document() -> Value {
         object(json!({"issue_number":decimal_i64()}), &["issue_number"]);
     document["paths"]["/api/v1/projects/{project_id}/trash"] = json!({"get":operation("listTrash",Some("TrashList"),vec![project_param.clone()],"List project trash."),"head":operation("listTrashHead",None,vec![project_param.clone()],"Headers only.")});
     document["paths"]["/api/v1/projects/{project_id}/issues/{issue_number}/trash"] = json!({"put":authenticated_mutation("changeTrash","TrashReceipt","200","Trash, restore with required fields, or purge a trashed issue.",object(json!({"action":{"enum":["trash","restore","purge"]},"expected_version":decimal_i64(),"custom_fields":{"type":"object"}}),&["action","expected_version"]),vec![project_param,json!({"name":"issue_number","in":"path","required":true,"schema":decimal_i64()})])});
+    let request_id = json!({
+        "description":"Server-generated request ID for correlation with logs. Matches request_id in JSON errors. Responses generated outside the browser API may omit it.",
+        "schema":{"type":"string","format":"uuid"}
+    });
+    for operations in document["paths"]
+        .as_object_mut()
+        .expect("OpenAPI paths")
+        .values_mut()
+    {
+        for operation in operations
+            .as_object_mut()
+            .expect("OpenAPI operations")
+            .values_mut()
+        {
+            for response in operation["responses"]
+                .as_object_mut()
+                .expect("OpenAPI responses")
+                .values_mut()
+            {
+                response["headers"]["X-Request-Id"] = request_id.clone();
+            }
+        }
+    }
     document
 }
 

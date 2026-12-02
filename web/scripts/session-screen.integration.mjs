@@ -302,11 +302,21 @@ try {
             },
             body: JSON.stringify({ generation, txid: '0' }),
           });
-          return response.status;
+          const error = await response.json();
+          return {
+            status: response.status,
+            headerId: response.headers.get('x-request-id'),
+            errorId: error.request_id,
+          };
         },
         { path: restorePath, generation: point.generation },
       );
-      assert.equal(malformed, 422);
+      assert.equal(malformed.status, 422);
+      assert.match(
+        malformed.headerId,
+        /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+      assert.equal(malformed.errorId, malformed.headerId);
       await page.route(
         '**/api/v1/admin/replication/remote/generations',
         (route) =>

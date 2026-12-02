@@ -528,7 +528,9 @@ Revalidar permissão na execução e antes de emitir download assinado de 1 hora
 
 **Já disponível em `/gestao`:** versão e uptime, memória residente e tempo acumulado de CPU no Linux, tamanho do SQLite/WAL e espaço livre nos volumes do banco e da réplica local. Os contadores distinguem `SQLITE_BUSY` ao iniciar escritas de `503` por falta de vagas simultâneas na API. A fila mostra trabalhos prontos, atrasados, agendados, em execução com reserva válida e com reserva expirada. Pessoas, projetos e auditoria têm paginação. Os testes locais de navegador percorrem páginas além dos limites iniciais de 200 pessoas, 100 projetos e 50 eventos.
 
-**Ainda pendente nesta área:** métricas de latência e erros por rota, agregados históricos de uso, alertas operacionais com recuperação e retenção administrativa configurável. Destinos editáveis, cotas de arquivos e backup portátil seguem o §12.
+**Métricas e logs:** `/gestao` mostra contagens de requisições, erros 4xx/5xx e faixas de latência por rota da API do navegador desde o início do processo. A latência termina quando a resposta está pronta; streams não incluem o tempo de transmissão. `X-Request-Id` permite correlacionar erros e logs estruturados. As métricas usam modelos de rota, sem IDs, parâmetros ou conteúdo das requisições.
+
+**Ainda pendente nesta área:** agregados históricos de uso, alertas operacionais com recuperação e retenção administrativa configurável. Destinos editáveis, cotas de arquivos e backup portátil seguem o §12.
 
 | Tela | Conteúdo |
 |---|---|
