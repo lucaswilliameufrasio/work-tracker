@@ -2,6 +2,7 @@
   import PersonAvatar from './PersonAvatar.svelte';
   import ActivityEmailPreferences from './ActivityEmailPreferences.svelte';
   import { onMount } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import { getCurrentSession, SessionRequestError } from './sessions.ts';
 
   type Replication = {
@@ -32,6 +33,7 @@
   type Action =
     | 'audit'
     | 'catalog'
+    | 'people'
     | 'capture'
     | 'restore'
     | 'remote-restore'
@@ -121,6 +123,7 @@
     invitationDelivery: Record<string, number>;
     replication: Replication;
     people: Person[];
+    peopleCursor: string | undefined;
     projects: Project[];
     projectCursor: string | undefined;
     audit: AuditRow[];
@@ -509,6 +512,7 @@
           : undefined,
       },
       people: parsedPeople,
+      peopleCursor: text(people.next_cursor),
       projects,
       projectCursor: text(catalog.next_cursor),
       audit: rows,
@@ -654,11 +658,14 @@
     return undefined;
   }
 
-  async function loadMore(section: 'catalog' | 'audit') {
+  async function loadMore(section: 'catalog' | 'audit' | 'people') {
     if (view.type !== 'ready') return;
     const panel = view.panel;
-    const cursor =
-      section === 'audit' ? panel.auditCursor : panel.projectCursor;
+    const cursor = {
+      audit: panel.auditCursor,
+      catalog: panel.projectCursor,
+      people: panel.peopleCursor,
+    }[section];
     if (!cursor) return;
     view = { type: 'working', panel, action: section };
     const page = await getJson(
@@ -667,6 +674,24 @@
     if (page === 'unauthenticated' || page === 'forbidden') {
       view = { type: page };
       return;
+    }
+    if (section === 'people' && page !== 'failed' && Array.isArray(page.data)) {
+      const people = page.data.map(parsePerson);
+      if (people.every((person): person is Person => person !== undefined)) {
+        const merged = new SvelteMap(
+          panel.people.map((person) => [person.userId, person]),
+        );
+        for (const person of people) merged.set(person.userId, person);
+        view = {
+          type: 'ready',
+          panel: {
+            ...panel,
+            people: [...merged.values()],
+            peopleCursor: text(page.next_cursor),
+          },
+        };
+        return;
+      }
     }
     if (
       section === 'catalog' &&
@@ -1506,6 +1531,13 @@
           {/if}
         </article>
       {/each}
+      {#if panel.peopleCursor}
+        <button
+          type="button"
+          disabled={busy}
+          onclick={() => void loadMore('people')}>Carregar mais pessoas</button
+        >
+      {/if}
     </section>
 
     <section aria-labelledby="projects-title">

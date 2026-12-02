@@ -702,7 +702,7 @@ pub fn browser_document() -> Value {
         schemas.insert(
             "InstallationPeople".into(),
             object(
-                json!({"data": {"type": "array", "maxItems": 200, "items": {"$ref": "#/components/schemas/InstallationPerson"}}, "has_more": {"type": "boolean"}}),
+                json!({"data": {"type": "array", "maxItems": 200, "items": {"$ref": "#/components/schemas/InstallationPerson"}}, "has_more": {"type": "boolean"},"next_cursor":{"type":"string","format":"uuid"}}),
                 &["data", "has_more"],
             ),
         );
@@ -1218,8 +1218,8 @@ fn insert_admin_contract(paths: &mut serde_json::Map<String, Value>) {
     paths.insert(
         "/api/v1/admin/people".into(),
         json!({
-            "get": operation("listInstallationPeople", Some("InstallationPeople"), vec![], people),
-            "head": operation("listInstallationPeopleHead", None, vec![], people),
+            "get": operation("listInstallationPeople", Some("InstallationPeople"), vec![json!({"name":"cursor","in":"query","schema":{"type":"string","format":"uuid"}})], people),
+            "head": operation("listInstallationPeopleHead", None, vec![json!({"name":"cursor","in":"query","schema":{"type":"string","format":"uuid"}})], people),
         }),
     );
     paths.insert(

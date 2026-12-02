@@ -168,6 +168,8 @@ struct PersonBody {
 struct PeopleBody {
     data: Vec<PersonBody>,
     has_more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_cursor: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -351,7 +353,16 @@ async fn people(
     request: Request,
 ) -> Result<Response, ApiError> {
     let (parts, _) = request.into_parts();
-    let _actor = installation_admin(&state, &parts).await?;
+    authorize_installation_admin(&state, &parts).await?;
+    let cursor = match parts.uri.query() {
+        None => None,
+        Some(query) => Some(
+            query
+                .strip_prefix("cursor=")
+                .filter(|value| canonical_user_id(value))
+                .ok_or_else(malformed_query)?,
+        ),
+    };
     let mut transaction = state
         .database
         .pool()
@@ -366,10 +377,12 @@ async fn people(
                   WHERE user_emails.user_id = users.id AND user_emails.is_primary = 1 \
                   LIMIT 1) AS primary_email \
          FROM users \
-         JOIN organization_members ON organization_members.user_id = users.id \
+          JOIN organization_members ON organization_members.user_id = users.id \
+          WHERE ?1 IS NULL OR (users.display_name,users.id) > (SELECT display_name,id FROM users WHERE id=?1) \
          ORDER BY users.display_name ASC, users.id ASC \
-         LIMIT 201",
+          LIMIT 201",
     )
+    .bind(cursor)
     .fetch_all(&mut *transaction)
     .await
     .map_err(|error| {
@@ -414,7 +427,16 @@ async fn people(
             primary_email: primary_email.filter(|email| !email.is_empty()),
         });
     }
-    Ok(no_store(PeopleBody { data, has_more }))
+    let next_cursor = if has_more {
+        data.last().map(|person| person.user_id.clone())
+    } else {
+        None
+    };
+    Ok(no_store(PeopleBody {
+        data,
+        has_more,
+        next_cursor,
+    }))
 }
 
 async fn catalog(
