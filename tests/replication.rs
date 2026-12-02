@@ -335,6 +335,33 @@ async fn an_unreadable_legacy_manifest_is_not_reported_as_missing() {
 }
 
 #[tokio::test]
+async fn access_check_does_not_confirm_deletion_of_a_missing_probe() {
+    use axum::{Router, http::StatusCode, routing::get};
+    let (deleted, mut deletes) = tokio::sync::mpsc::unbounded_channel();
+    let methods = get(|| async { StatusCode::NOT_FOUND })
+        .put(|| async { StatusCode::FORBIDDEN })
+        .delete(move || async move {
+            deleted.send(()).unwrap();
+            StatusCode::NO_CONTENT
+        });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        axum::serve(listener, Router::new().fallback_service(methods))
+            .await
+            .unwrap();
+    });
+    let remote = replication::RemoteReplica::new(remote_settings(&endpoint, "probe-test")).unwrap();
+    let error = remote.check_access().await.unwrap_err().to_string();
+    assert!(
+        error.contains("PUT=unconfirmed HEAD=unconfirmed GET=unconfirmed DELETE=unconfirmed"),
+        "{error}"
+    );
+    deletes.try_recv().expect("cleanup must still be attempted");
+    server.abort();
+}
+
+#[tokio::test]
 async fn access_check_attempts_cleanup_when_the_get_body_stalls() {
     use axum::{
         Router,

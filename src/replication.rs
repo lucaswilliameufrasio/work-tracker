@@ -311,7 +311,9 @@ impl RemoteReplica {
             .await;
         let put = put.is_ok();
         let head = head.is_ok_and(|h| h.content_length() == Some(payload.len() as i64));
-        let delete = delete.is_ok();
+        // S3 accepts DELETE for nonexistent keys. That response only confirms
+        // removal capability when the probe object was created or observed.
+        let delete = delete.is_ok() && (put || head || matches);
         AccessReport {
             put,
             head,
