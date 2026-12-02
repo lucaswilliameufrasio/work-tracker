@@ -34,6 +34,11 @@ export async function loadFields(
   if (!response.ok) throw new Error();
   return response.json();
 }
+export class PutRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Request failed (${status})`);
+  }
+}
 export async function putFields(
   path: string,
   body: object,
@@ -49,5 +54,5 @@ export async function putFields(
     body: JSON.stringify(body),
     signal,
   });
-  if (!response.ok) throw new Error();
+  if (!response.ok) throw new PutRequestError(response.status);
 }

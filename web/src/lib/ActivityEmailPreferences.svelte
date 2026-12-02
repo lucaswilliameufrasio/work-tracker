@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { putFields } from './custom-fields';
+  import { putFields, PutRequestError } from './custom-fields';
   let { admin = false }: { admin?: boolean } = $props();
   const names = {
     assignment: 'Atribuições',
@@ -40,7 +40,20 @@
     busy = true;
     message = '';
     try {
-      if (change) await putFields(endpoint, change, controller.signal);
+      let conflict = false;
+      if (change) {
+        try {
+          await putFields(endpoint, change, controller.signal);
+        } catch (error) {
+          if (
+            !('daily_limit' in change) ||
+            !(error instanceof PutRequestError) ||
+            error.status !== 409
+          )
+            throw error;
+          conflict = true;
+        }
+      }
       const res = await fetch(endpoint, {
         signal: controller.signal,
         cache: 'no-store',
@@ -51,7 +64,10 @@
       delivery = data.delivery ?? null;
       budget = data.budget ?? null;
       newLimit = budget?.daily_limit;
-      if (change)
+      if (conflict) {
+        message =
+          'O limite diário mudou. Confira o valor atual antes de tentar novamente.';
+      } else if (change)
         message =
           'daily_limit' in change
             ? 'Limite diário salvo.'

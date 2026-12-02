@@ -328,6 +328,38 @@ try {
         stalePage.getByText('Cadastro: suspenso.', { exact: true }),
       ).toBeVisible();
       await stalePage.close();
+      const budgetTab = await context.newPage();
+      await budgetTab.goto(`${origin}/gestao`);
+      for (const tab of [page, budgetTab]) {
+        await tab
+          .getByText('Categorias de email da instalação', { exact: true })
+          .click();
+        await expect(tab.getByLabel('Limite diário de tentativas')).toHaveValue(
+          '100',
+        );
+      }
+      await page.getByLabel('Limite diário de tentativas').fill('50');
+      await page.getByRole('button', { name: 'Salvar limite diário' }).click();
+      await expect(
+        page.getByText('Limite diário salvo.', { exact: true }),
+      ).toBeVisible();
+      await budgetTab.getByLabel('Limite diário de tentativas').fill('75');
+      await budgetTab
+        .getByRole('button', { name: 'Salvar limite diário' })
+        .click();
+      await expect(
+        budgetTab.getByText(
+          'O limite diário mudou. Confira o valor atual antes de tentar novamente.',
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await expect(
+        budgetTab.getByLabel('Limite diário de tentativas'),
+      ).toHaveValue('50');
+      await budgetTab.close();
+      await page
+        .getByText('Categorias de email da instalação', { exact: true })
+        .click();
       const sender = page.getByRole('region', { name: 'Email', exact: true });
       const provider = sender.getByRole('combobox', {
         name: 'Provedor',
