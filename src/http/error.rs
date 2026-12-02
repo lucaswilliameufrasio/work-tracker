@@ -8,6 +8,10 @@ use axum::{
 use serde::Serialize;
 use uuid::Uuid;
 
+tokio::task_local! {
+    pub(super) static REQUEST_ID: Uuid;
+}
+
 #[derive(Serialize)]
 struct ErrorBody {
     code: &'static str,
@@ -34,7 +38,10 @@ impl ApiError {
             body: ErrorBody {
                 code,
                 message,
-                request_id: Uuid::now_v7().to_string(),
+                request_id: REQUEST_ID
+                    .try_with(|id| *id)
+                    .unwrap_or_else(|_| Uuid::now_v7())
+                    .to_string(),
                 field_errors: BTreeMap::new(),
                 retryable,
             },

@@ -17,7 +17,9 @@ use axum::{
 };
 use tokio::sync::Semaphore;
 
-use super::error::ApiError;
+use super::error::{ApiError, REQUEST_ID};
+use tracing::Instrument;
+use uuid::Uuid;
 
 const MAX_URI_BYTES: usize = 2 * 1024;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
@@ -95,9 +97,28 @@ pub(super) async fn admit(
     let head = request.method() == axum::http::Method::HEAD;
     let route = request.extensions().get::<MatchedPath>().cloned();
     let started = Instant::now();
-    let mut response = admit_request(&budget, request, next).await;
+    let request_id = Uuid::now_v7();
+    let method = match request.method().as_str() {
+        method @ ("GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS") => method,
+        _ => "OTHER",
+    };
+    let span = tracing::info_span!(
+        "browser_request",
+        %request_id,
+        route = route.as_ref().map_or("unmatched", MatchedPath::as_str),
+        method,
+    );
+    let mut response = REQUEST_ID
+        .scope(request_id, admit_request(&budget, request, next))
+        .instrument(span.clone())
+        .await;
+    response.headers_mut().insert(
+        "x-request-id",
+        HeaderValue::from_str(&request_id.to_string()).expect("UUID header value"),
+    );
+    let elapsed = started.elapsed();
+    tracing::debug!(parent: &span, status = response.status().as_u16(), elapsed_ms = elapsed.as_secs_f64() * 1000.0, "browser request completed");
     if let Some(route) = route {
-        let elapsed = started.elapsed();
         let mut routes = budget.routes.lock().expect("browser route counts");
         if let Some(counts) = routes.get_mut(route.as_str()) {
             counts.record(response.status(), elapsed);
@@ -526,6 +547,14 @@ mod tests {
         let rejected = app.clone().oneshot(request("/ok")).await.unwrap();
         assert_eq!(rejected.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(rejected.headers()[header::RETRY_AFTER], "1");
+        let request_id = rejected.headers()["x-request-id"]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(Uuid::parse_str(&request_id).unwrap().get_version_num(), 7);
+        let bytes = to_bytes(rejected.into_body(), 4096).await.unwrap();
+        let error: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(error["request_id"], request_id);
         assert_eq!(budget.concurrency_rejections(), 1);
         held.abort();
         assert!(held.await.unwrap_err().is_cancelled());
