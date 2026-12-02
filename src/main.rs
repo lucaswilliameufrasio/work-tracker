@@ -193,6 +193,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             data_dir,
             master_key_path,
             browser_origin,
+            browser_api_concurrency,
             replication_dir,
             replication_s3,
             replication_schedule,
@@ -218,11 +219,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
             let mail =
                 puxiri::mail::MailSenderStore::new(database.pool().clone(), master_key.clone());
             let router = match browser_origin {
-                Some(origin) => http::router_with_entry(
+                Some(origin) => http::router_with_entry_and_concurrency(
                     database.clone(),
                     http::browser_session::BrowserSessionSecurity::from_origin(origin, master_key),
                     SessionPolicy::initial(chrono::TimeDelta::minutes(5))?,
                     Arc::new(puxiri::auth::muira_exchange::HttpMuiraExchange),
+                    browser_api_concurrency,
                 ),
                 None => http::router(database.clone()),
             };

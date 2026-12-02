@@ -54,6 +54,7 @@ impl RouteCounts {
 
 pub(super) struct BrowserBudget {
     slots: Semaphore,
+    limit: u16,
     concurrency_rejections: AtomicU64,
     // MatchedPath comes from the router; URI paths would make this unbounded.
     routes: Mutex<BTreeMap<String, RouteCounts>>,
@@ -64,7 +65,8 @@ pub(super) struct BrowserBudget {
 impl Default for BrowserBudget {
     fn default() -> Self {
         Self {
-            slots: Semaphore::new(8),
+            slots: Semaphore::new(usize::from(super::DEFAULT_BROWSER_API_CONCURRENCY)),
+            limit: super::DEFAULT_BROWSER_API_CONCURRENCY,
             concurrency_rejections: AtomicU64::new(0),
             routes: Mutex::default(),
             body_deadline: Duration::from_secs(1),
@@ -74,6 +76,9 @@ impl Default for BrowserBudget {
 }
 
 impl BrowserBudget {
+    pub(super) fn limit(&self) -> u16 {
+        self.limit
+    }
     pub(super) fn concurrency_rejections(&self) -> u64 {
         self.concurrency_rejections.load(Ordering::Relaxed)
     }
@@ -81,9 +86,14 @@ impl BrowserBudget {
     pub(super) fn route_counts(&self) -> BTreeMap<String, RouteCounts> {
         self.routes.lock().expect("browser route counts").clone()
     }
-    pub(super) fn with_security(security: super::browser_session::BrowserSessionSecurity) -> Self {
+    pub(super) fn with_security(
+        security: super::browser_session::BrowserSessionSecurity,
+        limit: u16,
+    ) -> Self {
         Self {
             security: Some(security),
+            slots: Semaphore::new(usize::from(limit)),
+            limit,
             ..Self::default()
         }
     }

@@ -170,7 +170,13 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         MasterKeyStore::load_or_create(&directory.path().join("master.key")).unwrap(),
     )
     .unwrap();
-    let app = http::router_with_browser_sessions(database.clone(), security, policy);
+    let app = http::router_with_entry_and_concurrency(
+        database.clone(),
+        security,
+        policy,
+        Arc::new(puxiri::auth::entry::DisabledMuiraExchange),
+        12,
+    );
     let server = tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });

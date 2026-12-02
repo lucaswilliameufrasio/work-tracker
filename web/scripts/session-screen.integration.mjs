@@ -134,6 +134,11 @@ try {
       const page = await context.newPage();
       const firstPeople = page.waitForResponse(`${origin}/api/v1/admin/people`);
       await page.goto(`${origin}/gestao`);
+      await expect(
+        page.getByText('Limite de requisições simultâneas da API: 12.', {
+          exact: true,
+        }),
+      ).toBeVisible();
       const metrics = page.locator('details').filter({
         has: page.getByText('Requisições por rota da API', { exact: true }),
       });

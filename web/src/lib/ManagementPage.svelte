@@ -123,6 +123,7 @@
     processRssBytes: number | undefined;
     sqliteBusyWriteStarts: number | undefined;
     apiConcurrencyRejections: number | undefined;
+    apiConcurrencyLimit: number | undefined;
     apiRoutes: {
       path: string;
       requests: number;
@@ -516,6 +517,10 @@
           ? overview.process_cpu_milliseconds
           : undefined,
       apiRoutes: parseApiRoutes(overview.api_route_counts),
+      apiConcurrencyLimit:
+        typeof overview.api_concurrency_limit === 'number'
+          ? overview.api_concurrency_limit
+          : undefined,
       apiConcurrencyRejections:
         typeof overview.api_concurrency_rejections === 'number'
           ? overview.api_concurrency_rejections
@@ -1142,6 +1147,11 @@
           'indisponível'}{panel.walBytes === undefined ? '' : ' bytes'}.
       </p>
       {#if panel.version && panel.uptimeSeconds !== undefined}
+        {#if panel.apiConcurrencyLimit !== undefined}
+          <p>
+            Limite de requisições simultâneas da API: {panel.apiConcurrencyLimit}.
+          </p>
+        {/if}
         {#if panel.apiConcurrencyRejections !== undefined}
           <p>
             Requisições recusadas pelo limite simultâneo da API: {panel.apiConcurrencyRejections}.

@@ -215,6 +215,8 @@ O ensaio de upgrade parte do schema 48 em SQLite e abre uma cópia com o migrado
 
 ### Carga do quadro durante captura
 
+`puxiri serve --browser-api-concurrency N` (ou `PUXIRI_BROWSER_API_CONCURRENCY`) ajusta o limite simultâneo da API do navegador, de 1 a 64, com padrão 8. `/gestao` mostra o limite e o total de recusas. Quando todas as vagas estão ocupadas, a API responde `503 service_busy` com `Retry-After: 1`. Os números abaixo foram medidos com o padrão de oito; aumentar o limite não garante maior capacidade.
+
 O exemplo `board_load` usa um banco temporário com o schema do produto, 100 mil issues em um projeto, 50 buscas textuais paginadas e 50 movimentos entre duas colunas. A primeira captura local começa junto com a carga. Para reproduzir em Linux x86-64:
 
 ```sh

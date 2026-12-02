@@ -965,6 +965,7 @@ pub fn browser_document() -> Value {
     document["components"]["schemas"]["ReplicationStatus"]["properties"]["local_capture_failed"] = json!({"type":"boolean","description":"Whether the last completed local capture in this process failed. Busy skips and S3 errors do not count."});
     document["components"]["schemas"]["ReplicationStatus"]["properties"]["available_bytes"] = json!({"type":"integer","minimum":0,"description":"Available bytes on the local replica volume; omitted if its directory cannot be inspected."});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["api_concurrency_rejections"] = json!({"type":"integer","minimum":0,"description":"Browser API requests rejected with 503 because all concurrency slots were occupied since startup."});
+    document["components"]["schemas"]["InstallationOverview"]["properties"]["api_concurrency_limit"] = json!({"type":"integer","minimum":1,"maximum":64,"description":"Configured number of simultaneous browser API requests."});
     let counter = json!({"type":"integer","minimum":0});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["api_route_counts"] = json!({
         "type":"object",

@@ -49,6 +49,25 @@ pub fn router_with_entry(
     policy: crate::auth::session::SessionPolicy,
     exchange: Arc<dyn crate::auth::entry::MuiraCodeExchange>,
 ) -> Router {
+    router_with_entry_and_concurrency(
+        database,
+        security,
+        policy,
+        exchange,
+        DEFAULT_BROWSER_API_CONCURRENCY,
+    )
+}
+
+pub const DEFAULT_BROWSER_API_CONCURRENCY: u16 = 8;
+
+pub fn router_with_entry_and_concurrency(
+    database: Arc<Database>,
+    security: browser_session::BrowserSessionSecurity,
+    policy: crate::auth::session::SessionPolicy,
+    exchange: Arc<dyn crate::auth::entry::MuiraCodeExchange>,
+    concurrency: u16,
+) -> Router {
+    assert!((1..=64).contains(&concurrency));
     let runtime = crate::mcp::McpRuntime {
         pool: database.pool().clone(),
         policy,
@@ -58,7 +77,13 @@ pub fn router_with_entry(
     security_headers(
         base_router(database.clone())
             .merge(mcp::routes(runtime))
-            .merge(browser_api::routes(database, security, policy, exchange)),
+            .merge(browser_api::routes(
+                database,
+                security,
+                policy,
+                exchange,
+                concurrency,
+            )),
     )
 }
 

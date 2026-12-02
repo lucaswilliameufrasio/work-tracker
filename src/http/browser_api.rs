@@ -77,9 +77,11 @@ pub(super) fn routes(
     security: BrowserSessionSecurity,
     policy: SessionPolicy,
     exchange: Arc<dyn crate::auth::entry::MuiraCodeExchange>,
+    concurrency: u16,
 ) -> Router {
     let budget = Arc::new(super::browser_budget::BrowserBudget::with_security(
         security.clone(),
+        concurrency,
     ));
     let writer = crate::issues::creation::SessionIssueWriter::new(
         database.pool().clone(),

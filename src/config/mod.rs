@@ -22,6 +22,9 @@ pub enum Command {
         /// Enable browser session and read-only project APIs for this explicit HTTPS origin.
         #[arg(long, env = "PUXIRI_BROWSER_ORIGIN")]
         browser_origin: Option<crate::http::browser_session::BrowserOrigin>,
+        /// Maximum simultaneous browser API requests; a full limit returns 503 and Retry-After.
+        #[arg(long, env = "PUXIRI_BROWSER_API_CONCURRENCY", default_value_t = crate::http::DEFAULT_BROWSER_API_CONCURRENCY, value_parser = clap::value_parser!(u16).range(1..=64))]
+        browser_api_concurrency: u16,
         /// Local sqlite-replication repository. Another filesystem is required to survive loss of the data disk.
         #[arg(long, env = "PUXIRI_REPLICATION_DIR")]
         replication_dir: Option<PathBuf>,
@@ -272,6 +275,25 @@ pub struct ReplicationS3Args {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn browser_api_concurrency_accepts_only_the_supported_range() {
+        use super::{Cli, Command};
+        use clap::Parser;
+
+        for count in ["0", "65", "-1", "invalid"] {
+            assert!(
+                Cli::try_parse_from(["puxiri", "serve", "--browser-api-concurrency", count])
+                    .is_err()
+            );
+        }
+        for (count, expected) in [("1", 1), ("64", 64)] {
+            let cli = Cli::try_parse_from(["puxiri", "serve", "--browser-api-concurrency", count])
+                .unwrap();
+            assert!(
+                matches!(cli.command, Command::Serve { browser_api_concurrency, .. } if browser_api_concurrency == expected)
+            );
+        }
+    }
     use super::*;
 
     #[test]
@@ -290,6 +312,7 @@ mod tests {
             data_dir,
             master_key_path,
             browser_origin,
+            browser_api_concurrency,
             replication_dir,
             replication_s3,
             replication_schedule,
@@ -302,6 +325,10 @@ mod tests {
         assert_eq!(data_dir, PathBuf::from("a directory"));
         assert_eq!(master_key_path, None);
         assert_eq!(browser_origin, None);
+        assert_eq!(
+            browser_api_concurrency,
+            crate::http::DEFAULT_BROWSER_API_CONCURRENCY
+        );
         assert_eq!(replication_dir, None);
         assert_eq!(replication_s3.bucket, None);
         assert_eq!(replication_s3.prefix, "puxiri");
