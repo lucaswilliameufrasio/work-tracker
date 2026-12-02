@@ -207,6 +207,8 @@ struct AuditBody {
 struct AuditPageBody {
     data: Vec<AuditBody>,
     has_more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_cursor: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -486,25 +488,40 @@ async fn audit(
     request: Request,
 ) -> Result<Response, ApiError> {
     let (parts, _) = request.into_parts();
-    let _actor = installation_admin(&state, &parts).await?;
+    let _actor = authorize_installation_admin(&state, &parts).await?;
+    let cursor = match parts.uri.query() {
+        None => None,
+        Some(query) => Some(
+            query
+                .strip_prefix("cursor=")
+                .filter(|value| canonical_user_id(value))
+                .ok_or_else(malformed_query)?,
+        ),
+    };
     let mut transaction = state
         .database
         .pool()
         .begin()
         .await
         .map_err(|_| storage_unavailable())?;
-    let rows = sqlx::query(
-        "SELECT id, event_kind, result, actor_user_id, target_kind, target_id, reason, occurred_at \
-         FROM audit_events \
-         ORDER BY occurred_at DESC, id DESC \
-         LIMIT 51",
-    )
-    .fetch_all(&mut *transaction)
-    .await
-    .map_err(|error| {
-        tracing::warn!(%error, "audit query failed");
-        storage_unavailable()
-    })?;
+    let mut query = sqlx::QueryBuilder::new(
+        "SELECT id, event_kind, result, actor_user_id, target_kind, target_id, reason, occurred_at FROM audit_events",
+    );
+    if let Some(cursor) = cursor {
+        query
+            .push(" WHERE (occurred_at,id) < (SELECT occurred_at,id FROM audit_events WHERE id=")
+            .push_bind(cursor)
+            .push(")");
+    }
+    query.push(" ORDER BY occurred_at DESC,id DESC LIMIT 51");
+    let rows = query
+        .build()
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "audit query failed");
+            storage_unavailable()
+        })?;
     transaction
         .commit()
         .await
@@ -545,7 +562,16 @@ async fn audit(
             occurred_at,
         });
     }
-    Ok(no_store(AuditPageBody { data, has_more }))
+    let next_cursor = if has_more {
+        data.last().map(|event| event.id.clone())
+    } else {
+        None
+    };
+    Ok(no_store(AuditPageBody {
+        data,
+        has_more,
+        next_cursor,
+    }))
 }
 
 async fn ban_person(
@@ -681,10 +707,18 @@ async fn installation_admin(
     state: &BrowserState,
     request: &axum::http::request::Parts,
 ) -> Result<String, ApiError> {
-    let token = authenticated_token(state, request).await?;
     if request.uri.query().is_some() {
+        authenticated_token(state, request).await?;
         return Err(malformed_query());
     }
+    authorize_installation_admin(state, request).await
+}
+
+async fn authorize_installation_admin(
+    state: &BrowserState,
+    request: &axum::http::request::Parts,
+) -> Result<String, ApiError> {
+    let token = authenticated_token(state, request).await?;
     let mut transaction = state
         .database
         .pool()

@@ -723,7 +723,7 @@ pub fn browser_document() -> Value {
         schemas.insert(
             "AuditPage".into(),
             object(
-                json!({"data": {"type": "array", "maxItems": 50, "items": {"$ref": "#/components/schemas/AuditRecord"}}, "has_more": {"type": "boolean"}}),
+                json!({"data": {"type": "array", "maxItems": 50, "items": {"$ref": "#/components/schemas/AuditRecord"}}, "has_more": {"type": "boolean"}, "next_cursor": {"type":"string","format":"uuid"}}),
                 &["data", "has_more"],
             ),
         );
@@ -1252,12 +1252,13 @@ fn insert_admin_contract(paths: &mut serde_json::Map<String, Value>) {
             "head": operation("listInstallationCatalogHead", None, vec![], catalog),
         }),
     );
-    let audit_text = "The 50 newest audit events: kind, result, actor, target, and the reason when the administrator recorded one. Issue text is not included.";
+    let audit_text = "Up to 50 audit events, newest first. Follow next_cursor for older events. An absent cursor record ends traversal. Issue text is not included.";
+    let cursor = json!({"in":"query","name":"cursor","required":false,"schema":{"type":"string","format":"uuid"}});
     paths.insert(
         "/api/v1/admin/audit".into(),
         json!({
-            "get": operation("listInstallationAudit", Some("AuditPage"), vec![], audit_text),
-            "head": operation("listInstallationAuditHead", None, vec![], audit_text),
+            "get": operation("listInstallationAudit", Some("AuditPage"), vec![cursor.clone()], audit_text),
+            "head": operation("listInstallationAuditHead", None, vec![cursor], audit_text),
         }),
     );
     paths.insert(

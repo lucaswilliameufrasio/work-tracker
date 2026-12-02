@@ -30,6 +30,7 @@
   };
 
   type Action =
+    | 'audit'
     | 'capture'
     | 'restore'
     | 'remote-restore'
@@ -122,6 +123,7 @@
     projects: Project[];
     projectsContinue: boolean;
     audit: AuditRow[];
+    auditCursor: string | undefined;
     notice: string | undefined;
   };
 
@@ -509,6 +511,7 @@
       projects,
       projectsContinue: catalog.has_more,
       audit: rows,
+      auditCursor: text(audit.next_cursor),
       notice: undefined,
     };
   }
@@ -648,6 +651,40 @@
       return current.panel;
     }
     return undefined;
+  }
+
+  async function olderAudit() {
+    if (view.type !== 'ready' || !view.panel.auditCursor) return;
+    const panel = view.panel;
+    view = { type: 'working', panel, action: 'audit' };
+    const page = await getJson(
+      `/api/v1/admin/audit?cursor=${encodeURIComponent(panel.auditCursor!)}`,
+    );
+    if (page === 'unauthenticated' || page === 'forbidden') {
+      view = { type: page };
+      return;
+    }
+    if (page !== 'failed' && Array.isArray(page.data)) {
+      const rows = page.data.map(parseAudit);
+      if (rows.every((row): row is AuditRow => row !== undefined)) {
+        view = {
+          type: 'ready',
+          panel: {
+            ...panel,
+            audit: [...panel.audit, ...rows],
+            auditCursor: text(page.next_cursor),
+          },
+        };
+        return;
+      }
+    }
+    view = {
+      type: 'ready',
+      panel: {
+        ...panel,
+        notice: 'Não foi possível carregar os eventos anteriores.',
+      },
+    };
   }
 
   async function mutate(
@@ -1612,6 +1649,11 @@
           {/if}
         </article>
       {/each}
+      {#if panel.auditCursor}
+        <button type="button" disabled={busy} onclick={() => void olderAudit()}
+          >Carregar eventos anteriores</button
+        >
+      {/if}
     </section>
   {/if}
 </main>
