@@ -224,7 +224,7 @@ docker run --rm --network none --cpus 1 --memory 1g --memory-swap 1g \
 
 Na execução local de 26/11/2026, a busca teve p95 de 135 ms, o movimento 14 ms e a captura levou 18,36 s. São tempos dos serviços Rust com uma sequência de operações, sem HTTP, upload nem 20 usuários concorrentes. Não constituem uma garantia de capacidade.
 
-Para exercitar a API por HTTP em loopback, acrescente `10` ou `20` depois do nome da imagem. Cada cliente tem usuário e sessão próprios; em dez rodadas busca, edita sua issue e consulta o topo da coluna antes de tentar movê-la. Não há retry de erros. A captura começa junto com o tráfego. Sem pausa esse cenário mede uma rajada; para simular uma ação por segundo por pessoa, acrescente `--env PUXIRI_BENCH_PACED=1` às opções do Docker.
+Para exercitar a API por HTTP em loopback, acrescente `10`, `20` ou `40` depois do nome da imagem. Cada cliente tem usuário e sessão próprios; em dez rodadas busca, edita sua issue e consulta o topo da coluna antes de tentar movê-la. Não há retry de erros. A captura começa junto com o tráfego. Sem pausa esse cenário mede uma rajada; para simular aproximadamente uma ação por segundo por pessoa, acrescente `--env PUXIRI_BENCH_PACED=1` às opções do Docker. Cada cliente espera a resposta antes de prosseguir.
 
 Com a busca textual partindo das correspondências do índice FTS, uma execução local no modo espaçado produziu:
 
@@ -234,6 +234,18 @@ Com a busca textual partindo das correspondências do índice FTS, uma execuçã
 | 20 | 6,4 ms | 14,0 ms | 19,3 ms | 599/600 operações concluídas; 1 conflito de ordenação |
 
 Os percentis incluem somente operações bem-sucedidas. Sem pausa, o limite de oito requisições em andamento rejeitou trabalho com HTTP 503: com 20 sessões houve 462 operações rejeitadas em 600. HTTP 409 significa que outro movimento mudou a posição pretendida. Esses resultados medem um único quadro e uma busca seletiva, sem HTTPS, proxy ou SaaS, com gerador e servidor compartilhando a mesma cota; não indicam um limite fixo de membros por equipe.
+
+Em 02/12/2026, o ensaio foi repetido duas vezes no Puxiri `0d839b7` (com o exemplo aceitando 40 sessões), `sqlite-replication` `d708fd2`, 100 mil issues, 1 vCPU e 1 GiB:
+
+| Sessões e ritmo | Operações concluídas (execuções 1 / 2) | HTTP 503 | HTTP 409 |
+|---|---:|---:|---:|
+| 20, espaçado | 572/600 · 544/600 | 16 · 28 | 12 · 28 |
+| 40, espaçado | 1200/1200 · 1145/1200 | 0 · 44 | 0 · 11 |
+| 40, rajada | 72/1200 · 106/1200 | 1120 · 1084 | 8 · 10 |
+
+Com 40 sessões espaçadas, o p95 das operações bem-sucedidas variou entre 1,7–1,8 ms na busca, 5,3–39,0 ms na edição e 5,5–10,4 ms no movimento nessas duas execuções. Os resultados variaram entre execuções e não pioraram de forma monotônica com mais sessões. Essas rodadas registraram apenas o status HTTP.
+
+Na repetição com classificação dos erros, as 40 sessões espaçadas concluíram 1.200/1.200 operações (p95 de 1,8 ms na busca, 5,2 ms na edição e 5,4 ms no movimento). A rajada concluiu 81/1.200, com 7 conflitos e 1.112 respostas `503`; todas as 1.112 foram `service_busy`, o limite de concorrência da API. Nenhuma resposta foi `storage_unavailable`. Isso identifica o gargalo observado nessa rajada; não comprova capacidade sustentada, ausência de contenção interna no SQLite nem um limite de membros por equipe.
 
 ## Documentação
 

@@ -55,8 +55,8 @@ async fn main() {
     let targets: Vec<String> = sqlx::query_scalar("SELECT id FROM statuses WHERE project_id=? AND id != (SELECT status_id FROM issues WHERE issue_number=1) AND board_visible=1 LIMIT 2")
         .bind(&project.id).fetch_all(db.pool()).await.unwrap();
     if let Some(count) = std::env::args().nth(1) {
-        let users = count.parse::<usize>().expect("expected 10 or 20 users");
-        assert!(matches!(users, 10 | 20));
+        let users = count.parse::<usize>().expect("expected 10, 20 or 40 users");
+        assert!(matches!(users, 10 | 20 | 40), "expected 10, 20 or 40 users");
         board_http_load::run(db, directory.path(), project.id, targets, users).await;
         return;
     }

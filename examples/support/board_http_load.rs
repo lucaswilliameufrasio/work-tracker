@@ -17,7 +17,18 @@ use uuid::Uuid;
 const ORIGIN: &str = "https://tracker.example.test";
 struct Samples {
     latency: [Vec<u128>; 3],
-    errors: [std::collections::BTreeMap<u16, usize>; 3],
+    errors: [std::collections::BTreeMap<(u16, &'static str), usize>; 3],
+}
+
+impl Samples {
+    fn record_error(&mut self, operation: usize, status: u16, body: &Value) {
+        let cause = match body["code"].as_str() {
+            Some("service_busy") => "service_busy",
+            Some("storage_unavailable") => "storage_unavailable",
+            _ => "other",
+        };
+        *self.errors[operation].entry((status, cause)).or_default() += 1;
+    }
 }
 
 async fn worker(
@@ -62,9 +73,9 @@ async fn worker(
                             .await
                             .unwrap();
                         if !board_response.status().is_success() {
-                            *samples.errors[operation]
-                                .entry(board_response.status().as_u16())
-                                .or_default() += 1;
+                            let status = board_response.status().as_u16();
+                            let error: Value = board_response.json().await.unwrap();
+                            samples.record_error(operation, status, &error);
                             continue;
                         }
                         let page: Value = board_response.json().await.unwrap();
@@ -92,9 +103,7 @@ async fn worker(
             let status = response.status();
             let payload: Value = response.json().await.expect("invalid API response");
             if !status.is_success() {
-                *samples.errors[operation]
-                    .entry(status.as_u16())
-                    .or_default() += 1;
+                samples.record_error(operation, status.as_u16(), &payload);
                 continue;
             }
             if operation == 0 {
