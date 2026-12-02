@@ -768,7 +768,16 @@ async fn send_sendgrid(
     to: &str,
     content: &Content,
 ) -> Result<MailReceipt, MailError> {
-    let body = json!({"personalizations":[{"to":[{"email":to}]}],"from":{"email":from_address,"name":from_name},"subject":content.subject,"content":[{"type":"text/plain","value":content.text}]});
+    let body = json!({
+        "personalizations": [{"to": [{"email": to}]}],
+        "from": {"email": from_address, "name": from_name},
+        "subject": content.subject,
+        "content": [{"type": "text/plain", "value": content.text}],
+        "tracking_settings": {
+            "click_tracking": {"enable": false, "enable_text": false},
+            "open_tracking": {"enable": false}
+        }
+    });
     let response = post_mail(url, api_key, None, &body).await?;
     if response.status() != reqwest::StatusCode::ACCEPTED {
         return Err(MailError::Unknown);
@@ -986,6 +995,13 @@ mod tests {
                 );
                 assert_eq!(body["from"]["email"], "sender@example.test");
                 assert_eq!(body["content"][0]["type"], "text/plain");
+                assert_eq!(
+                    body["tracking_settings"],
+                    json!({
+                        "click_tracking": {"enable": false, "enable_text": false},
+                        "open_tracking": {"enable": false}
+                    })
+                );
                 (StatusCode::ACCEPTED, [("x-message-id", "fixture-id")])
             }),
         );
