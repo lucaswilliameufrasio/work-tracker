@@ -15,6 +15,8 @@ use sqlx::{
 use thiserror::Error;
 use tokio::sync::Notify;
 
+static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
 #[derive(Debug, Error)]
 pub enum OpenError {
     #[error("another Puxiri process already owns this data directory")]
@@ -51,6 +53,22 @@ impl Drop for Database {
 }
 
 impl Database {
+    pub(crate) async fn is_ready(&self) -> bool {
+        let Some(latest) = MIGRATOR.iter().last() else {
+            return false;
+        };
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM _sqlx_migrations
+             WHERE version = ? AND success AND checksum = ?
+             AND version = (SELECT max(version) FROM _sqlx_migrations))",
+        )
+        .bind(latest.version)
+        .bind(latest.checksum.as_ref())
+        .fetch_one(&self.pool)
+        .await
+        .unwrap_or(false)
+    }
+
     pub async fn open(data_dir: &Path) -> Result<Self, OpenError> {
         Self::open_with_replication(data_dir, &data_dir.join("replication")).await
     }
@@ -76,7 +94,7 @@ impl Database {
             .acquire_timeout(Duration::from_secs(5))
             .connect_with(options)
             .await?;
-        if let Err(error) = sqlx::migrate!("./migrations").run(&pool).await {
+        if let Err(error) = MIGRATOR.run(&pool).await {
             pool.close().await;
             return Err(error.into());
         }

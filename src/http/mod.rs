@@ -93,15 +93,11 @@ async fn live() -> Json<Health> {
 }
 
 async fn ready(State(database): State<Arc<Database>>) -> Response {
-    let (code, status) = match sqlx::query_scalar::<_, i64>("SELECT 1")
-        .fetch_one(database.pool())
-        .await
-    {
-        Ok(1) => (StatusCode::OK, "ready"),
-        _ => {
-            tracing::warn!("database readiness probe failed");
-            (StatusCode::SERVICE_UNAVAILABLE, "not_ready")
-        }
+    let (code, status) = if database.is_ready().await {
+        (StatusCode::OK, "ready")
+    } else {
+        tracing::warn!("database readiness probe failed");
+        (StatusCode::SERVICE_UNAVAILABLE, "not_ready")
     };
     (
         code,

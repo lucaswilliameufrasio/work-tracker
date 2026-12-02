@@ -550,6 +550,13 @@ async fn health_is_minimal_and_readiness_reflects_real_database_failure() {
         json_body(request(&router, Method::GET, "/health/live").await).await,
         json!({"status": "live"})
     );
+    sqlx::query("UPDATE _sqlx_migrations SET checksum=X'00' WHERE version=(SELECT max(version) FROM _sqlx_migrations)")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    let response = request(&router, Method::GET, "/health/ready").await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(json_body(response).await, json!({"status": "not_ready"}));
     database.close().await;
     let response = request(&router, Method::GET, "/health/ready").await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
