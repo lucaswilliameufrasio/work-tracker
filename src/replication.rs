@@ -436,19 +436,23 @@ pub async fn status(database: &Database) -> ReplicationStatus {
 /// Captures into the current generation, starting a new one when it is due,
 /// then uploads and prunes when an S3-compatible destination is configured.
 pub async fn capture(database: &Database) -> Result<CaptureReport, ReplicationError> {
-    let _operation = database
-        .replication_lock()
-        .try_lock()
+    let operation = Arc::clone(database.replication_lock())
+        .try_lock_owned()
         .map_err(|_| ReplicationError::Busy)?;
     let source = database.database_path().to_path_buf();
     let root = database.replication_dir().to_path_buf();
     let admission = database.admission();
     let policy = database.replication_policy();
-    let (mut report, generation) = {
+    let ((mut report, generation), _operation) = {
         let root = root.clone();
-        tokio::task::spawn_blocking(move || capture_blocking(&source, &root, admission, policy))
-            .await
-            .map_err(|error| ReplicationError::Unavailable(io::Error::other(error)))??
+        // Canceling the waiting request cannot stop a blocking capture.
+        // Keep the guard in the worker until it returns, then through S3 sync.
+        tokio::task::spawn_blocking(move || {
+            let captured = capture_blocking(&source, &root, admission, policy)?;
+            Ok::<_, ReplicationError>((captured, operation))
+        })
+        .await
+        .map_err(|error| ReplicationError::Unavailable(io::Error::other(error)))??
     };
     if let Some(remote) = database.remote_replica() {
         if report.generation_started {
@@ -644,16 +648,18 @@ async fn visit_generation_objects(
 }
 
 pub async fn restore_latest(database: &Database) -> Result<RestoreReport, ReplicationError> {
-    let _operation = database
-        .replication_lock()
-        .try_lock()
+    let operation = Arc::clone(database.replication_lock())
+        .try_lock_owned()
         .map_err(|_| ReplicationError::Busy)?;
     let root = database.replication_dir().to_path_buf();
     let restores = database.data_dir().join("restores");
     let live = database.database_path().to_path_buf();
-    tokio::task::spawn_blocking(move || restore_blocking(&root, &restores, &live))
-        .await
-        .map_err(|error| ReplicationError::Unavailable(io::Error::other(error)))?
+    tokio::task::spawn_blocking(move || {
+        let _operation = operation;
+        restore_blocking(&root, &restores, &live)
+    })
+    .await
+    .map_err(|error| ReplicationError::Unavailable(io::Error::other(error)))?
 }
 
 /// Downloads the newest complete remote generation into temporary space,
@@ -1154,6 +1160,30 @@ fn same_filesystem(left: &Path, right: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn canceled_capture_holds_operation_until_blocking_worker_finishes() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let database = Database::open(directory.path()).await.unwrap();
+        let writer = crate::db::admitted_write(database.pool()).await.unwrap();
+        {
+            let capture = capture(&database);
+            tokio::pin!(capture);
+            assert!(futures_util::poll!(capture.as_mut()).is_pending());
+        }
+        assert!(matches!(
+            restore_latest(&database).await,
+            Err(ReplicationError::Busy)
+        ));
+        writer.commit().await.unwrap();
+        let operation =
+            tokio::time::timeout(Duration::from_secs(10), database.replication_lock().lock())
+                .await
+                .unwrap();
+        assert!(status(&database).await.snapshot);
+        drop(operation);
+        capture(&database).await.unwrap();
+    }
 
     #[test]
     fn prefix_must_leave_room_for_a_full_replication_key_in_bytes() {

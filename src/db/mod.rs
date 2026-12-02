@@ -35,7 +35,7 @@ pub struct Database {
     replication_dir: PathBuf,
     remote_replica: Option<Arc<crate::replication::RemoteReplica>>,
     replication_policy: crate::replication::ReplicationPolicy,
-    replication_lock: tokio::sync::Mutex<()>,
+    replication_lock: Arc<tokio::sync::Mutex<()>>,
     admission: Arc<WriteAdmission>,
     _directory_lock: File,
 }
@@ -111,7 +111,7 @@ impl Database {
             replication_dir: replication_dir.to_path_buf(),
             remote_replica: None,
             replication_policy: crate::replication::ReplicationPolicy::default(),
-            replication_lock: tokio::sync::Mutex::new(()),
+            replication_lock: Arc::new(tokio::sync::Mutex::new(())),
             admission,
             _directory_lock: directory_lock,
         })
@@ -157,7 +157,7 @@ impl Database {
     }
 
     /// Held by one capture or restore at a time; the others report busy.
-    pub(crate) fn replication_lock(&self) -> &tokio::sync::Mutex<()> {
+    pub(crate) fn replication_lock(&self) -> &Arc<tokio::sync::Mutex<()>> {
         &self.replication_lock
     }
 
