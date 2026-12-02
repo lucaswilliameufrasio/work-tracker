@@ -833,8 +833,14 @@ async fn upgrade_from_v48_preserves_history_and_keeps_the_original_recoverable()
     );
     sqlx::query("INSERT OR REPLACE INTO mail_sender(id,provider,api_key_envelope,from_address,updated_at) VALUES(1,'sendgrid',X'040506','replacement@example.test','later')")
         .execute(upgraded.pool()).await.unwrap();
-    let revisions: Vec<(i64, String, Vec<u8>)> = sqlx::query_as(
-        "SELECT revision,provider,api_key_envelope FROM mail_sender_revisions ORDER BY revision",
+    let account = "0123456789abcdef0123456789abcdef";
+    sqlx::query("INSERT OR REPLACE INTO mail_sender(id,provider,api_key_envelope,from_address,updated_at,cloudflare_account_id) VALUES(1,'cloudflare',X'070809','cloudflare@example.test','later',?)")
+        .bind(account)
+        .execute(upgraded.pool())
+        .await
+        .unwrap();
+    let revisions: Vec<(i64, String, Vec<u8>, Option<String>)> = sqlx::query_as(
+        "SELECT revision,provider,api_key_envelope,cloudflare_account_id FROM mail_sender_revisions ORDER BY revision",
     )
     .fetch_all(upgraded.pool())
     .await
@@ -842,8 +848,14 @@ async fn upgrade_from_v48_preserves_history_and_keeps_the_original_recoverable()
     assert_eq!(
         revisions,
         [
-            (1, "resend".to_owned(), vec![1, 2, 3]),
-            (2, "sendgrid".to_owned(), vec![4, 5, 6])
+            (1, "resend".to_owned(), vec![1, 2, 3], None),
+            (2, "sendgrid".to_owned(), vec![4, 5, 6], None),
+            (
+                3,
+                "cloudflare".to_owned(),
+                vec![7, 8, 9],
+                Some(account.to_owned())
+            ),
         ]
     );
     assert_eq!(

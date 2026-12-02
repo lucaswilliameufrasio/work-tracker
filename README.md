@@ -38,6 +38,8 @@ O email de convite usa o idioma da organização (`pt-BR` ou `en`). Para Sabiá,
 
 Para envio direto por SendGrid, selecione **SendGrid** em `/gestao`, informe uma chave com permissão **Mail Send** e um remetente verificado na conta. O Puxiri usa a API global `/v3/mail/send`, sem fallback automático. O recibo HTTP 202 indica aceitação pelo provedor; não confirma entrega ao destinatário. O contrato foi testado localmente, sem homologação de conta ou integração com o Event Webhook do SendGrid.
 
+Para **Cloudflare Email Sending**, habilite o domínio do remetente na Cloudflare e informe em `/gestao` o ID da conta, um token com permissão **Email Sending Write** e o endereço do remetente. O envio usa a [API REST](https://developers.cloudflare.com/email-service/api/send-emails/rest-api/), sem Worker intermediário. A integração de envio foi testada localmente; a entrega em conta real e o consumo de eventos de retorno ainda não foram homologados.
+
 Para congelar cadastros, pare o servidor e execute `puxiri registration-mode --data-dir /caminho/dos/dados --mode disabled`. Contas que já participam da organização continuam entrando. O Puxiri suspende a emissão, o envio pendente e o aceite de convites. Para reabrir, use `--mode invite_only` (padrão); convites não cancelados permanecem sujeitos à validade original.
 
 Em instalações Muira, `--mode open` permite que uma nova identidade com email verificado solicite entrada. Com senha própria, configure primeiro o remetente de email (no Sabiá, também o template `puxiri-signup`). Em **Solicitar cadastro**, a pessoa pede um token válido por 30 minutos e o usa em **Tenho um token de cadastro** para definir nome e senha. O pedido de email não reserva o endereço nem define uma senha.
