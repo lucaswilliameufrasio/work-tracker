@@ -965,6 +965,17 @@ pub fn browser_document() -> Value {
     document["components"]["schemas"]["ReplicationStatus"]["properties"]["local_capture_failed"] = json!({"type":"boolean","description":"Whether the last completed local capture in this process failed. Busy skips and S3 errors do not count."});
     document["components"]["schemas"]["ReplicationStatus"]["properties"]["available_bytes"] = json!({"type":"integer","minimum":0,"description":"Available bytes on the local replica volume; omitted if its directory cannot be inspected."});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["api_concurrency_rejections"] = json!({"type":"integer","minimum":0,"description":"Browser API requests rejected with 503 because all concurrency slots were occupied since startup."});
+    let counter = json!({"type":"integer","minimum":0});
+    document["components"]["schemas"]["InstallationOverview"]["properties"]["api_route_counts"] = json!({
+        "type":"object",
+        "description":"Completed browser API requests since process start, grouped by registered route template. Duration ends when the response is ready, before streaming its body.",
+        "additionalProperties":object(json!({
+            "requests":counter,
+            "client_errors":counter,
+            "server_errors":counter,
+            "latency_buckets":{"type":"array","minItems":5,"maxItems":5,"items":counter,"description":"Disjoint duration buckets: up to 10 ms, 10–50 ms, 50–250 ms, 250–1000 ms, and over 1000 ms."}
+        }), &["requests","client_errors","server_errors","latency_buckets"])
+    });
     document["components"]["schemas"]["InstallationOverview"]["properties"]["sqlite_busy_write_starts"] = json!({"type":"integer","minimum":0,"description":"Cumulative SQLITE_BUSY failures when beginning admitted writes since opening this database."});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["process_cpu_milliseconds"] = json!({"type":"integer","minimum":0,"description":"Cumulative CPU time across server threads since process start, in milliseconds; reported on Linux."});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["process_rss_bytes"] = json!({"type":"integer","minimum":0,"description":"Resident memory of the server process in bytes, omitted when unavailable."});

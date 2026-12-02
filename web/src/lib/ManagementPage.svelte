@@ -123,6 +123,13 @@
     processRssBytes: number | undefined;
     sqliteBusyWriteStarts: number | undefined;
     apiConcurrencyRejections: number | undefined;
+    apiRoutes: {
+      path: string;
+      requests: number;
+      clientErrors: number;
+      serverErrors: number;
+      latency: number[];
+    }[];
     processCpuMilliseconds: number | undefined;
     databaseBytes: number | undefined;
     databaseAvailableBytes: number | undefined;
@@ -186,6 +193,35 @@
 
   function record(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
+  }
+
+  function parseApiRoutes(value: unknown): Panel['apiRoutes'] {
+    if (!record(value)) {
+      return [];
+    }
+    const routes: Panel['apiRoutes'] = [];
+    for (const [path, counts] of Object.entries(value)) {
+      if (
+        record(counts) &&
+        typeof counts.requests === 'number' &&
+        typeof counts.client_errors === 'number' &&
+        typeof counts.server_errors === 'number' &&
+        Array.isArray(counts.latency_buckets) &&
+        counts.latency_buckets.length === 5 &&
+        counts.latency_buckets.every(
+          (bucket: unknown) => typeof bucket === 'number',
+        )
+      ) {
+        routes.push({
+          path,
+          requests: counts.requests,
+          clientErrors: counts.client_errors,
+          serverErrors: counts.server_errors,
+          latency: counts.latency_buckets,
+        });
+      }
+    }
+    return routes;
   }
 
   function text(value: unknown): string | undefined {
@@ -477,6 +513,7 @@
         typeof overview.process_cpu_milliseconds === 'number'
           ? overview.process_cpu_milliseconds
           : undefined,
+      apiRoutes: parseApiRoutes(overview.api_route_counts),
       apiConcurrencyRejections:
         typeof overview.api_concurrency_rejections === 'number'
           ? overview.api_concurrency_rejections
@@ -1763,6 +1800,30 @@
         >
       {/if}
     </section>
+
+    {#if panel.apiRoutes.length > 0}
+      <details>
+        <summary>Requisições por rota da API</summary>
+        <p>
+          Totais desde o início do processo. A latência termina quando a
+          resposta está pronta, antes de transmitir o corpo.
+        </p>
+        {#each panel.apiRoutes as route (route.path)}
+          <article class="record">
+            <h3><code>{route.path}</code></h3>
+            <p>
+              {route.requests} requisições · {route.clientErrors} respostas 4xx ·
+              {route.serverErrors} respostas 5xx
+            </p>
+            <p>
+              Latência: ≤10 ms: {route.latency[0]} · &gt;10–50 ms: {route
+                .latency[1]} · &gt;50–250 ms: {route.latency[2]} · &gt;250–1000 ms:
+              {route.latency[3]} · &gt;1 s: {route.latency[4]}.
+            </p>
+          </article>
+        {/each}
+      </details>
+    {/if}
 
     <section aria-labelledby="jobs-title">
       <h2 id="jobs-title">Fila de trabalhos</h2>

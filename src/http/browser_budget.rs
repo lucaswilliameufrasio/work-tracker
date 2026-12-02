@@ -1,13 +1,20 @@
-use std::{error::Error as _, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    error::Error as _,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
+};
 
 use axum::{
     body::{Body, to_bytes},
-    extract::{Request, State},
+    extract::{MatchedPath, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::Semaphore;
 
 use super::error::ApiError;
@@ -16,10 +23,38 @@ const MAX_URI_BYTES: usize = 2 * 1024;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_HEADER_ENTRIES: usize = 64;
 const MAX_JSON_BODY: usize = 512 * 1024;
+const LATENCY_LIMITS_MS: [u64; 4] = [10, 50, 250, 1000];
+
+#[derive(Clone, Default, serde::Serialize)]
+pub(super) struct RouteCounts {
+    requests: u64,
+    client_errors: u64,
+    server_errors: u64,
+    latency_buckets: [u64; LATENCY_LIMITS_MS.len() + 1],
+}
+
+impl RouteCounts {
+    fn record(&mut self, status: StatusCode, duration: Duration) {
+        self.requests = self.requests.saturating_add(1);
+        if status.is_client_error() {
+            self.client_errors = self.client_errors.saturating_add(1);
+        }
+        if status.is_server_error() {
+            self.server_errors = self.server_errors.saturating_add(1);
+        }
+        let bucket = LATENCY_LIMITS_MS
+            .iter()
+            .position(|limit| duration <= Duration::from_millis(*limit))
+            .unwrap_or(LATENCY_LIMITS_MS.len());
+        self.latency_buckets[bucket] = self.latency_buckets[bucket].saturating_add(1);
+    }
+}
 
 pub(super) struct BrowserBudget {
     slots: Semaphore,
     concurrency_rejections: AtomicU64,
+    // MatchedPath comes from the router; URI paths would make this unbounded.
+    routes: Mutex<BTreeMap<String, RouteCounts>>,
     body_deadline: Duration,
     security: Option<super::browser_session::BrowserSessionSecurity>,
 }
@@ -29,6 +64,7 @@ impl Default for BrowserBudget {
         Self {
             slots: Semaphore::new(8),
             concurrency_rejections: AtomicU64::new(0),
+            routes: Mutex::default(),
             body_deadline: Duration::from_secs(1),
             security: None,
         }
@@ -38,6 +74,10 @@ impl Default for BrowserBudget {
 impl BrowserBudget {
     pub(super) fn concurrency_rejections(&self) -> u64 {
         self.concurrency_rejections.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn route_counts(&self) -> BTreeMap<String, RouteCounts> {
+        self.routes.lock().expect("browser route counts").clone()
     }
     pub(super) fn with_security(security: super::browser_session::BrowserSessionSecurity) -> Self {
         Self {
@@ -53,7 +93,20 @@ pub(super) async fn admit(
     next: Next,
 ) -> Response {
     let head = request.method() == axum::http::Method::HEAD;
+    let route = request.extensions().get::<MatchedPath>().cloned();
+    let started = Instant::now();
     let mut response = admit_request(&budget, request, next).await;
+    if let Some(route) = route {
+        let elapsed = started.elapsed();
+        let mut routes = budget.routes.lock().expect("browser route counts");
+        if let Some(counts) = routes.get_mut(route.as_str()) {
+            counts.record(response.status(), elapsed);
+        } else {
+            let mut counts = RouteCounts::default();
+            counts.record(response.status(), elapsed);
+            routes.insert(route.as_str().to_owned(), counts);
+        }
+    }
     if head {
         *response.body_mut() = Body::empty();
     }
@@ -450,6 +503,7 @@ mod tests {
             )
             .route("/ok", get(|| async { StatusCode::OK }))
             .route("/fail", get(|| async { StatusCode::INTERNAL_SERVER_ERROR }))
+            .route("/items/{id}", get(|| async { StatusCode::NOT_FOUND }))
             .layer(middleware::from_fn_with_state(budget, admit))
     }
 
@@ -492,6 +546,21 @@ mod tests {
         assert_eq!(held.await.unwrap().unwrap().status(), StatusCode::OK);
         assert_eq!(budget.concurrency_rejections(), 1);
         assert_eq!(budget.slots.available_permits(), 1);
+        for path in ["/items/private-id", "/items/another-id?private=query"] {
+            assert_eq!(
+                app.clone().oneshot(request(path)).await.unwrap().status(),
+                StatusCode::NOT_FOUND
+            );
+        }
+        let routes = budget.route_counts();
+        assert_eq!(routes.len(), 4);
+        assert_eq!(routes["/ok"].requests, 2);
+        assert_eq!(routes["/ok"].server_errors, 1);
+        assert_eq!(routes["/hold"].requests, 1);
+        let items = &routes["/items/{id}"];
+        assert_eq!(items.requests, 2);
+        assert_eq!(items.client_errors, 2);
+        assert_eq!(items.latency_buckets.iter().sum::<u64>(), 2);
     }
 
     #[tokio::test]

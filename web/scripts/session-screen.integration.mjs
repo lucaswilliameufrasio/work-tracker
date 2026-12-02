@@ -134,6 +134,18 @@ try {
       const page = await context.newPage();
       const firstPeople = page.waitForResponse(`${origin}/api/v1/admin/people`);
       await page.goto(`${origin}/gestao`);
+      const metrics = page.locator('details').filter({
+        has: page.getByText('Requisições por rota da API', { exact: true }),
+      });
+      await metrics
+        .getByText('Requisições por rota da API', { exact: true })
+        .click();
+      await expect(
+        metrics.getByRole('heading', {
+          name: '/api/v1/auth/session',
+          exact: true,
+        }),
+      ).toBeVisible();
       const people = page.getByRole('region', { name: 'Pessoas', exact: true });
       await expect(
         page.getByText(
