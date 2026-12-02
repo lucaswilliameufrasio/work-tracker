@@ -7,6 +7,8 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::json;
 use sqlx::FromRow;
 
+const ACTIVITY_EMAIL_LIFETIME: TimeDelta = TimeDelta::hours(24);
+
 #[derive(FromRow)]
 struct Activity {
     english: bool,
@@ -59,19 +61,23 @@ impl MailSenderStore {
             AND NOT EXISTS(SELECT 1 FROM activity_email_opt_out o WHERE o.user_id=n.recipient_id AND o.category=n.kind)
             AND NOT EXISTS(SELECT 1 FROM blocked_mail_addresses b WHERE b.address_key=e.address_key)
             AND EXISTS(SELECT 1 FROM mail_sender WHERE id=1)")
-            .bind(user).bind(event).bind(format_timestamp(now-TimeDelta::hours(24))).fetch_optional(&mut **tx).await?;
+            .bind(user).bind(event).bind(format_timestamp(now-ACTIVITY_EMAIL_LIFETIME)).fetch_optional(&mut **tx).await?;
+        let created_at = notice
+            .as_ref()
+            .map(|activity| DateTime::parse_from_rfc3339(&activity.created_at))
+            .transpose()
+            .map_err(|_| MailError::InvalidConfiguration)?
+            .map(|created| created.to_utc());
         let mut allowed = false;
-        if let Some(activity) = &notice {
+        if let Some(created_at) = created_at {
             let zone: String = sqlx::query_scalar("SELECT timezone FROM organizations WHERE id=1")
                 .fetch_one(&mut **tx)
                 .await?;
             let zone =
                 OrganizationTimezone::parse(&zone).map_err(|_| MailError::InvalidConfiguration)?;
             let day = zone.local_date(now).to_string();
-            let created = DateTime::parse_from_rfc3339(&activity.created_at)
-                .map_err(|_| MailError::InvalidConfiguration)?;
             let source_day = if attempts == 0 {
-                zone.local_date(created.to_utc()).to_string()
+                zone.local_date(created_at).to_string()
             } else {
                 day.clone()
             };
@@ -139,9 +145,14 @@ impl MailSenderStore {
                 "accepted"
             }
             Err(MailError::Temporary { retry_after }) if attempts < 4 => {
-                let delay = retry_after.max(60_u64 << attempts).min(86400);
-                next = Utc::now() + TimeDelta::seconds(delay as i64);
-                "pending"
+                if let Some(retry_at) = created_at.and_then(|created| {
+                    activity_retry_at(created, Utc::now(), retry_after, attempts)
+                }) {
+                    next = retry_at;
+                    "pending"
+                } else {
+                    "rejected"
+                }
             }
             Err(MailError::Temporary { .. }) => "rejected",
             Err(MailError::Rejected) => "rejected",
@@ -154,5 +165,36 @@ impl MailSenderStore {
         sqlx::query("UPDATE activity_email_delivery SET state=?,next_attempt_at=? WHERE recipient_id=? AND event_id=? AND state='unknown'").bind(state).bind(format_timestamp(next)).bind(user).bind(event).execute(&mut **tx).await?;
         tx.commit().await?;
         Ok(())
+    }
+}
+
+fn activity_retry_at(
+    created_at: DateTime<Utc>,
+    now: DateTime<Utc>,
+    retry_after: u64,
+    previous_attempts: i64,
+) -> Option<DateTime<Utc>> {
+    let delay = retry_after.max(60_u64 << previous_attempts);
+    if delay >= ACTIVITY_EMAIL_LIFETIME.num_seconds() as u64 {
+        return None;
+    }
+    let retry_at = now + TimeDelta::seconds(delay as i64);
+    (retry_at < created_at + ACTIVITY_EMAIL_LIFETIME).then_some(retry_at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn throttled_delivery_retries_only_before_the_notice_expires() {
+        let created = Utc::now();
+        let now = created + TimeDelta::hours(23);
+        assert_eq!(
+            activity_retry_at(created, now, 120, 2),
+            Some(now + TimeDelta::seconds(240))
+        );
+        assert_eq!(activity_retry_at(created, now, 3600, 0), None);
+        assert_eq!(activity_retry_at(created, now, u64::MAX, 0), None);
     }
 }
