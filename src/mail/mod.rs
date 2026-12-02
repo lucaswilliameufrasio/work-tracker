@@ -21,6 +21,20 @@ struct Content {
     variables: Value,
 }
 impl Content {
+    fn html(&self) -> String {
+        // Issue titles and other user-provided text belong in a text node.
+        let escaped = self
+            .text
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        format!(
+            "<html lang=\"{}\"><body><p>{}</p></body></html>",
+            self.locale,
+            escaped.replace('\n', "<br>\n")
+        )
+    }
+
     fn invitation(url: &str, locale: &str) -> Self {
         if locale == "en" {
             return Self {
@@ -780,7 +794,10 @@ async fn send_sendgrid(
         "personalizations": [{"to": [{"email": to}]}],
         "from": {"email": from_address, "name": from_name},
         "subject": content.subject,
-        "content": [{"type": "text/plain", "value": content.text}],
+        "content": [
+            {"type": "text/plain", "value": content.text},
+            {"type": "text/html", "value": content.html()}
+        ],
         "tracking_settings": {
             "click_tracking": {"enable": false, "enable_text": false},
             "open_tracking": {"enable": false}
@@ -1004,6 +1021,16 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     #[test]
+    fn html_alternative_preserves_locale_and_renders_user_content_as_text() {
+        let mut content = Content::invitation("https://example.test", "pt-BR");
+        content.text = "Título: <rascunho> & revisão\nSegunda linha".to_owned();
+        assert_eq!(
+            content.html(),
+            "<html lang=\"pt-BR\"><body><p>Título: &lt;rascunho&gt; &amp; revisão<br>\nSegunda linha</p></body></html>"
+        );
+    }
+
+    #[test]
     fn unusable_json_receipt_ids_leave_delivery_unknown() {
         for field in ["delivery_id", "id"] {
             for id in [" ", "a\0b", "id\n", " id"] {
@@ -1065,6 +1092,13 @@ mod tests {
                 );
                 assert_eq!(body["from"]["email"], "sender@example.test");
                 assert_eq!(body["content"][0]["type"], "text/plain");
+                assert_eq!(body["content"][1]["type"], "text/html");
+                assert!(
+                    body["content"][1]["value"]
+                        .as_str()
+                        .unwrap()
+                        .contains("lang=\"en\"")
+                );
                 assert_eq!(
                     body["tracking_settings"],
                     json!({
