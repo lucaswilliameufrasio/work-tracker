@@ -1,11 +1,15 @@
 use chrono::Utc;
 use puxiri::{
     auth::{
+        entry::DisabledMuiraExchange,
         master_key::MasterKeyStore,
         session::{SessionPolicy, SessionStore},
     },
     db::Database,
-    http::{browser_session::BrowserSessionSecurity, router_with_browser_sessions},
+    http::{
+        DEFAULT_BROWSER_API_CONCURRENCY, browser_session::BrowserSessionSecurity,
+        router_with_entry_and_concurrency,
+    },
     replication,
 };
 use reqwest::{Client, Method, header};
@@ -132,7 +136,20 @@ pub async fn run(
     let security = BrowserSessionSecurity::new(ORIGIN, key).unwrap();
     let policy = SessionPolicy::initial(chrono::TimeDelta::minutes(5)).unwrap();
     let sessions = SessionStore::new(db.pool().clone(), policy);
-    let app = router_with_browser_sessions(db.clone(), security.clone(), policy);
+    let concurrency = std::env::var("PUXIRI_BROWSER_API_CONCURRENCY")
+        .map(|value| {
+            value
+                .parse::<u16>()
+                .expect("expected a concurrency limit from 1 to 64")
+        })
+        .unwrap_or(DEFAULT_BROWSER_API_CONCURRENCY);
+    let app = router_with_entry_and_concurrency(
+        db.clone(),
+        security.clone(),
+        policy,
+        Arc::new(DisabledMuiraExchange),
+        concurrency,
+    );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!(
         "http://{}/api/v1/projects/{project}/issues",
@@ -192,7 +209,7 @@ pub async fn run(
     }
     let elapsed = start.elapsed();
     println!(
-        "{users} clients; workload_ms={} capture_ms={}",
+        "{users} clients; concurrency={concurrency} workload_ms={} capture_ms={}",
         elapsed.as_millis(),
         capture.await.unwrap().as_millis()
     );

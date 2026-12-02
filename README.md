@@ -215,7 +215,7 @@ O ensaio de upgrade parte do schema 48 em SQLite e abre uma cópia com o migrado
 
 ### Carga do quadro durante captura
 
-`puxiri serve --browser-api-concurrency N` (ou `PUXIRI_BROWSER_API_CONCURRENCY`) ajusta o limite simultâneo da API do navegador, de 1 a 64, com padrão 8. `/gestao` mostra o limite e o total de recusas. Quando todas as vagas estão ocupadas, a API responde `503 service_busy` com `Retry-After: 1`. Os números abaixo foram medidos com o padrão de oito; aumentar o limite não garante maior capacidade.
+`puxiri serve --browser-api-concurrency N` (ou `PUXIRI_BROWSER_API_CONCURRENCY`) ajusta o limite simultâneo da API do navegador, de 1 a 64, com padrão 8. `/gestao` mostra o limite e o total de recusas. Quando todas as vagas estão ocupadas, a API responde `503 service_busy` com `Retry-After: 1`. O exemplo lê a mesma variável; para comparar limites em Docker, passe `--env PUXIRI_BROWSER_API_CONCURRENCY=N`.
 
 O exemplo `board_load` usa um banco temporário com o schema do produto, 100 mil issues em um projeto, 50 buscas textuais paginadas e 50 movimentos entre duas colunas. A primeira captura local começa junto com a carga. Para reproduzir em Linux x86-64:
 
@@ -250,6 +250,16 @@ Em 02/12/2026, o ensaio foi repetido duas vezes no Puxiri `0d839b7` (com o exemp
 Com 40 sessões espaçadas, o p95 das operações bem-sucedidas variou entre 1,7–1,8 ms na busca, 5,3–39,0 ms na edição e 5,5–10,4 ms no movimento nessas duas execuções. Os resultados variaram entre execuções e não pioraram de forma monotônica com mais sessões. Essas rodadas registraram apenas o status HTTP.
 
 Na repetição com classificação dos erros, as 40 sessões espaçadas concluíram 1.200/1.200 operações (p95 de 1,8 ms na busca, 5,2 ms na edição e 5,4 ms no movimento). A rajada concluiu 81/1.200, com 7 conflitos e 1.112 respostas `503`; todas as 1.112 foram `service_busy`, o limite de concorrência da API. Nenhuma resposta foi `storage_unavailable`. Isso identifica o gargalo observado nessa rajada; não comprova capacidade sustentada, ausência de contenção interna no SQLite nem um limite de membros por equipe.
+
+Com o Puxiri `e051efb`, repetimos a comparação com as mesmas 40 sessões, 100 mil issues, 1 vCPU e 1 GiB. Cada linha de rajada contém duas execuções; a carga espaçada foi executada uma vez por limite:
+
+| Vagas na API | Operações concluídas na rajada | `503 service_busy` | Conflitos `409` | Operações concluídas no ritmo espaçado |
+|---:|---:|---:|---:|---:|
+| 8 | 115/1200 · 114/1200 | 1074 · 1075 | 11 · 11 | 1200/1200 |
+| 16 | 229/1200 · 213/1200 | 929 · 948 | 42 · 39 | 1200/1200 |
+| 32 | 667/1200 · 652/1200 | 295 · 289 | 238 · 259 | 1200/1200 |
+
+Não houve `storage_unavailable`. Na rajada, o p95 dos movimentos bem-sucedidos aumentou de 14,9–22,5 ms (8 vagas) para 76,2–92,1 ms (32 vagas). Mais vagas aumentaram o total concluído, mas também expuseram mais disputas de ordenação: todos os clientes movem cards para o topo das mesmas duas colunas. Como a carga espaçada concluiu todas as operações nos três limites, mantivemos o padrão de oito. A comparação não é um teste de capacidade sustentada.
 
 ## Documentação
 
