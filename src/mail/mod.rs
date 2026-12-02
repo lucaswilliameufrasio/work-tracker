@@ -705,17 +705,10 @@ async fn send_sabia(
     if status != 202 {
         return Err(MailError::Unknown);
     }
-    let id = payload
-        .get("delivery_id")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty() && value.len() <= 256)
-        .ok_or(MailError::Unknown)?;
     if payload.get("status").and_then(Value::as_str) != Some("queued") {
         return Err(MailError::Unknown);
     }
-    Ok(MailReceipt {
-        provider_message_id: id.to_owned(),
-    })
+    json_receipt(&payload, "delivery_id")
 }
 
 async fn send_direct(
@@ -746,10 +739,18 @@ async fn send_direct(
     if status != 200 {
         return Err(MailError::Unknown);
     }
+    json_receipt(&payload, "id")
+}
+
+fn json_receipt(payload: &Value, field: &str) -> Result<MailReceipt, MailError> {
     let id = payload
-        .get("id")
+        .get(field)
         .and_then(Value::as_str)
-        .filter(|value| !value.is_empty() && value.len() <= 256)
+        .filter(|value| {
+            !value.is_empty()
+                && value.len() <= 256
+                && !value.chars().any(|c| c.is_control() || c.is_whitespace())
+        })
         .ok_or(MailError::Unknown)?;
     Ok(MailReceipt {
         provider_message_id: id.to_owned(),
@@ -1001,6 +1002,24 @@ fn mail_aad(key_id: &[u8; 16]) -> Vec<u8> {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn unusable_json_receipt_ids_leave_delivery_unknown() {
+        for field in ["delivery_id", "id"] {
+            for id in [" ", "a\0b", "id\n", " id"] {
+                assert!(matches!(
+                    json_receipt(&json!({(field): id}), field),
+                    Err(MailError::Unknown)
+                ));
+            }
+            assert_eq!(
+                json_receipt(&json!({(field): "mail:opaque-123"}), field)
+                    .unwrap()
+                    .provider_message_id,
+                "mail:opaque-123"
+            );
+        }
+    }
 
     #[test]
     fn local_sabia_origin_preserves_ipv6_brackets_and_port() {
