@@ -1067,6 +1067,13 @@ fn latest_target() -> RestoreTarget {
 
 /// Mirrors the library's prefix rule so a bad setting fails at startup, not at the first upload.
 fn validate_prefix(prefix: &str) -> io::Result<()> {
+    // A successful check under /checks must also leave room for an LTX key.
+    const LTX_SUFFIX: &str = "/generations/00000000-0000-0000-0000-000000000000/0000/0000000000000000-0000000000000000.ltx";
+    if prefix.len() > 1024 - LTX_SUFFIX.len() {
+        return Err(invalid_input(
+            "the S3 prefix leaves insufficient space for a replication key within 1024 UTF-8 bytes",
+        ));
+    }
     if prefix.starts_with('/')
         || prefix.ends_with('/')
         || prefix.chars().any(char::is_control)
@@ -1141,6 +1148,20 @@ fn same_filesystem(left: &Path, right: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prefix_must_leave_room_for_a_full_replication_key_in_bytes() {
+        let suffix = format!(
+            "/{GENERATIONS}/{}/0000/{:016x}-{:016x}.ltx",
+            Uuid::nil(),
+            1,
+            2
+        );
+        let limit = 1024 - suffix.len();
+        let prefix = format!("{}{}", "é".repeat(limit / 2), "a".repeat(limit % 2));
+        assert!(validate_prefix(&prefix).is_ok());
+        assert!(validate_prefix(&format!("{prefix}a")).is_err());
+    }
 
     fn settings() -> RemoteSettings {
         RemoteSettings {
