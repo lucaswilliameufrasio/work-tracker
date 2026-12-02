@@ -893,17 +893,13 @@ fn allowed_origin(value: &str) -> Option<String> {
         return None;
     }
     let host = url.host_str()?;
-    let loopback = host == "localhost" || host == "127.0.0.1" || host == "::1";
+    // URL serialization retains the brackets on IPv6 literals.
+    let loopback = matches!(host, "localhost" | "127.0.0.1" | "[::1]");
     let scheme_ok = url.scheme() == "https" || (url.scheme() == "http" && loopback);
     if !scheme_ok {
         return None;
     }
-    let mut origin = format!("{}://{}", url.scheme(), host);
-    if let Some(port) = url.port() {
-        origin.push(':');
-        origin.push_str(&port.to_string());
-    }
-    Some(origin)
+    Some(url.origin().ascii_serialization())
 }
 
 fn valid_template_key(value: &str) -> bool {
@@ -1005,6 +1001,16 @@ fn mail_aad(key_id: &[u8; 16]) -> Vec<u8> {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn local_sabia_origin_preserves_ipv6_brackets_and_port() {
+        assert_eq!(
+            allowed_origin("http://[::1]:8080/").as_deref(),
+            Some("http://[::1]:8080")
+        );
+        assert!(allowed_origin("http://[2001:db8::1]:8080/").is_none());
+        assert!(allowed_origin("http://[::1]:8080/messages").is_none());
+    }
 
     #[test]
     fn sender_configuration_requires_one_plain_mailbox() {
