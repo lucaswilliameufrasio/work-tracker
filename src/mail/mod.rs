@@ -670,7 +670,10 @@ pub fn validate_configuration(configuration: &MailSenderConfiguration) -> Result
                 return Err(MailError::InvalidConfiguration);
             }
             if configuration.from_name.as_deref().is_some_and(|name| {
-                name.is_empty() || name.len() > 120 || name.contains(['<', '>', '"', '\r', '\n'])
+                name.trim().is_empty()
+                    || name.len() > 120
+                    || name.contains(['<', '>', '"'])
+                    || name.chars().any(char::is_control)
             }) {
                 return Err(MailError::InvalidConfiguration);
             }
@@ -727,7 +730,11 @@ async fn send_direct(
     let from = if from_name.is_empty() {
         from_address.to_owned()
     } else {
-        format!("{from_name} <{from_address}>")
+        if from_name.chars().any(char::is_control) {
+            return Err(MailError::InvalidConfiguration);
+        }
+        let escaped_name = from_name.replace('\\', "\\\\").replace('"', "\\\"");
+        format!("\"{escaped_name}\" <{from_address}>")
     };
     let body = json!({
         "from": from,
@@ -1142,7 +1149,7 @@ mod tests {
             &resend,
             "resend-key",
             "puxiri@example.test",
-            "Puxiri",
+            "Puxiri, Equipe \\ Sul",
             &message.to,
             &message.idempotency_key,
             &content,
@@ -1165,6 +1172,11 @@ mod tests {
         let calls = captured.lock().unwrap();
         assert_eq!(calls.len(), 2);
         assert!(calls[0].0.contains("resend-key"));
+        let envelope: Value = serde_json::from_str(&calls[0].1).unwrap();
+        assert_eq!(
+            envelope["from"],
+            r#""Puxiri, Equipe \\ Sul" <puxiri@example.test>"#
+        );
         assert!(calls[1].0.contains("millionsend-key"));
         assert!(!calls[0].1.contains("\"html\""));
         assert!(!calls[1].1.contains("\"html\""));
