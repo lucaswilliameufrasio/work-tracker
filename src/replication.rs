@@ -688,6 +688,34 @@ pub async fn published_generations(remote: &RemoteReplica) -> io::Result<Vec<Uui
     Ok(generations.into_iter().rev().collect())
 }
 
+pub(crate) async fn published_generation_page(
+    database: &Database,
+    before: Option<Uuid>,
+    limit: usize,
+) -> Result<Vec<Uuid>, ReplicationError> {
+    let remote = database
+        .remote_replica()
+        .ok_or(ReplicationError::RemoteNotConfigured)?;
+    let _operation = database
+        .replication_lock()
+        .try_lock()
+        .map_err(|_| ReplicationError::Busy)?;
+    let mut generations = BTreeSet::new();
+    visit_generation_objects(&remote, |generation, key| {
+        if key.ends_with("/_meta/repository.json")
+            && before.is_none_or(|before| generation < before)
+        {
+            generations.insert(generation);
+            if generations.len() > limit {
+                generations.pop_first();
+            }
+        }
+    })
+    .await
+    .map_err(ReplicationError::Remote)?;
+    Ok(generations.into_iter().rev().collect())
+}
+
 pub async fn restore_remote_generation(
     database: &Database,
     generation: Option<Uuid>,

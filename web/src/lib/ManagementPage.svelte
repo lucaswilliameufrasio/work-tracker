@@ -38,6 +38,7 @@
     | 'capture'
     | 'restore'
     | 'remote-restore'
+    | 'remote-generations'
     | 'remote-check'
     | 'mail'
     | 'ban'
@@ -168,6 +169,11 @@
   let template = $state('');
   let origin = $state('');
   let banReason = $state('');
+  let restoreGeneration = $state('');
+  let restoreTxid = $state('');
+  let generationPage = $state<
+    { ids: string[]; nextCursor: string | undefined } | undefined
+  >(undefined);
   const controller = new AbortController();
 
   onMount(() => {
@@ -757,6 +763,40 @@
       panel: {
         ...panel,
         notice: 'Não foi possível carregar a próxima página.',
+      },
+    };
+  }
+
+  async function loadRemoteGenerations(cursor?: string) {
+    if (view.type !== 'ready') {
+      return;
+    }
+    const panel = view.panel;
+    view = { type: 'working', panel, action: 'remote-generations' };
+    const path = '/api/v1/admin/replication/remote/generations';
+    const page = await getJson(
+      cursor === undefined
+        ? path
+        : `${path}?cursor=${encodeURIComponent(cursor)}`,
+    );
+    if (page === 'unauthenticated' || page === 'forbidden') {
+      view = { type: page };
+      return;
+    }
+    if (
+      page !== 'failed' &&
+      Array.isArray(page.data) &&
+      page.data.every((id): id is string => typeof id === 'string')
+    ) {
+      generationPage = { ids: page.data, nextCursor: text(page.next_cursor) };
+      view = { type: 'ready', panel };
+      return;
+    }
+    view = {
+      type: 'ready',
+      panel: {
+        ...panel,
+        notice: 'Não foi possível consultar as gerações publicadas no S3.',
       },
     };
   }
@@ -1553,15 +1593,54 @@
             );
           }}
         >
+          <button
+            type="button"
+            disabled={busy}
+            onclick={() => void loadRemoteGenerations()}
+            >Consultar gerações publicadas</button
+          >
+          {#if generationPage}
+            {#if generationPage.ids.length === 0}
+              <p>Nenhuma geração publicada nesta página.</p>
+            {:else}
+              <label
+                >Gerações publicadas
+                <select
+                  disabled={busy}
+                  value={restoreGeneration}
+                  onchange={(event) => {
+                    restoreGeneration = event.currentTarget.value;
+                    restoreTxid = '';
+                  }}
+                >
+                  <option value="">Escolha uma geração</option>
+                  {#each generationPage.ids as id (id)}
+                    <option value={id}>{id}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+            {#if generationPage.nextCursor}
+              <button
+                type="button"
+                disabled={busy}
+                onclick={() =>
+                  void loadRemoteGenerations(generationPage?.nextCursor)}
+                >Consultar gerações anteriores</button
+              >
+            {/if}
+          {/if}
           <p class="hint">
-            Liste as gerações disponíveis com <code
-              >puxiri list-replication-generations</code
-            >. Deixe o TXID em branco para restaurar o último ponto da geração
+            Deixe o TXID em branco para restaurar o último ponto da geração
             escolhida.
           </p>
           <label
             >ID da geração S3 <input
               name="generation"
+              bind:value={restoreGeneration}
+              oninput={() => {
+                restoreTxid = '';
+              }}
               required
               minlength="36"
               maxlength="36"
@@ -1571,6 +1650,7 @@
           <label
             >TXID opcional <input
               name="txid"
+              bind:value={restoreTxid}
               inputmode="numeric"
               pattern={'[1-9][0-9]{0,19}'}
               disabled={busy}

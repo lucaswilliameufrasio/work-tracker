@@ -591,9 +591,22 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
                     json(response, StatusCode::CONFLICT).await["code"],
                     "captcha_changed"
                 );
+            } else if operation_id == "listRemoteReplicationGenerationsHead" {
+                assert_eq!(response.status(), StatusCode::CONFLICT);
+                assert!(
+                    response
+                        .into_body()
+                        .collect()
+                        .await
+                        .unwrap()
+                        .to_bytes()
+                        .is_empty()
+                );
             } else if matches!(
                 operation_id,
-                "restoreRemoteReplication" | "checkRemoteReplication"
+                "restoreRemoteReplication"
+                    | "checkRemoteReplication"
+                    | "listRemoteReplicationGenerations"
             ) {
                 // This installation has no S3 destination; the documented conflict is the answer.
                 let error = json(response, StatusCode::CONFLICT).await;

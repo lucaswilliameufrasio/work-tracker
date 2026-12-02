@@ -746,6 +746,10 @@ pub fn browser_document() -> Value {
             ),
         );
         schemas.insert(
+            "ReplicationGenerationPage".into(),
+            object(json!({"data":{"type":"array","maxItems":50,"items":{"type":"string","format":"uuid"}},"has_more":{"type":"boolean"},"next_cursor":{"type":"string","format":"uuid"}}),&["data","has_more"]),
+        );
+        schemas.insert(
             "ReplicationAccessReport".into(),
             object(json!({"put":{"type":"boolean"},"head":{"type":"boolean"},"get":{"type":"boolean"},"delete":{"type":"boolean"},"probe_key":{"type":"string"}}),&["put","head","get","delete"]),
         );
@@ -1287,6 +1291,24 @@ fn insert_admin_contract(paths: &mut serde_json::Map<String, Value>) {
             object(json!({}), &[]),
             headers.clone(),
         )}),
+    );
+    paths.insert(
+        "/api/v1/admin/replication/remote/generations".into(),
+        {
+            let cursor = json!({"name":"cursor","in":"query","schema":{"type":"string","format":"uuid"}});
+            let description = "List published generations from the configured S3 destination, newest first. Follow next_cursor for older generations. Listing a manifest does not verify that its generation can be restored.";
+            let mut methods = json!({
+                "get":operation("listRemoteReplicationGenerations",Some("ReplicationGenerationPage"),vec![cursor.clone()],description),
+                "head":operation("listRemoteReplicationGenerationsHead",None,vec![cursor],description),
+            });
+            for method in ["get", "head"] {
+                methods[method]["responses"]["409"] = error_response(
+                    "replication_remote_not_configured/replication_busy: no S3 destination or another replication operation is running",
+                    method == "get",
+                );
+            }
+            methods
+        },
     );
     paths.insert(
         "/api/v1/admin/replication/remote/check".into(),

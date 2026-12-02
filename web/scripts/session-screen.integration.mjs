@@ -295,7 +295,23 @@ try {
         { path: restorePath, generation: point.generation },
       );
       assert.equal(malformed, 422);
-      await page.getByLabel('ID da geração S3').fill(point.generation);
+      await page.route(
+        '**/api/v1/admin/replication/remote/generations',
+        (route) =>
+          route.fulfill({
+            json: { data: [point.generation], has_more: false },
+          }),
+        { times: 1 },
+      );
+      await page
+        .getByRole('button', { name: 'Consultar gerações publicadas' })
+        .click();
+      await page
+        .getByLabel('Gerações publicadas')
+        .selectOption(point.generation);
+      await expect(page.getByLabel('ID da geração S3')).toHaveValue(
+        point.generation,
+      );
       const generationRestore = page.waitForResponse(`${origin}${restorePath}`);
       await page
         .getByRole('button', {

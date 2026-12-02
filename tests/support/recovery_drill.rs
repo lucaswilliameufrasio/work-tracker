@@ -150,6 +150,24 @@ pub async fn restore_via_admin(
     item: &WorkItem,
     selection: serde_json::Value,
 ) -> String {
+    let result = admin_request(
+        db,
+        key_path,
+        item,
+        "/api/v1/admin/replication/remote/restore",
+        Some(selection),
+    )
+    .await;
+    result["file_name"].as_str().unwrap().to_owned()
+}
+
+pub async fn admin_request(
+    db: Arc<Database>,
+    key_path: &Path,
+    item: &WorkItem,
+    path: &str,
+    payload: Option<serde_json::Value>,
+) -> serde_json::Value {
     let session = SessionStore::new(db.pool().clone(), policy())
         .issue(&item.owner, Utc::now())
         .await
@@ -158,21 +176,25 @@ pub async fn restore_via_admin(
         BrowserSessionSecurity::new(ORIGIN, MasterKeyStore::load_or_create(key_path).unwrap())
             .unwrap();
     let csrf = security.csrf_token(&session.token);
+    let mut request = Request::get(path)
+        .header("host", "tracker.example.test")
+        .header("sec-fetch-site", "same-origin")
+        .header(
+            "cookie",
+            format!("__Host-puxiri_session={}", session.token.expose()),
+        );
+    let body = if let Some(payload) = payload {
+        request = request
+            .method("POST")
+            .header("origin", ORIGIN)
+            .header("x-csrf-token", csrf.expose())
+            .header("content-type", "application/json");
+        Body::from(payload.to_string())
+    } else {
+        Body::empty()
+    };
     let response = router_with_browser_sessions(db, security, policy())
-        .oneshot(
-            Request::post("/api/v1/admin/replication/remote/restore")
-                .header("host", "tracker.example.test")
-                .header("origin", ORIGIN)
-                .header("sec-fetch-site", "same-origin")
-                .header(
-                    "cookie",
-                    format!("__Host-puxiri_session={}", session.token.expose()),
-                )
-                .header("x-csrf-token", csrf.expose())
-                .header("content-type", "application/json")
-                .body(Body::from(selection.to_string()))
-                .unwrap(),
-        )
+        .oneshot(request.body(body).unwrap())
         .await
         .unwrap();
     let status = response.status();
@@ -185,8 +207,7 @@ pub async fn restore_via_admin(
         "{}",
         String::from_utf8_lossy(&bytes)
     );
-    let result: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    result["file_name"].as_str().unwrap().to_owned()
+    serde_json::from_slice(&bytes).unwrap()
 }
 
 pub async fn verify(db: Arc<Database>, key_path: &Path, item: WorkItem) {

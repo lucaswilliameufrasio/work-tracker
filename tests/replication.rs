@@ -633,6 +633,23 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     );
     insert_probe(&database, 3, "not captured").await;
     let database = Arc::new(database);
+    let generations_path = "/api/v1/admin/replication/remote/generations";
+    let list =
+        recovery_drill::admin_request(database.clone(), &key_path, &item, generations_path, None)
+            .await;
+    assert_eq!(
+        list,
+        serde_json::json!({"data":[generation],"has_more":false})
+    );
+    let older = recovery_drill::admin_request(
+        database.clone(),
+        &key_path,
+        &item,
+        &format!("{generations_path}?cursor={generation}"),
+        None,
+    )
+    .await;
+    assert_eq!(older, serde_json::json!({"data":[],"has_more":false}));
     let file_name = recovery_drill::restore_via_admin(
         database.clone(),
         &key_path,

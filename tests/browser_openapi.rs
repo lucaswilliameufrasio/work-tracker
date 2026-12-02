@@ -257,6 +257,8 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
         ("/api/v1/admin/replication/restore", "post"),
         ("/api/v1/admin/replication/remote/restore", "post"),
         ("/api/v1/admin/replication/remote/check", "post"),
+        ("/api/v1/admin/replication/remote/generations", "get"),
+        ("/api/v1/admin/replication/remote/generations", "head"),
     ]);
     let mut actual = BTreeSet::new();
     let mut operation_ids = BTreeSet::new();

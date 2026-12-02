@@ -45,6 +45,10 @@ pub(super) fn routes() -> Router<Arc<BrowserState>> {
         .route("/api/v1/admin/audit", get(audit))
         .route("/api/v1/admin/replication/capture", post(capture))
         .route("/api/v1/admin/replication/remote/check", post(check_remote))
+        .route(
+            "/api/v1/admin/replication/remote/generations",
+            get(remote_generations),
+        )
         .route("/api/v1/admin/replication/restore", post(restore))
         .route(
             "/api/v1/admin/replication/remote/restore",
@@ -723,6 +727,47 @@ async fn capture(
                 bytes_confirmed: None,
             },
         }),
+    }))
+}
+
+async fn remote_generations(
+    State(state): State<Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    const PAGE_SIZE: usize = 50;
+    #[derive(Serialize)]
+    struct GenerationPage {
+        data: Vec<uuid::Uuid>,
+        has_more: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        next_cursor: Option<uuid::Uuid>,
+    }
+    let (parts, _) = request.into_parts();
+    authorize_installation_admin(&state, &parts).await?;
+    let before = match parts.uri.query() {
+        None => None,
+        Some(query) => Some(
+            query
+                .strip_prefix("cursor=")
+                .filter(|value| canonical_user_id(value))
+                .and_then(|value| uuid::Uuid::parse_str(value).ok())
+                .filter(|id| {
+                    id.get_version_num() == 7 && id.get_variant() == uuid::Variant::RFC4122
+                })
+                .ok_or_else(malformed_query)?,
+        ),
+    };
+    let mut data =
+        crate::replication::published_generation_page(&state.database, before, PAGE_SIZE + 1)
+            .await
+            .map_err(replication_error)?;
+    let has_more = data.len() > PAGE_SIZE;
+    data.truncate(PAGE_SIZE);
+    let next_cursor = if has_more { data.last().copied() } else { None };
+    Ok(no_store(GenerationPage {
+        data,
+        has_more,
+        next_cursor,
     }))
 }
 
