@@ -80,6 +80,7 @@ struct OverviewBody {
     overdue_jobs: i64,
     ready_jobs: i64,
     scheduled_jobs: i64,
+    organization_timezone: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     next_job_available_at: Option<String>,
     running_jobs: i64,
@@ -271,13 +272,15 @@ async fn overview(
         expired_job_leases,
         scheduled_jobs,
         next_job_available_at,
+        organization_timezone,
     ) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM jobs WHERE state='pending' AND available_at<=?1),
                 (SELECT count(*) FROM jobs WHERE state='pending' AND available_at<?2),
                 (SELECT count(*) FROM jobs WHERE state='running' AND lease_expires_at>?1),
                 (SELECT count(*) FROM jobs WHERE state='running' AND lease_expires_at<=?1),
                 (SELECT count(*) FROM jobs WHERE state='pending' AND available_at>?1),
-                (SELECT min(available_at) FROM jobs WHERE state='pending' AND available_at>?1)",
+                (SELECT min(available_at) FROM jobs WHERE state='pending' AND available_at>?1),
+                (SELECT timezone FROM organizations WHERE id=1)",
     )
     .bind(crate::auth::time::format_timestamp(now))
     .bind(crate::auth::time::format_timestamp(
@@ -307,6 +310,7 @@ async fn overview(
         disposable_list_version,
         ready_jobs, overdue_jobs, running_jobs, expired_job_leases,
         scheduled_jobs, next_job_available_at,
+        organization_timezone,
         login_source,
         mail_configured,
         previous_sender_retries: state.mail.pending_retries_on_previous_senders().await.map_err(|_|storage_unavailable())?,

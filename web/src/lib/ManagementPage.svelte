@@ -108,6 +108,7 @@
     readyJobs: number | undefined;
     scheduledJobs: number | undefined;
     nextJobAvailableAt: string | undefined;
+    organizationTimezone: string;
     runningJobs: number | undefined;
     expiredJobLeases: number | undefined;
     version: string | undefined;
@@ -427,6 +428,7 @@
           ? overview.previous_sender_retries
           : undefined,
       nextJobAvailableAt: text(overview.next_job_available_at),
+      organizationTimezone: text(overview.organization_timezone) || 'UTC',
       scheduledJobs:
         typeof overview.scheduled_jobs === 'number'
           ? overview.scheduled_jobs
@@ -1474,10 +1476,11 @@
           Agendados para depois: {panel.scheduledJobs}.{#if panel.nextJobAvailableAt}
             &nbsp;Próximo disponível em
             <time datetime={panel.nextJobAvailableAt}
-              >{new Date(panel.nextJobAvailableAt).toLocaleString(
-                'pt-BR',
-              )}</time
-            >.{/if}
+              >{new Date(panel.nextJobAvailableAt).toLocaleString('pt-BR', {
+                timeZone: panel.organizationTimezone,
+              })}</time
+            >
+            ({panel.organizationTimezone}).{/if}
         </p>
       {/if}
       {#if panel.readyJobs !== undefined && panel.runningJobs !== undefined && panel.expiredJobLeases !== undefined}
