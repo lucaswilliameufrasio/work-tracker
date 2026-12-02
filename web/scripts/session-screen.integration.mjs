@@ -137,6 +137,11 @@ try {
       const people = page.getByRole('region', { name: 'Pessoas', exact: true });
       if (process.platform === 'linux') {
         await expect(
+          page.getByText(
+            /^Tempo de CPU acumulado pelo processo: [1-9]\d* ms\.$/,
+          ),
+        ).toBeVisible();
+        await expect(
           page.getByText(/^Memória residente do processo: [1-9]\d* bytes\.$/),
         ).toBeVisible();
       }

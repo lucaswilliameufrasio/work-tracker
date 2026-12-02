@@ -958,6 +958,7 @@ pub fn browser_document() -> Value {
         &["mode"],
     );
     document["components"]["schemas"]["RegistrationMode"] = mode.clone();
+    document["components"]["schemas"]["InstallationOverview"]["properties"]["process_cpu_milliseconds"] = json!({"type":"integer","minimum":0,"description":"Cumulative CPU time across server threads since process start, in milliseconds; reported on Linux."});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["process_rss_bytes"] = json!({"type":"integer","minimum":0,"description":"Resident memory of the server process in bytes, omitted when unavailable."});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["organization_timezone"] = json!({"anyOf":[{"type":"string"},{"type":"null"}],"description":"Organization IANA timezone, or null before setup."});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["previous_sender_retries"] = json!({"type":"integer","minimum":0,"description":"Activity deliveries awaiting a retry with an earlier sender revision."});

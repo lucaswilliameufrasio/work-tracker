@@ -64,6 +64,8 @@ struct OverviewBody {
     uptime_seconds: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     process_rss_bytes: Option<u64>,
+    #[cfg(target_os = "linux")]
+    process_cpu_milliseconds: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_captcha_change: Option<CaptchaChangeSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -309,6 +311,11 @@ async fn overview(
         version: env!("CARGO_PKG_VERSION"),
         uptime_seconds: state.started.elapsed().as_secs(),
         process_rss_bytes: process_rss_bytes().await,
+        #[cfg(target_os = "linux")]
+        process_cpu_milliseconds: {
+            let cpu = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
+            cpu.tv_sec as u64 * 1000 + cpu.tv_nsec as u64 / 1_000_000
+        },
         last_captcha_change:sqlx::query_as("SELECT id AS change_number,change_origin,actor_user_id,revision, CASE WHEN is_rollback THEN 'rollback' ELSE action END AS action,changed_at, EXISTS(SELECT 1 FROM previous_captcha) AND NOT is_rollback AS rollback_available FROM signup_captcha_changes ORDER BY id DESC LIMIT 1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         active_captcha:sqlx::query_as("SELECT revision,provider,hostname,protect_recovery,protect_login,protect_signup FROM signup_captcha WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,
         captcha_draft:sqlx::query_as("SELECT revision,provider,hostname,tested_at IS NOT NULL AS tested FROM captcha_draft WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?,

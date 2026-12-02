@@ -118,6 +118,7 @@
     version: string | undefined;
     uptimeSeconds: number | undefined;
     processRssBytes: number | undefined;
+    processCpuMilliseconds: number | undefined;
     databaseBytes: number | undefined;
     databaseAvailableBytes: number | undefined;
     walBytes: number | undefined;
@@ -462,6 +463,10 @@
           : undefined,
       walBytes:
         typeof overview.wal_bytes === 'number' ? overview.wal_bytes : undefined,
+      processCpuMilliseconds:
+        typeof overview.process_cpu_milliseconds === 'number'
+          ? overview.process_cpu_milliseconds
+          : undefined,
       processRssBytes:
         typeof overview.process_rss_bytes === 'number'
           ? overview.process_rss_bytes
@@ -1019,6 +1024,11 @@
       {#if panel.version && panel.uptimeSeconds !== undefined}
         {#if panel.processRssBytes !== undefined}
           <p>Memória residente do processo: {panel.processRssBytes} bytes.</p>
+        {/if}
+        {#if panel.processCpuMilliseconds !== undefined}
+          <p>
+            Tempo de CPU acumulado pelo processo: {panel.processCpuMilliseconds} ms.
+          </p>
         {/if}
         <p>
           Versão do Puxiri: {panel.version} · Serviço ativo há {Math.floor(
