@@ -512,7 +512,15 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         .execute(database.pool())
         .await
         .unwrap();
-    fixtures.insert(0,json!({"kind":"captcha-admin","token":admin_session.token.expose(),"disabled_revision":tested}));
+    let mut audit_targets = Vec::new();
+    for _ in 0..51 {
+        let id = Uuid::now_v7().to_string();
+        sqlx::query("INSERT INTO audit_events(id,event_kind,result,target_kind,target_id,occurred_at) VALUES(?,'auth.session.revoked','success','session',?,'2099-01-01T00:00:00Z')")
+            .bind(&id).bind(&id).execute(database.pool()).await.unwrap();
+        audit_targets.push(id);
+    }
+    audit_targets.sort_unstable_by(|a, b| b.cmp(a));
+    fixtures.insert(0,json!({"kind":"captcha-admin","token":admin_session.token.expose(),"disabled_revision":tested,"audit_targets":audit_targets}));
     let input = json!({"fixtures": fixtures, "artifacts": artifacts});
     let mut stdin = child.0.stdin.take().unwrap();
     serde_json::to_writer(&mut stdin, &input).unwrap();

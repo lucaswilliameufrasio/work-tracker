@@ -133,6 +133,20 @@ try {
     if (fixture.kind === 'captcha-admin') {
       const page = await context.newPage();
       await page.goto(`${origin}/gestao`);
+      const audit = page.getByRole('region', { name: 'Auditoria recente' });
+      const records = audit.getByRole('article');
+      await expect(records).toHaveCount(50);
+      await audit
+        .getByRole('button', { name: 'Carregar eventos anteriores' })
+        .click();
+      await expect(records.nth(50)).toContainText(fixture.audit_targets[50]);
+      const displayed = (await records.allTextContents()).slice(0, 51);
+      assert.deepEqual(
+        displayed.map(
+          (text) => text.match(/alvo session\s+([\da-f-]{36})/)?.[1],
+        ),
+        fixture.audit_targets,
+      );
       await expect(
         page.getByRole('region', { name: 'Fila de trabalhos' }),
       ).toContainText(
