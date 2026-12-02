@@ -92,6 +92,7 @@ pub enum MailProvider {
     Resend,
     MillionSend,
     SendGrid,
+    Cloudflare,
 }
 
 impl MailProvider {
@@ -101,6 +102,7 @@ impl MailProvider {
             Self::Resend => "resend",
             Self::MillionSend => "millionsend",
             Self::SendGrid => "sendgrid",
+            Self::Cloudflare => "cloudflare",
         }
     }
 
@@ -110,6 +112,7 @@ impl MailProvider {
             "resend" => Some(Self::Resend),
             "millionsend" => Some(Self::MillionSend),
             "sendgrid" => Some(Self::SendGrid),
+            "cloudflare" => Some(Self::Cloudflare),
             _ => None,
         }
     }
@@ -140,6 +143,7 @@ pub struct MailSenderStatus {
     pub from_name: Option<String>,
     pub template_key: Option<String>,
     pub sabia_origin: Option<String>,
+    pub cloudflare_account_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,6 +165,7 @@ pub struct MailSenderConfiguration {
     pub from_name: Option<String>,
     pub template_key: Option<String>,
     pub sabia_origin: Option<String>,
+    pub cloudflare_account_id: Option<String>,
 }
 
 #[derive(Clone)]
@@ -497,7 +502,7 @@ impl MailSenderStore {
 
     pub async fn status(&self) -> Result<Option<MailSenderStatus>, MailError> {
         let row = sqlx::query(
-            "SELECT provider, from_address, from_name, template_key, sabia_origin \
+            "SELECT provider, from_address, from_name, template_key, sabia_origin, cloudflare_account_id \
              FROM mail_sender WHERE id = 1",
         )
         .fetch_optional(&self.pool)
@@ -513,6 +518,7 @@ impl MailSenderStore {
             from_name: row.try_get("from_name")?,
             template_key: row.try_get("template_key")?,
             sabia_origin: row.try_get("sabia_origin")?,
+            cloudflare_account_id: row.try_get("cloudflare_account_id")?,
         }))
     }
 
@@ -530,8 +536,8 @@ impl MailSenderStore {
         sqlx::query(
             "INSERT INTO mail_sender \
              (id, provider, api_key_envelope, from_address, from_name, template_key, \
-              sabia_origin, updated_at) \
-             VALUES (1, ?, ?, ?, ?, ?, ?, ?)",
+              sabia_origin, updated_at, cloudflare_account_id) \
+              VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(configuration.provider.as_str())
         .bind(envelope)
@@ -540,6 +546,7 @@ impl MailSenderStore {
         .bind(&configuration.template_key)
         .bind(&configuration.sabia_origin)
         .bind(format_timestamp(now))
+        .bind(&configuration.cloudflare_account_id)
         .execute(&mut **transaction)
         .await?;
         transaction.commit().await?;
@@ -549,6 +556,7 @@ impl MailSenderStore {
             from_name: configuration.from_name,
             template_key: configuration.template_key,
             sabia_origin: configuration.sabia_origin,
+            cloudflare_account_id: configuration.cloudflare_account_id,
         })
     }
 
@@ -654,6 +662,26 @@ impl MailSenderStore {
                 )
                 .await
             }
+            MailProvider::Cloudflare => {
+                let account: Option<String> = row.try_get("cloudflare_account_id")?;
+                let account = account
+                    .as_deref()
+                    .filter(|id| valid_cloudflare_account(id))
+                    .ok_or(MailError::InvalidConfiguration)?;
+                send_cloudflare(
+                    &format!(
+                        "https://api.cloudflare.com/client/v4/accounts/{account}/email/sending/send"
+                    ),
+                    &api_key,
+                    from_address
+                        .as_deref()
+                        .ok_or(MailError::InvalidConfiguration)?,
+                    from_name.as_deref().unwrap_or("Puxiri"),
+                    to,
+                    &content,
+                )
+                .await
+            }
             MailProvider::MillionSend => {
                 send_direct(
                     DirectMailEndpoint {
@@ -676,6 +704,16 @@ impl MailSenderStore {
 }
 
 pub fn validate_configuration(configuration: &MailSenderConfiguration) -> Result<(), MailError> {
+    match (
+        configuration.provider,
+        configuration.cloudflare_account_id.as_deref(),
+    ) {
+        (MailProvider::Cloudflare, Some(id)) if valid_cloudflare_account(id) => {}
+        (MailProvider::Cloudflare, _) | (_, Some(_)) => {
+            return Err(MailError::InvalidConfiguration);
+        }
+        (_, None) => {}
+    }
     if configuration.api_key.is_empty()
         || configuration.api_key.len() > KEY_LIMIT
         || configuration
@@ -705,7 +743,10 @@ pub fn validate_configuration(configuration: &MailSenderConfiguration) -> Result
                 return Err(MailError::InvalidConfiguration);
             }
         }
-        MailProvider::Resend | MailProvider::MillionSend | MailProvider::SendGrid => {
+        MailProvider::Resend
+        | MailProvider::MillionSend
+        | MailProvider::SendGrid
+        | MailProvider::Cloudflare => {
             if configuration.template_key.is_some() || configuration.sabia_origin.is_some() {
                 return Err(MailError::InvalidConfiguration);
             }
@@ -727,6 +768,64 @@ pub fn validate_configuration(configuration: &MailSenderConfiguration) -> Result
         }
     }
     Ok(())
+}
+
+fn valid_cloudflare_account(id: &str) -> bool {
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+async fn send_cloudflare(
+    url: &str,
+    api_key: &str,
+    from_address: &str,
+    from_name: &str,
+    to: &str,
+    content: &Content,
+) -> Result<MailReceipt, MailError> {
+    let body = json!({
+        "to": to,
+        "from": {"address": from_address, "name": from_name},
+        "subject": content.subject,
+        "text": content.text,
+        "html": content.html()
+    });
+    let response = post_mail(url, api_key, None, &body).await?;
+    if response.status() != reqwest::StatusCode::OK {
+        return Err(MailError::Unknown);
+    }
+    let payload = read_payload(response).await?;
+    if payload["success"] != true
+        || payload["errors"]
+            .as_array()
+            .is_none_or(|errors| !errors.is_empty())
+    {
+        return Err(MailError::Unknown);
+    }
+    let result = &payload["result"];
+    let mut disposition = None;
+    for field in [
+        "delivered",
+        "queued",
+        "permanent_bounces",
+        "suppressed_recipients",
+    ] {
+        let recipients = result[field].as_array().ok_or(MailError::Unknown)?;
+        if recipients.is_empty() {
+            continue;
+        }
+        if disposition.is_some() || recipients.len() != 1 || recipients[0] != to {
+            return Err(MailError::Unknown);
+        }
+        disposition = Some(field);
+    }
+    match disposition {
+        Some("delivered" | "queued") => json_receipt(result, "message_id"),
+        Some("permanent_bounces" | "suppressed_recipients") => Err(MailError::Rejected),
+        _ => Err(MailError::Unknown),
+    }
 }
 
 async fn send_sabia(
@@ -1060,6 +1159,73 @@ fn mail_aad(key_id: &[u8; 16]) -> Vec<u8> {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn cloudflare_confirms_only_unambiguous_acceptance_of_the_requested_recipient() {
+        use axum::{Json, Router, extract::Path, http::HeaderMap, routing::post};
+        const RECIPIENT: &str = "recipient@example.test";
+        let app = Router::new().route(
+            "/{outcome}",
+            post(|Path(outcome): Path<String>, headers: HeaderMap, Json(body): Json<Value>| async move {
+                assert_eq!(headers["authorization"], "Bearer synthetic-key");
+                assert!(!headers.contains_key("idempotency-key"));
+                assert_eq!(body["to"], RECIPIENT);
+                assert_eq!(body["from"], json!({"address":"sender@example.test","name":"Puxiri"}));
+                assert!(body["text"].is_string() && body["html"].is_string());
+                let mut result = json!({
+                    "message_id":"<fixture-id@example.test>",
+                    "delivered":[], "queued":[], "permanent_bounces":[], "suppressed_recipients":[]
+                });
+                match outcome.as_str() {
+                    "ambiguous" => {
+                        result["queued"] = json!([RECIPIENT]);
+                        result["permanent_bounces"] = json!([RECIPIENT]);
+                    }
+                    "different" => result["queued"] = json!(["other@example.test"]),
+                    "missing_id" => {
+                        result["queued"] = json!([RECIPIENT]);
+                        result.as_object_mut().unwrap().remove("message_id");
+                    }
+                    field => result[field] = json!([RECIPIENT]),
+                }
+                Json(json!({"success":true,"errors":[],"result":result}))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let content = Content::invitation("https://example.test", "en");
+        for outcome in [
+            "queued",
+            "delivered",
+            "permanent_bounces",
+            "suppressed_recipients",
+            "ambiguous",
+            "different",
+            "missing_id",
+        ] {
+            let result = send_cloudflare(
+                &format!("http://{address}/{outcome}"),
+                "synthetic-key",
+                "sender@example.test",
+                "Puxiri",
+                RECIPIENT,
+                &content,
+            )
+            .await;
+            match outcome {
+                "queued" | "delivered" => assert_eq!(
+                    result.unwrap().provider_message_id,
+                    "<fixture-id@example.test>"
+                ),
+                "permanent_bounces" | "suppressed_recipients" => {
+                    assert!(matches!(result, Err(MailError::Rejected)))
+                }
+                _ => assert!(matches!(result, Err(MailError::Unknown))),
+            }
+        }
+        server.abort();
+    }
 
     #[test]
     fn html_alternative_preserves_locale_and_renders_user_content_as_text() {

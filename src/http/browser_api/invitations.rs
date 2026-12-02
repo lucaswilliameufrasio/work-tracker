@@ -145,6 +145,7 @@ struct MailInput {
     from_name: Option<String>,
     template: Option<String>,
     origin: Option<String>,
+    cloudflare_account_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -171,6 +172,8 @@ struct MailBody {
     template: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     origin: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cloudflare_account_id: Option<String>,
 }
 
 pub(super) async fn issue(
@@ -291,7 +294,7 @@ pub(super) async fn configure_mail(
     let Some(provider) = MailProvider::parse(&input.provider) else {
         return Err(crate::http::error::ApiError::invalid_field(
             "provider",
-            "Use sabia, resend, millionsend, or sendgrid",
+            "Use sabia, resend, millionsend, sendgrid, or cloudflare",
         ));
     };
     let status = state
@@ -304,6 +307,7 @@ pub(super) async fn configure_mail(
                 from_name: input.from_name,
                 template_key: input.template,
                 sabia_origin: input.origin,
+                cloudflare_account_id: input.cloudflare_account_id,
             },
             Utc::now(),
         )
@@ -323,6 +327,7 @@ fn no_store_mail(status: Option<MailSenderStatus>) -> Response {
             from_name: None,
             template: None,
             origin: None,
+            cloudflare_account_id: None,
         },
         Some(status) => MailBody {
             configured: true,
@@ -331,6 +336,7 @@ fn no_store_mail(status: Option<MailSenderStatus>) -> Response {
             from_name: status.from_name,
             template: status.template_key,
             origin: status.sabia_origin,
+            cloudflare_account_id: status.cloudflare_account_id,
         },
     };
     ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()

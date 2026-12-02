@@ -174,6 +174,7 @@
   let apiKey = $state('');
   let fromAddress = $state('');
   let fromName = $state('');
+  let cloudflareAccountId = $state('');
   let template = $state('');
   let origin = $state('');
   let banReason = $state('');
@@ -666,11 +667,13 @@
       selected === 'sabia' ||
       selected === 'resend' ||
       selected === 'millionsend' ||
-      selected === 'sendgrid'
+      selected === 'sendgrid' ||
+      selected === 'cloudflare'
     ) {
       provider = selected;
     }
     const address = text(mail.from_address);
+    cloudflareAccountId = text(mail.cloudflare_account_id) ?? '';
     if (address !== undefined) {
       fromAddress = address;
     }
@@ -1005,6 +1008,9 @@
     } else {
       body.from_address = fromAddress;
       body.from_name = fromName;
+      if (provider === 'cloudflare') {
+        body.cloudflare_account_id = cloudflareAccountId.trim();
+      }
     }
     view = { type: 'working', panel, action: 'mail' };
     try {
@@ -1854,8 +1860,8 @@
       <h2 id="mail-title">Email</h2>
       <p>
         Um remetente por instalação, sem troca automática. Sabiá, Resend,
-        MillionSend e SendGrid são integrações separadas. A aceitação na fila
-        não é entrega.
+        MillionSend, SendGrid e Cloudflare são integrações separadas. A
+        aceitação na fila não é entrega.
       </p>
       <p><a href="/convites">Abrir convites</a></p>
       {#if panel.previousSenderRetries !== undefined && panel.previousSenderRetries > 0}
@@ -1882,8 +1888,25 @@
             <option value="resend">Resend</option>
             <option value="millionsend">MillionSend</option>
             <option value="sendgrid">SendGrid</option>
+            <option value="cloudflare">Cloudflare Email Sending</option>
           </select>
         </label>
+        {#if provider === 'cloudflare'}
+          <p class="hint">
+            Use um domínio habilitado para Email Sending e um token com
+            permissão de envio na conta Cloudflare.
+          </p>
+          <label
+            >ID da conta Cloudflare
+            <input
+              bind:value={cloudflareAccountId}
+              pattern={'[a-f0-9]{32}'}
+              maxlength="32"
+              required
+              disabled={busy}
+            />
+          </label>
+        {/if}
         {#if provider === 'sendgrid'}
           <p class="hint">
             Use um remetente verificado no SendGrid e uma chave com permissão

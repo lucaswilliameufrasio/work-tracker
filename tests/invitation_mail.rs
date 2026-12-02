@@ -690,6 +690,7 @@ async fn invitation_issues_before_delivery_and_sabia_never_receives_the_token() 
             from_name: None,
             template_key: Some("organization-invite".into()),
             sabia_origin: Some("http://127.0.0.1:9".into()),
+            cloudflare_account_id: None,
         },
         Utc::now(),
     )
