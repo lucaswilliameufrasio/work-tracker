@@ -11,6 +11,7 @@
     sameFilesystem: boolean;
     availableBytes: number | undefined;
     generationUnavailable: boolean;
+    localCaptureFailed: boolean;
     remote: Remote | undefined;
     generationStartedAt: string | undefined;
     generationId: string | undefined;
@@ -509,6 +510,7 @@
           typeof overview.replication.available_bytes === 'number'
             ? overview.replication.available_bytes
             : undefined,
+        localCaptureFailed: overview.replication.local_capture_failed === true,
         generationUnavailable:
           overview.replication.generation_unavailable === true,
         generationStartedAt: text(overview.replication.generation_started_at),
@@ -1429,6 +1431,12 @@
           ? 'desligada; capture pelo botão abaixo'
           : `a cada ${intervalLabel(panel.replication.captureIntervalSeconds)}`}
       </p>
+      {#if panel.replication.localCaptureFailed}
+        <p>
+          A última captura local falhou. Confira o espaço livre e os logs do
+          Puxiri.
+        </p>
+      {/if}
       <p>
         Gerações: nova a cada {panel.replication.generationHours} h{panel
           .replication.generationStartedAt === undefined

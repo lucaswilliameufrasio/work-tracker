@@ -36,6 +36,7 @@ pub struct Database {
     remote_replica: Option<Arc<crate::replication::RemoteReplica>>,
     replication_policy: crate::replication::ReplicationPolicy,
     replication_lock: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) local_capture_failed: Arc<std::sync::atomic::AtomicBool>,
     admission: Arc<WriteAdmission>,
     _directory_lock: File,
 }
@@ -112,6 +113,7 @@ impl Database {
             remote_replica: None,
             replication_policy: crate::replication::ReplicationPolicy::default(),
             replication_lock: Arc::new(tokio::sync::Mutex::new(())),
+            local_capture_failed: Arc::default(),
             admission,
             _directory_lock: directory_lock,
         })

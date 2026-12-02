@@ -66,8 +66,11 @@ async fn local_replication_refuses_a_generation_redirected_to_another_directory(
     assert!(!status.snapshot);
     assert!(replication::restore_latest(&database).await.is_err());
     assert!(replication::capture(&database).await.is_err());
+    assert!(replication::status(&database).await.local_capture_failed);
     std::fs::remove_file(&generations).unwrap();
     std::fs::rename(&saved, &generations).unwrap();
+    replication::capture(&database).await.unwrap();
+    assert!(!replication::status(&database).await.local_capture_failed);
     let report = replication::restore_latest(&database).await.unwrap();
     assert_eq!(
         labels(&directory.path().join("restores").join(report.file_name)),

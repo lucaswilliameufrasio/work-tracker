@@ -131,6 +131,7 @@ struct CaptchaChangeSummary {
 #[derive(Serialize)]
 struct ReplicationBody {
     generation_unavailable: bool,
+    local_capture_failed: bool,
     snapshot: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     txid: Option<String>,
@@ -346,6 +347,7 @@ async fn overview(
             available_bytes: replication.replica_available_bytes,
             generation_id: replication.generation_id,
             generation_unavailable: replication.generation_unavailable,
+            local_capture_failed: replication.local_capture_failed,
             generation_started_at: replication
                 .generation_started_at_millis
                 .and_then(chrono::DateTime::from_timestamp_millis)

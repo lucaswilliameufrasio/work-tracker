@@ -80,6 +80,7 @@ pub struct ReplicationStatus {
     pub wal_bytes: Option<u64>,
     pub snapshot: bool,
     pub generation_unavailable: bool,
+    pub local_capture_failed: bool,
     pub txid: Option<String>,
     pub same_filesystem: bool,
     /// When the current generation began, in Unix milliseconds.
@@ -415,22 +416,26 @@ pub async fn status(database: &Database) -> ReplicationStatus {
     let policy = database.replication_policy();
     let remote = database.remote_replica();
     let fallback_policy = policy;
-    tokio::task::spawn_blocking(move || read_status(&source, &root, policy, remote.as_deref()))
-        .await
-        .unwrap_or(ReplicationStatus {
-            database_bytes: None,
-            database_available_bytes: None,
-            replica_available_bytes: None,
-            wal_bytes: None,
-            generation_unavailable: true,
-            snapshot: false,
-            txid: None,
-            same_filesystem: true,
-            generation_started_at_millis: None,
-            generation_id: None,
-            policy: fallback_policy,
-            remote: None,
-        })
+    let mut status =
+        tokio::task::spawn_blocking(move || read_status(&source, &root, policy, remote.as_deref()))
+            .await
+            .unwrap_or(ReplicationStatus {
+                database_bytes: None,
+                database_available_bytes: None,
+                replica_available_bytes: None,
+                wal_bytes: None,
+                generation_unavailable: true,
+                local_capture_failed: false,
+                snapshot: false,
+                txid: None,
+                same_filesystem: true,
+                generation_started_at_millis: None,
+                generation_id: None,
+                policy: fallback_policy,
+                remote: None,
+            });
+    status.local_capture_failed = database.local_capture_failed.load(Ordering::Relaxed);
+    status
 }
 
 /// Captures into the current generation, starting a new one when it is due,
@@ -443,13 +448,17 @@ pub async fn capture(database: &Database) -> Result<CaptureReport, ReplicationEr
     let root = database.replication_dir().to_path_buf();
     let admission = database.admission();
     let policy = database.replication_policy();
+    let local_capture_failed = Arc::clone(&database.local_capture_failed);
     let ((mut report, generation), _operation) = {
         let root = root.clone();
         // Canceling the waiting request cannot stop a blocking capture.
         // Keep the guard in the worker until it returns, then through S3 sync.
         tokio::task::spawn_blocking(move || {
-            let captured = capture_blocking(&source, &root, admission, policy)?;
-            Ok::<_, ReplicationError>((captured, operation))
+            let captured = capture_blocking(&source, &root, admission, policy);
+            if !matches!(captured, Err(ReplicationError::Busy)) {
+                local_capture_failed.store(captured.is_err(), Ordering::Relaxed);
+            }
+            captured.map(|captured| (captured, operation))
         })
         .await
         .map_err(|error| ReplicationError::Unavailable(io::Error::other(error)))??
@@ -861,6 +870,7 @@ fn read_status(
         replica_available_bytes: available_bytes(root),
         wal_bytes,
         generation_unavailable: invalid_pointer || (generation.is_some() && !snapshot),
+        local_capture_failed: false,
         snapshot,
         txid,
         same_filesystem: same_filesystem(source, root),
