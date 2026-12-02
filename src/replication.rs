@@ -533,6 +533,12 @@ async fn prune_remote(
     // An interrupted upload can leave segments without its final manifest.
     // It cannot be restored and must not displace a published generation.
     let generations = published_generations(remote).await?;
+    if !generations.contains(&current) {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "current generation manifest is missing from S3; retention was not applied",
+        ));
+    }
     let mut removed = 0;
     for generation in generations.into_iter().skip(retained.get()) {
         if generation == current {
@@ -1268,6 +1274,41 @@ mod tests {
             access_key_id: "AKIDEXAMPLE".into(),
             secret_access_key: "not-a-real-secret".into(),
         }
+    }
+
+    #[tokio::test]
+    async fn retention_refuses_to_delete_when_the_current_manifest_is_missing() {
+        use axum::{Router, http::Method};
+
+        let first = Uuid::now_v7();
+        let second = Uuid::now_v7();
+        let current = Uuid::now_v7();
+        let listing = format!(
+            "<ListBucketResult><IsTruncated>false</IsTruncated>\
+             <Contents><Key>installations/main/generations/{first}/_meta/repository.json</Key></Contents>\
+             <Contents><Key>installations/main/generations/{second}/_meta/repository.json</Key></Contents>\
+             </ListBucketResult>"
+        );
+        let (requests, mut received) = tokio::sync::mpsc::unbounded_channel();
+        let app = Router::new().fallback(move |method: Method| async move {
+            requests.send(method).unwrap();
+            ([("content-type", "application/xml")], listing)
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let remote = RemoteReplica::new(RemoteSettings {
+            endpoint: Some(format!("http://{}", listener.local_addr().unwrap())),
+            path_style: true,
+            ..settings()
+        })
+        .unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let error = prune_remote(&remote, current, NonZeroUsize::MIN)
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert_eq!(received.try_recv().unwrap(), Method::GET);
+        assert!(received.try_recv().is_err());
+        server.abort();
     }
 
     #[tokio::test]
