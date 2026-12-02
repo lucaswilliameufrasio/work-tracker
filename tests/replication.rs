@@ -823,7 +823,7 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
         .unwrap()
         .with_replication_policy(rotating_policy(2))
         .with_remote_replica(replication::RemoteReplica::new(settings).unwrap());
-    for (id, label) in [(1, "first"), (2, "second"), (3, "third")] {
+    for (id, label) in [(1, "first"), (2, "second")] {
         insert_probe(&database, id, label).await;
         let report = replication::capture(&database).await.unwrap();
         assert!(report.generation_started);
@@ -832,6 +832,36 @@ async fn remote_retention_keeps_the_newest_generations_and_only_deletes_its_own(
             Some(replication::RemoteSync::Synced { .. })
         ));
     }
+    insert_probe(&database, 3, "third").await;
+    let writer = puxiri::db::admitted_write(database.pool()).await.unwrap();
+    {
+        let capture = replication::capture(&database);
+        tokio::pin!(capture);
+        assert!(futures_util::poll!(capture.as_mut()).is_pending());
+    }
+    writer.commit().await.unwrap();
+    // Finish the pending rotation without starting yet another generation.
+    let database = database.with_replication_policy(replication::ReplicationPolicy {
+        retained_generations: NonZeroUsize::new(2).unwrap(),
+        ..replication::ReplicationPolicy::default()
+    });
+    let report = tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            match replication::capture(&database).await {
+                Err(replication::ReplicationError::Busy) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                result => return result.unwrap(),
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(!report.generation_started);
+    assert!(matches!(
+        report.remote,
+        Some(replication::RemoteSync::Synced { .. })
+    ));
     let mut generations = std::collections::BTreeSet::new();
     let listed = client
         .list_objects_v2()
