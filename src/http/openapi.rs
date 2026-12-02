@@ -958,6 +958,7 @@ pub fn browser_document() -> Value {
         &["mode"],
     );
     document["components"]["schemas"]["RegistrationMode"] = mode.clone();
+    document["components"]["schemas"]["InstallationOverview"]["properties"]["api_concurrency_rejections"] = json!({"type":"integer","minimum":0,"description":"Browser API requests rejected with 503 because all concurrency slots were occupied since startup."});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["sqlite_busy_write_starts"] = json!({"type":"integer","minimum":0,"description":"Cumulative SQLITE_BUSY failures when beginning admitted writes since opening this database."});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["process_cpu_milliseconds"] = json!({"type":"integer","minimum":0,"description":"Cumulative CPU time across server threads since process start, in milliseconds; reported on Linux."});
     document["components"]["schemas"]["InstallationOverview"]["properties"]["process_rss_bytes"] = json!({"type":"integer","minimum":0,"description":"Resident memory of the server process in bytes, omitted when unavailable."});

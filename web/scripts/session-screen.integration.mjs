@@ -135,6 +135,11 @@ try {
       const firstPeople = page.waitForResponse(`${origin}/api/v1/admin/people`);
       await page.goto(`${origin}/gestao`);
       const people = page.getByRole('region', { name: 'Pessoas', exact: true });
+      await expect(
+        page.getByText(
+          /^Requisições recusadas pelo limite simultâneo da API: \d+\.$/,
+        ),
+      ).toBeVisible();
       if (process.platform === 'linux') {
         await expect(
           page.getByText(

@@ -119,6 +119,7 @@
     uptimeSeconds: number | undefined;
     processRssBytes: number | undefined;
     sqliteBusyWriteStarts: number | undefined;
+    apiConcurrencyRejections: number | undefined;
     processCpuMilliseconds: number | undefined;
     databaseBytes: number | undefined;
     databaseAvailableBytes: number | undefined;
@@ -467,6 +468,10 @@
       processCpuMilliseconds:
         typeof overview.process_cpu_milliseconds === 'number'
           ? overview.process_cpu_milliseconds
+          : undefined,
+      apiConcurrencyRejections:
+        typeof overview.api_concurrency_rejections === 'number'
+          ? overview.api_concurrency_rejections
           : undefined,
       sqliteBusyWriteStarts:
         typeof overview.sqlite_busy_write_starts === 'number'
@@ -1027,6 +1032,11 @@
           'indisponível'}{panel.walBytes === undefined ? '' : ' bytes'}.
       </p>
       {#if panel.version && panel.uptimeSeconds !== undefined}
+        {#if panel.apiConcurrencyRejections !== undefined}
+          <p>
+            Requisições recusadas pelo limite simultâneo da API: {panel.apiConcurrencyRejections}.
+          </p>
+        {/if}
         {#if panel.sqliteBusyWriteStarts !== undefined}
           <p>
             Escritas que não puderam iniciar por SQLite ocupado: {panel.sqliteBusyWriteStarts}.

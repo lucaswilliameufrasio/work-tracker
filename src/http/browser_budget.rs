@@ -7,6 +7,7 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::Semaphore;
 
 use super::error::ApiError;
@@ -18,6 +19,7 @@ const MAX_JSON_BODY: usize = 512 * 1024;
 
 pub(super) struct BrowserBudget {
     slots: Semaphore,
+    concurrency_rejections: AtomicU64,
     body_deadline: Duration,
     security: Option<super::browser_session::BrowserSessionSecurity>,
 }
@@ -26,6 +28,7 @@ impl Default for BrowserBudget {
     fn default() -> Self {
         Self {
             slots: Semaphore::new(8),
+            concurrency_rejections: AtomicU64::new(0),
             body_deadline: Duration::from_secs(1),
             security: None,
         }
@@ -33,6 +36,9 @@ impl Default for BrowserBudget {
 }
 
 impl BrowserBudget {
+    pub(super) fn concurrency_rejections(&self) -> u64 {
+        self.concurrency_rejections.load(Ordering::Relaxed)
+    }
     pub(super) fn with_security(security: super::browser_session::BrowserSessionSecurity) -> Self {
         Self {
             security: Some(security),
@@ -155,6 +161,9 @@ async fn admit_request(budget: &BrowserBudget, request: Request, next: Next) -> 
         }
     }
     let Ok(_permit) = budget.slots.try_acquire() else {
+        budget
+            .concurrency_rejections
+            .fetch_add(1, Ordering::Relaxed);
         let mut response = rejection(
             StatusCode::SERVICE_UNAVAILABLE,
             "service_busy",
@@ -463,6 +472,7 @@ mod tests {
         let rejected = app.clone().oneshot(request("/ok")).await.unwrap();
         assert_eq!(rejected.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(rejected.headers()[header::RETRY_AFTER], "1");
+        assert_eq!(budget.concurrency_rejections(), 1);
         held.abort();
         assert!(held.await.unwrap_err().is_cancelled());
         assert_eq!(budget.slots.available_permits(), 1);
@@ -480,6 +490,7 @@ mod tests {
         entered.notified().await;
         release.notify_one();
         assert_eq!(held.await.unwrap().unwrap().status(), StatusCode::OK);
+        assert_eq!(budget.concurrency_rejections(), 1);
         assert_eq!(budget.slots.available_permits(), 1);
     }
 
