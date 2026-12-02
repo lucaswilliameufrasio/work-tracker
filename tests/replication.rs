@@ -632,6 +632,23 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
         Some(second.txid.as_str())
     );
     insert_probe(&database, 3, "not captured").await;
+    let database = Arc::new(database);
+    let file_name = recovery_drill::restore_exact_via_admin(
+        database.clone(),
+        &key_path,
+        &item,
+        &generation,
+        &first.txid,
+    )
+    .await;
+    assert_eq!(
+        labels(&directory.path().join("restores").join(file_name)),
+        ["first"]
+    );
+    assert_eq!(
+        labels(database.database_path()),
+        ["first", "second", "not captured"]
+    );
     database.close().await;
     drop(database);
     directory.close().unwrap();

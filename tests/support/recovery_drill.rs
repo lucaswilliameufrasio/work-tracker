@@ -14,7 +14,9 @@ use puxiri::{
         setup::SetupTokenStore,
     },
     db::Database,
-    http::{browser_session::BrowserSessionSecurity, router_with_entry},
+    http::{
+        browser_session::BrowserSessionSecurity, router_with_browser_sessions, router_with_entry,
+    },
     issues::{IssueStore, NewIssue, comments::CommentStore},
     projects::ProjectStore,
 };
@@ -140,6 +142,54 @@ pub async fn seed(db: &Database, key_path: &Path) -> WorkItem {
         issue: issue.issue_number,
         owner,
     }
+}
+
+pub async fn restore_exact_via_admin(
+    db: Arc<Database>,
+    key_path: &Path,
+    item: &WorkItem,
+    generation: &str,
+    txid: &str,
+) -> String {
+    let session = SessionStore::new(db.pool().clone(), policy())
+        .issue(&item.owner, Utc::now())
+        .await
+        .unwrap();
+    let security =
+        BrowserSessionSecurity::new(ORIGIN, MasterKeyStore::load_or_create(key_path).unwrap())
+            .unwrap();
+    let csrf = security.csrf_token(&session.token);
+    let response = router_with_browser_sessions(db, security, policy())
+        .oneshot(
+            Request::post("/api/v1/admin/replication/remote/restore")
+                .header("host", "tracker.example.test")
+                .header("origin", ORIGIN)
+                .header("sec-fetch-site", "same-origin")
+                .header(
+                    "cookie",
+                    format!("__Host-puxiri_session={}", session.token.expose()),
+                )
+                .header("x-csrf-token", csrf.expose())
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({"generation": generation, "txid": txid}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .unwrap();
+    assert_eq!(
+        status,
+        axum::http::StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    result["file_name"].as_str().unwrap().to_owned()
 }
 
 pub async fn verify(db: Arc<Database>, key_path: &Path, item: WorkItem) {
