@@ -526,6 +526,10 @@ Revalidar permissão na execução e antes de emitir download assinado de 1 hora
 
 ## 13. Área administrativa e observabilidade
 
+**Já disponível em `/gestao`:** versão e uptime, memória residente e tempo acumulado de CPU no Linux, tamanho do SQLite/WAL e espaço livre nos volumes do banco e da réplica local. Os contadores distinguem `SQLITE_BUSY` ao iniciar escritas de `503` por falta de vagas simultâneas na API. A fila mostra trabalhos prontos, atrasados, agendados, em execução com reserva válida e com reserva expirada. Pessoas, projetos e auditoria têm paginação. Os testes locais de navegador percorrem páginas além dos limites iniciais de 200 pessoas, 100 projetos e 50 eventos.
+
+**Ainda pendente nesta área:** métricas de latência e erros por rota, agregados históricos de uso, alertas operacionais com recuperação e retenção administrativa configurável. Destinos editáveis, cotas de arquivos e backup portátil seguem o §12.
+
 | Tela | Conteúdo |
 |---|---|
 | Visão geral | Estado, versão, uptime, alertas e últimas falhas |
