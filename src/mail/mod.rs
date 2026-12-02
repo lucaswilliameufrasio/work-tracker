@@ -928,13 +928,24 @@ fn valid_mailbox(value: &str) -> bool {
     let Some((local, domain)) = value.split_once('@') else {
         return false;
     };
-    !local.is_empty()
+    value.len() <= 254
         && local.len() <= 64
-        && domain.len() <= 253
+        && local.split('.').all(|atom| {
+            !atom.is_empty()
+                && atom
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~".contains(&b))
+        })
         && domain.contains('.')
-        && !local.contains([' ', '<', '>', '"'])
-        && !domain.contains([' ', '<', '>', '"'])
-        && value.is_ascii()
+        && domain.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
 }
 
 fn encrypt_api_key(master_key: &MasterKey, secret: &str) -> Result<Vec<u8>, MailError> {
@@ -994,6 +1005,22 @@ fn mail_aad(key_id: &[u8; 16]) -> Vec<u8> {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn sender_configuration_requires_one_plain_mailbox() {
+        assert!(valid_mailbox("ops.team+alerts@us-east.example.test"));
+        for address in [
+            "a@@example.test",
+            "a,b@example.test",
+            "a\nb@example.test",
+            "a..b@example.test",
+            "a@example..test",
+            "a@-mail.example",
+            "a@example.test,other@example.test",
+        ] {
+            assert!(!valid_mailbox(address), "{address:?}");
+        }
+    }
 
     #[tokio::test]
     async fn sendgrid_acceptance_uses_the_header_receipt_and_one_personalization() {
