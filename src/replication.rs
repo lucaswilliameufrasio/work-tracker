@@ -803,7 +803,7 @@ fn read_status(
 ) -> ReplicationStatus {
     let current = current_generation(root);
     let repository = match &current {
-        Ok(Some(generation)) => Some(generation_dir(root, *generation)),
+        Ok(Some(generation)) => checked_generation_dir(root, *generation).ok(),
         Ok(None) => Some(root.to_path_buf()),
         Err(_) => None,
     };
@@ -887,14 +887,8 @@ fn capture_blocking(
     let gate = ProductGate { admission };
     let mut current = current_generation(root).map_err(map_io)?;
     if let Some(id) = current {
-        match std::fs::symlink_metadata(generation_dir(root, id)) {
-            Ok(meta) if meta.is_dir() => {}
-            Ok(_) => {
-                return Err(map_io(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "current generation is not a directory",
-                )));
-            }
+        match checked_generation_dir(root, id) {
+            Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => current = None,
             Err(error) => return Err(map_io(error)),
         }
@@ -941,7 +935,14 @@ fn start_generation(
 ) -> Result<(Uuid, sqlite_replication_core::CaptureResult), ReplicationError> {
     let generation = Uuid::now_v7();
     let repository = generation_dir(root, generation);
-    crate::db::create_private_directory(&root.join(GENERATIONS)).map_err(map_io)?;
+    let generations = root.join(GENERATIONS);
+    match require_local_directory(&generations) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            crate::db::create_private_directory(&generations).map_err(map_io)?;
+        }
+        Err(error) => return Err(map_io(error)),
+    }
     crate::db::create_private_directory(&repository).map_err(map_io)?;
     let started = sqlite_replication_core::snapshot(source, &repository)
         .and_then(|_| sqlite_replication_core::capture_once(source, &repository, gate))
@@ -990,6 +991,23 @@ fn report(
 
 fn generation_dir(root: &Path, generation: Uuid) -> PathBuf {
     root.join(GENERATIONS).join(generation.to_string())
+}
+
+fn require_local_directory(path: &Path) -> io::Result<()> {
+    if !std::fs::symlink_metadata(path)?.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "replication generation path is not a directory",
+        ));
+    }
+    Ok(())
+}
+
+fn checked_generation_dir(root: &Path, generation: Uuid) -> io::Result<PathBuf> {
+    require_local_directory(&root.join(GENERATIONS))?;
+    let path = generation_dir(root, generation);
+    require_local_directory(&path)?;
+    Ok(path)
 }
 
 fn parse_generation_id(text: &str) -> Option<Uuid> {
@@ -1069,7 +1087,7 @@ fn restore_blocking(
 ) -> Result<RestoreReport, ReplicationError> {
     // Before generations existed, the repository lived directly in the root.
     let repository = match current_generation(root).map_err(map_io)? {
-        Some(generation) => generation_dir(root, generation),
+        Some(generation) => checked_generation_dir(root, generation).map_err(map_io)?,
         None => root.to_path_buf(),
     };
     let (file_name, destination) = new_restore_destination(restores, live).map_err(map_io)?;

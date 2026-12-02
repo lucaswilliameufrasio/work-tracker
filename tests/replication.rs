@@ -49,6 +49,33 @@ async fn missing_generation_does_not_restore_an_older_legacy_snapshot() {
 }
 
 #[tokio::test]
+#[cfg(unix)]
+async fn local_replication_refuses_a_generation_redirected_to_another_directory() {
+    let directory = TempDir::new().unwrap();
+    let database = Database::open(directory.path()).await.unwrap();
+    insert_probe(&database, 1, "stored").await;
+    replication::capture(&database).await.unwrap();
+    let root = database.replication_dir();
+    let generations = root.join("generations");
+    let saved = root.join("saved-generations");
+    std::fs::rename(&generations, &saved).unwrap();
+    std::os::unix::fs::symlink(&saved, &generations).unwrap();
+
+    let status = replication::status(&database).await;
+    assert!(status.generation_unavailable);
+    assert!(!status.snapshot);
+    assert!(replication::restore_latest(&database).await.is_err());
+    assert!(replication::capture(&database).await.is_err());
+    std::fs::remove_file(&generations).unwrap();
+    std::fs::rename(&saved, &generations).unwrap();
+    let report = replication::restore_latest(&database).await.unwrap();
+    assert_eq!(
+        labels(&directory.path().join("restores").join(report.file_name)),
+        ["stored"]
+    );
+}
+
+#[tokio::test]
 async fn rotation_rejects_a_pointer_to_an_unrelated_local_directory() {
     let directory = TempDir::new().unwrap();
     let database = Database::open(directory.path())
