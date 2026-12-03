@@ -921,6 +921,11 @@
         } else if (payload.anonymous_read === 'inconclusive') {
           notice += ' Leitura sem credenciais: inconclusiva.';
         }
+        if (typeof payload.list_generations === 'boolean') {
+          notice += payload.list_generations
+            ? ' Listagem de gerações: confirmada.'
+            : ' Listagem de gerações: não confirmada.';
+        }
         if (payload.delete !== true)
           notice += ' Limpeza pelo Puxiri não confirmada.';
         if (typeof payload.probe_key === 'string')

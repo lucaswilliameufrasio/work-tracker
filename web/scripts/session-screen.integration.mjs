@@ -270,6 +270,9 @@ try {
       );
       await expect(probe).toContainText('Limpeza pelo Puxiri não confirmada.');
       await expect(probe).toContainText(
+        'Listagem de gerações: não confirmada.',
+      );
+      await expect(probe).toContainText(
         'Leitura sem credenciais: inconclusiva.',
       );
       await expect(probe).toContainText('Chave de teste: replica/checks/');

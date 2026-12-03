@@ -629,6 +629,10 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
         report.lines().any(|line| line == "Anonymous GET=denied"),
         "{report}"
     );
+    assert!(
+        report.lines().any(|line| line == "LIST generations=ok"),
+        "{report}"
+    );
     let remote = replication::RemoteReplica::new(settings).unwrap();
     let history = client
         .list_object_versions()

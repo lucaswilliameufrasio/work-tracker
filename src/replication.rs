@@ -260,12 +260,21 @@ impl RemoteReplica {
             .map(|(op, ok)| format!("{op}={}", if *ok { "ok" } else { "unconfirmed" }))
             .collect::<Vec<_>>()
             .join(" ");
-        let summary = format!("{summary}\nAnonymous GET={}", report.anonymous_read.label());
+        let list = if report.list_generations {
+            "ok"
+        } else {
+            "unconfirmed"
+        };
+        let summary = format!(
+            "{summary}\nLIST generations={list}\nAnonymous GET={}",
+            report.anonymous_read.label()
+        );
         match report.probe_key {
             Some(key) => Err(io::Error::other(format!("{summary}; probe key: {key}"))),
             None if matches!(report.anonymous_read, AnonymousRead::Readable) => {
                 Err(io::Error::new(io::ErrorKind::PermissionDenied, summary))
             }
+            None if !report.list_generations => Err(io::Error::other(summary)),
             None => Ok(summary),
         }
     }
@@ -325,11 +334,19 @@ impl RemoteReplica {
         // S3 accepts DELETE for nonexistent keys. That response only confirms
         // removal capability when the probe object was created or observed.
         let delete = delete.is_ok() && (put || head || matches);
+        // Listing policies can restrict the requested prefix. Use the same
+        // prefix as restoration and retention, rather than the probe key.
+        let list_generations = self
+            .store
+            .list_page(&self.generations_prefix(), None, 1)
+            .await
+            .is_ok();
         AccessReport {
             put,
             head,
             get: matches,
             delete,
+            list_generations,
             anonymous_read,
             probe_key: (!(put && head && matches && delete)).then_some(key),
         }
@@ -436,6 +453,7 @@ pub(crate) struct AccessReport {
     head: bool,
     get: bool,
     delete: bool,
+    list_generations: bool,
     anonymous_read: AnonymousRead,
     #[serde(skip_serializing_if = "Option::is_none")]
     probe_key: Option<String>,
