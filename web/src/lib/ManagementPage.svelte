@@ -913,6 +913,14 @@
               `${op.toUpperCase()}: ${payload[op] === true ? 'confirmado' : 'não confirmado'}`,
           )
           .join(' · ');
+        if (payload.anonymous_read === 'readable') {
+          notice += ' O objeto de teste pôde ser lido sem credenciais.';
+        } else if (payload.anonymous_read === 'denied') {
+          notice +=
+            ' A leitura sem credenciais do objeto de teste foi recusada.';
+        } else if (payload.anonymous_read === 'inconclusive') {
+          notice += ' Leitura sem credenciais: inconclusiva.';
+        }
         if (payload.delete !== true)
           notice += ' Limpeza pelo Puxiri não confirmada.';
         if (typeof payload.probe_key === 'string')

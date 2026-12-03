@@ -269,6 +269,9 @@ try {
         'PUT: confirmado · HEAD: confirmado · GET: não confirmado · DELETE: não confirmado',
       );
       await expect(probe).toContainText('Limpeza pelo Puxiri não confirmada.');
+      await expect(probe).toContainText(
+        'Leitura sem credenciais: inconclusiva.',
+      );
       await expect(probe).toContainText('Chave de teste: replica/checks/');
       const restorePath = '/api/v1/admin/replication/remote/restore';
       const exactButton = page.getByRole('button', {

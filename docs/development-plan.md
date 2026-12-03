@@ -450,7 +450,7 @@ Payload padronizado: evento, projeto, chave, título e campos estruturados. Desc
 
 ### 12.1 Configuração S3 na UI
 
-**Disponível para a réplica SQLite:** `/gestao` mostra o destino configurado por ambiente, seu último ponto confirmado, falhas de envio ou retenção e o resultado do teste de PUT/HEAD/GET/DELETE. O teste de restauração usa RustFS local. A edição e o versionamento de destinos pela UI, os prefixos separados por finalidade e a migração de objetos continuam pendentes.
+**Disponível para a réplica SQLite:** `/gestao` mostra o destino configurado por ambiente, seu último ponto confirmado, falhas de envio ou retenção e o resultado do teste de PUT/HEAD/GET/DELETE. O diagnóstico tenta ler o objeto descartável sem credenciais quando a gravação e a leitura autenticada são confirmadas. O resultado vale para aquele objeto e endpoint; não certifica a política do bucket. O teste de restauração usa RustFS local. A edição e o versionamento de destinos pela UI, os prefixos separados por finalidade e a migração de objetos continuam pendentes.
 
 Endpoint, região, bucket, autenticação, path-style/virtual-hosted, timeout e prefixos exclusivos para backup/imagens/avatares/exportações. Usos habilitados independentemente; prefixo vazio mantém recurso indisponível mesmo com backup ativo. Mesmo endpoint pode servir vários usos, sem misturar retenções. Configurações versionadas preservam vínculo dos objetos ao destino de origem. Testar PUT/HEAD/GET/DELETE em prefixo de teste, com cleanup e resultado por capacidade; sem delete, declarar retenção/limpeza como indisponível pelo app. Credenciais restritas aos prefixos dedicados.
 

@@ -260,6 +260,7 @@ impl RemoteReplica {
             .map(|(op, ok)| format!("{op}={}", if *ok { "ok" } else { "unconfirmed" }))
             .collect::<Vec<_>>()
             .join(" ");
+        let summary = format!("{summary}\nAnonymous GET={}", report.anonymous_read.label());
         match report.probe_key {
             Some(key) => Err(io::Error::other(format!("{summary}; probe key: {key}"))),
             None => Ok(summary),
@@ -303,6 +304,11 @@ impl RemoteReplica {
             .unwrap_or(false),
             Err(_) => false,
         };
+        let anonymous_read = if put.is_ok() && matches {
+            self.check_anonymous_read(&key, payload.as_bytes()).await
+        } else {
+            AnonymousRead::Inconclusive
+        };
         let delete = self
             .client
             .delete_object()
@@ -321,7 +327,68 @@ impl RemoteReplica {
             head,
             get: matches,
             delete,
+            anonymous_read,
             probe_key: (!(put && head && matches && delete)).then_some(key),
+        }
+    }
+
+    async fn check_anonymous_read(&self, key: &str, expected: &[u8]) -> AnonymousRead {
+        use aws_sdk_s3::presigning::PresigningConfig;
+        let Ok(presigning) = PresigningConfig::expires_in(Duration::from_secs(60)) else {
+            return AnonymousRead::Inconclusive;
+        };
+        // Let the SDK resolve path/virtual-hosted addressing. Never transmit
+        // its signature, query parameters or headers on the anonymous request.
+        let Ok(request) = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .presigned(presigning)
+            .await
+        else {
+            return AnonymousRead::Inconclusive;
+        };
+        let Ok(mut url) = reqwest::Url::parse(request.uri()) else {
+            return AnonymousRead::Inconclusive;
+        };
+        url.set_query(None);
+        let Ok(client) = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .timeout(self.operation_timeout)
+            .build()
+        else {
+            return AnonymousRead::Inconclusive;
+        };
+        let Ok(mut response) = client
+            .get(url)
+            .header(
+                reqwest::header::RANGE,
+                format!("bytes=0-{}", expected.len()),
+            )
+            .send()
+            .await
+        else {
+            return AnonymousRead::Inconclusive;
+        };
+        if response.status() == reqwest::StatusCode::FORBIDDEN {
+            return AnonymousRead::Denied;
+        }
+        if !response.status().is_success() {
+            return AnonymousRead::Inconclusive;
+        }
+        let mut remaining = expected;
+        loop {
+            match response.chunk().await {
+                Ok(Some(chunk)) => match remaining.strip_prefix(chunk.as_ref()) {
+                    Some(rest) => remaining = rest,
+                    None => return AnonymousRead::Inconclusive,
+                },
+                Ok(None) if remaining.is_empty() => return AnonymousRead::Readable,
+                Ok(None) | Err(_) => return AnonymousRead::Inconclusive,
+            }
         }
     }
 
@@ -343,11 +410,30 @@ struct ProductGate {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum AnonymousRead {
+    Denied,
+    Readable,
+    Inconclusive,
+}
+
+impl AnonymousRead {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Denied => "denied",
+            Self::Readable => "readable",
+            Self::Inconclusive => "inconclusive",
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
 pub(crate) struct AccessReport {
     put: bool,
     head: bool,
     get: bool,
     delete: bool,
+    anonymous_read: AnonymousRead,
     #[serde(skip_serializing_if = "Option::is_none")]
     probe_key: Option<String>,
 }
@@ -1302,6 +1388,39 @@ mod tests {
             access_key_id: "AKIDEXAMPLE".into(),
             secret_access_key: "not-a-real-secret".into(),
         }
+    }
+
+    #[tokio::test]
+    async fn anonymous_probe_sends_no_signed_query_or_credentials() {
+        use axum::{
+            Router,
+            http::{HeaderMap, Uri},
+            routing::get,
+        };
+        let app = Router::new().route(
+            "/puxiri-replica/installations/main/checks/disposable",
+            get(|uri: Uri, headers: HeaderMap| async move {
+                assert!(uri.query().is_none());
+                assert!(!headers.contains_key("authorization"));
+                assert!(!headers.contains_key("x-amz-security-token"));
+                "probe body"
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let remote = RemoteReplica::new(RemoteSettings {
+            endpoint: Some(format!("http://{}", listener.local_addr().unwrap())),
+            path_style: true,
+            ..settings()
+        })
+        .unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        assert!(matches!(
+            remote
+                .check_anonymous_read("installations/main/checks/disposable", b"probe body")
+                .await,
+            AnonymousRead::Readable
+        ));
+        server.abort();
     }
 
     #[tokio::test]

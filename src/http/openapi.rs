@@ -751,7 +751,7 @@ pub fn browser_document() -> Value {
         );
         schemas.insert(
             "ReplicationAccessReport".into(),
-            object(json!({"put":{"type":"boolean"},"head":{"type":"boolean"},"get":{"type":"boolean"},"delete":{"type":"boolean"},"probe_key":{"type":"string"}}),&["put","head","get","delete"]),
+            object(json!({"put":{"type":"boolean"},"head":{"type":"boolean"},"get":{"type":"boolean"},"delete":{"type":"boolean"},"anonymous_read":{"type":"string","enum":["denied","readable","inconclusive"],"description":"Unsigned GET of the disposable probe object; does not establish privacy of other objects or endpoints."},"probe_key":{"type":"string"}}),&["put","head","get","delete","anonymous_read"]),
         );
         schemas.insert(
             "ReplicationRestore".into(),

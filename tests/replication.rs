@@ -580,11 +580,15 @@ async fn capture_uploads_to_s3_and_a_new_installation_restores_from_it() {
     enable_versioning(&client, &bucket).await;
     let ready = check.output().unwrap();
     assert!(ready.status.success());
+    let report = String::from_utf8(ready.stdout).unwrap();
     assert!(
-        String::from_utf8(ready.stdout)
-            .unwrap()
+        report
             .lines()
             .any(|line| line == "PUT=ok HEAD=ok GET=ok DELETE=ok")
+    );
+    assert!(
+        report.lines().any(|line| line == "Anonymous GET=denied"),
+        "{report}"
     );
     let remote = replication::RemoteReplica::new(settings).unwrap();
     let history = client
