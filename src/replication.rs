@@ -263,6 +263,9 @@ impl RemoteReplica {
         let summary = format!("{summary}\nAnonymous GET={}", report.anonymous_read.label());
         match report.probe_key {
             Some(key) => Err(io::Error::other(format!("{summary}; probe key: {key}"))),
+            None if matches!(report.anonymous_read, AnonymousRead::Readable) => {
+                Err(io::Error::new(io::ErrorKind::PermissionDenied, summary))
+            }
             None => Ok(summary),
         }
     }

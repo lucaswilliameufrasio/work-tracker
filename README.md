@@ -168,7 +168,7 @@ Se você registrou o ponto confirmado de uma captura, acrescente `--txid N` ao c
 
 Confira o arquivo recuperado com `puxiri doctor --database recuperado.sqlite3`. Essa opção seleciona o arquivo diretamente, mesmo quando `PUXIRI_DATA_DIR` aponta para a instalação em uso.
 
-Com as variáveis `PUXIRI_REPLICATION_S3_*` do destino configuradas, execute `puxiri check-replication-s3` para testar escrita, metadados, leitura e exclusão. O comando cria um objeto exclusivo em `<prefixo>/checks/`, confere seu conteúdo e solicita a exclusão mesmo quando a leitura falha. Em caso de falha, retorna código diferente de zero e informa a chave para inspeção. Esse teste não cria uma réplica nem substitui o ensaio de restauração.
+Com as variáveis `PUXIRI_REPLICATION_S3_*` do destino configuradas, execute `puxiri check-replication-s3` para testar escrita, metadados, leitura e exclusão. O comando cria um objeto exclusivo em `<prefixo>/checks/`, confere seu conteúdo e solicita a exclusão mesmo quando a leitura falha. Se uma operação não for confirmada, retorna código diferente de zero e informa a chave para inspeção. Se a leitura sem credenciais recuperar o conteúdo do objeto de teste, o comando também retorna código diferente de zero, mesmo que a limpeza tenha funcionado. Uma recusa ou um resultado inconclusivo não certifica a privacidade de outros objetos ou endpoints. Esse teste não cria uma réplica nem substitui o ensaio de restauração.
 
 ### Recuperar depois de perder o servidor
 

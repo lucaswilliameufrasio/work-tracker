@@ -375,6 +375,45 @@ async fn an_unreadable_legacy_manifest_is_not_reported_as_missing() {
 }
 
 #[tokio::test]
+async fn access_check_reports_a_public_object_after_cleaning_it_up() {
+    use axum::{Router, body::Bytes, http::StatusCode, routing::put};
+
+    let probe = Arc::new(std::sync::Mutex::new(None::<Bytes>));
+    let app = Router::new().route(
+        "/probe-test/installations/test/checks/{id}",
+        put({
+            let probe = probe.clone();
+            move |body: Bytes| async move {
+                *probe.lock().unwrap() = Some(body);
+                StatusCode::OK
+            }
+        })
+        .head(|| async { [("content-length", "36")] })
+        .get({
+            let probe = probe.clone();
+            move || async move { probe.lock().unwrap().clone().unwrap() }
+        })
+        .delete({
+            let probe = probe.clone();
+            move || async move {
+                probe.lock().unwrap().take().unwrap();
+                StatusCode::NO_CONTENT
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let remote = replication::RemoteReplica::new(remote_settings(&endpoint, "probe-test")).unwrap();
+    let error = remote.check_access().await.unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    assert!(error.to_string().contains("Anonymous GET=readable"));
+    assert!(error.to_string().contains("DELETE=ok"));
+    assert!(probe.lock().unwrap().is_none());
+    server.abort();
+}
+
+#[tokio::test]
 async fn access_check_does_not_confirm_deletion_of_a_missing_probe() {
     use axum::{Router, http::StatusCode, routing::get};
     let (deleted, mut deletes) = tokio::sync::mpsc::unbounded_channel();
