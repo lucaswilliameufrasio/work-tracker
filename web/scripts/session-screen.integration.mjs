@@ -228,6 +228,9 @@ try {
       ).toContainText('Jobs aguardando execução há mais de cinco minutos: 1');
       await expect(
         page.getByRole('region', { name: 'Fila de trabalhos' }),
+      ).toContainText('Falhas definitivas nas últimas 24 horas: 1.');
+      await expect(
+        page.getByRole('region', { name: 'Fila de trabalhos' }),
       ).toContainText('Agendados para depois: 1. Próximo disponível em');
       await expect(
         page.getByRole('region', { name: 'Fila de trabalhos' }),

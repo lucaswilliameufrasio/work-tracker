@@ -118,6 +118,7 @@
     organizationTimezone: string;
     runningJobs: number | undefined;
     expiredJobLeases: number | undefined;
+    failedJobsLast24h: number | undefined;
     version: string | undefined;
     uptimeSeconds: number | undefined;
     processRssBytes: number | undefined;
@@ -497,6 +498,10 @@
       runningJobs:
         typeof overview.running_jobs === 'number'
           ? overview.running_jobs
+          : undefined,
+      failedJobsLast24h:
+        typeof overview.failed_jobs_last_24h === 'number'
+          ? overview.failed_jobs_last_24h
           : undefined,
       expiredJobLeases:
         typeof overview.expired_job_leases === 'number'
@@ -1876,6 +1881,11 @@
 
     <section aria-labelledby="jobs-title">
       <h2 id="jobs-title">Fila de trabalhos</h2>
+      {#if panel.failedJobsLast24h !== undefined}
+        <p>
+          Falhas definitivas nas últimas 24 horas: {panel.failedJobsLast24h}.
+        </p>
+      {/if}
       {#if panel.scheduledJobs !== undefined}
         <p>
           Agendados para depois: {panel.scheduledJobs}.{#if panel.nextJobAvailableAt}

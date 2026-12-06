@@ -97,6 +97,7 @@ struct OverviewBody {
     next_job_available_at: Option<String>,
     running_jobs: i64,
     expired_job_leases: i64,
+    failed_jobs_last_24h: i64,
     replication: ReplicationBody,
 }
 
@@ -289,6 +290,7 @@ async fn overview(
         overdue_jobs,
         running_jobs,
         expired_job_leases,
+        failed_jobs_last_24h,
         scheduled_jobs,
         next_job_available_at,
         organization_timezone,
@@ -297,6 +299,7 @@ async fn overview(
                 (SELECT count(*) FROM jobs WHERE state='pending' AND available_at<?2),
                 (SELECT count(*) FROM jobs WHERE state='running' AND lease_expires_at>?1),
                 (SELECT count(*) FROM jobs WHERE state='running' AND lease_expires_at<=?1),
+                (SELECT count(*) FROM jobs WHERE state='failed' AND finished_at>?3 AND finished_at<=?1),
                 (SELECT count(*) FROM jobs WHERE state='pending' AND available_at>?1),
                 (SELECT min(available_at) FROM jobs WHERE state='pending' AND available_at>?1),
                 (SELECT timezone FROM organizations WHERE id=1)",
@@ -304,6 +307,9 @@ async fn overview(
     .bind(crate::auth::time::format_timestamp(now))
     .bind(crate::auth::time::format_timestamp(
         now - chrono::TimeDelta::minutes(5),
+    ))
+    .bind(crate::auth::time::format_timestamp(
+        now - chrono::TimeDelta::hours(24),
     ))
     .fetch_one(state.database.pool())
     .await
@@ -338,6 +344,7 @@ async fn overview(
         disposable_domain_count,
         disposable_list_version,
         ready_jobs, overdue_jobs, running_jobs, expired_job_leases,
+        failed_jobs_last_24h,
         scheduled_jobs, next_job_available_at,
         organization_timezone,
         login_source,

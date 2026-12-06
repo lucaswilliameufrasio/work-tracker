@@ -465,6 +465,8 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
     let now = Utc::now();
     let earlier = now - chrono::TimeDelta::hours(1);
     for (label, available_at) in [
+        ("old-failure", earlier - chrono::TimeDelta::days(2)),
+        ("recent-failure", earlier),
         ("expired", earlier),
         ("running", earlier),
         ("overdue", earlier),
@@ -487,6 +489,22 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
         .await
         .unwrap();
         match label {
+            "old-failure" | "recent-failure" => {
+                let claim = jobs
+                    .claim_next(available_at, chrono::TimeDelta::minutes(1))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                jobs.fail(
+                    &claim,
+                    puxiri::jobs::JobFailure::Permanent {
+                        code: "fixture".into(),
+                    },
+                    available_at,
+                )
+                .await
+                .unwrap();
+            }
             "expired" => {
                 jobs.claim_next(earlier, chrono::TimeDelta::minutes(1))
                     .await

@@ -991,6 +991,7 @@ pub fn browser_document() -> Value {
         "ready_jobs",
         "running_jobs",
         "expired_job_leases",
+        "failed_jobs_last_24h",
         "scheduled_jobs",
     ] {
         document["components"]["schemas"]["InstallationOverview"]["properties"][field] =
