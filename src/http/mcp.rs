@@ -26,6 +26,7 @@ use crate::mcp::{McpAccessError, McpCaller, McpRuntime, ToolFailure};
 
 pub(super) fn routes(runtime: McpRuntime) -> Router {
     let runtime = Arc::new(runtime);
+    let allowed_hosts = allowed_hosts(&runtime.origin);
     let service: StreamableHttpService<WorkServer, LocalSessionManager> =
         StreamableHttpService::new(
             {
@@ -40,7 +41,8 @@ pub(super) fn routes(runtime: McpRuntime) -> Router {
             StreamableHttpServerConfig::default()
                 .with_legacy_session_mode(false)
                 .with_json_response(true)
-                .with_sse_keep_alive(None),
+                .with_sse_keep_alive(None)
+                .with_allowed_hosts(allowed_hosts),
         );
     let metadata = Arc::clone(&runtime);
     let protected =
@@ -59,6 +61,24 @@ pub(super) fn routes(runtime: McpRuntime) -> Router {
             }),
         )
         .merge(protected)
+}
+
+/// Hosts aceitos no transporte `/mcp`: o padrão loopback do rmcp mais a
+/// authority do origin canônico. Sem isso, acessar o MCP pelo próprio origin
+/// público (ex.: `https://tracker.example.test:8443/mcp`) responde
+/// `403 Forbidden: Host header is not allowed`.
+fn allowed_hosts(origin: &str) -> Vec<String> {
+    let mut hosts = vec![
+        "localhost".to_owned(),
+        "127.0.0.1".to_owned(),
+        "::1".to_owned(),
+    ];
+    if let Ok(uri) = origin.parse::<axum::http::Uri>() {
+        if let Some(authority) = uri.authority() {
+            hosts.push(authority.as_str().to_owned());
+        }
+    }
+    hosts
 }
 
 async fn metadata_document(runtime: &McpRuntime) -> Response {
@@ -339,5 +359,31 @@ fn object_schema(name: &str) -> Value {
             "required": ["project_id", "issue_number", "body", "idempotency_key"],
             "additionalProperties": false
         }),
+    }
+}
+
+#[cfg(test)]
+mod allowed_hosts_tests {
+    use super::allowed_hosts;
+
+    #[test]
+    fn includes_loopback_and_the_origin_authority() {
+        let hosts = allowed_hosts("https://tracker.example.test:8443");
+        assert!(hosts.contains(&"localhost".to_owned()));
+        assert!(hosts.contains(&"127.0.0.1".to_owned()));
+        assert!(hosts.contains(&"tracker.example.test:8443".to_owned()));
+    }
+
+    #[test]
+    fn origin_without_port_keeps_the_bare_host() {
+        let hosts = allowed_hosts("https://tracker.example.test");
+        assert!(hosts.contains(&"tracker.example.test".to_owned()));
+        assert!(!hosts.iter().any(|host| host.ends_with(":443")));
+    }
+
+    #[test]
+    fn invalid_origin_falls_back_to_loopback() {
+        let hosts = allowed_hosts("não é url");
+        assert_eq!(hosts.len(), 3);
     }
 }
