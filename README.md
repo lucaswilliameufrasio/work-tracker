@@ -109,6 +109,8 @@ docker compose up -d
 
 Imagem publicada, para não compilar: `ghcr.io/lucaswilliameufrasio/puxiri:<versão>` (só `linux/amd64`). Para deploy pelo Uirapuru, use `deploy/uirapuru/compose.yaml` com estratégia `recreate` e uma réplica: o SQLite aceita uma instância só. Detalhes no [ADR 0009](docs/adr/0009-secrets-from-the-environment-and-uirapuru-deploy.md).
 
+O [modelo de variáveis do Uirapuru](deploy/uirapuru/.env.example) sugere `PUXIRI_IMAGE=ghcr.io/lucaswilliameufrasio/puxiri:latest`. Cole o modelo no editor de variáveis ou passe `{"path":"deploy/uirapuru/.env.example"}` à API de descoberta (`POST /v1/services/{id}/env-discovery`). Para fixar a imagem, use uma tag de versão ou um digest.
+
 ## Configuração
 
 ### Linux com systemd, sem contêiner
