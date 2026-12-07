@@ -98,8 +98,10 @@
   }
 </script>
 
-<main>
-  <h1>{m.create_project({}, { locale: $locale })}</h1>
+<main class="has-page-header">
+  <header class="page-header">
+    <h1>{m.create_project({}, { locale: $locale })}</h1>
+  </header>
   <p class="intro">
     {m.you_become_the_manager_of_the_first({}, { locale: $locale })}
   </p>

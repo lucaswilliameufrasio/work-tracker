@@ -294,48 +294,62 @@ main.management section {
   margin-top: 32px;
 }
 
-.management-links {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
+.system-readout {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--border);
+}
+
+.system-readout .metric {
+  display: grid;
+  align-content: start;
   gap: 2px;
-  padding-block: 6px;
-  border-bottom: 1px solid var(--border);
+  margin: 0;
+  padding: 12px 14px;
   background: var(--surface);
 }
 
-.management-links a {
-  display: flex;
-  align-items: center;
-  min-height: var(--target);
-  padding: 4px 10px;
-  border-radius: var(--radius-control);
+.metric-label {
   color: var(--muted);
-  font-weight: 500;
-  text-decoration: none;
+  font-size: 0.8125rem;
 }
 
-.management-links a:hover {
-  color: var(--text);
-  background: var(--surface-hover);
+.metric-value {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
-.system-readout {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  overflow: hidden;
+/* A titled block of related state and operations inside a section. */
+.admin-group {
+  margin-top: 20px;
+  padding: 4px 16px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-panel);
 }
 
-.system-readout p {
+main.management .admin-group > h3 {
+  margin: 0 -16px 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+
+.admin-status {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-status p {
   margin: 0;
-  padding: 10px 12px;
-  box-shadow:
-    inset -1px 0 var(--border),
-    inset 0 -1px var(--border);
+  padding: 2px 0;
 }
 
 main.management label {
@@ -369,6 +383,62 @@ code {
   font-size: 0.9em;
 }
 
+/* Page header: page name, view links and the one primary action. */
+.page-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: var(--header-height);
+  margin: 0 calc(-1 * var(--pane-gutter)) 16px;
+  padding: 6px var(--pane-gutter);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+main.has-page-header {
+  padding-top: 0;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 0.9375rem;
+  letter-spacing: -0.005em;
+}
+
+.page-header h1:focus {
+  outline: none;
+}
+
+.page-header nav {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.page-header nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.page-header nav a:hover,
+.page-header nav a[aria-current='page'] {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
 footer {
   color: var(--muted);
   font-size: 0.75rem;
@@ -394,6 +464,15 @@ footer {
 
   :where(input:not([type='radio'], [type='checkbox']), select, textarea) {
     font-size: 1rem;
+  }
+
+  .page-header {
+    position: static;
+    padding-block: 8px;
+  }
+
+  .page-header h1 {
+    flex-basis: 100%;
   }
 }
 

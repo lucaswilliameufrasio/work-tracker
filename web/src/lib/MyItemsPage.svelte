@@ -42,8 +42,10 @@
   }
 </script>
 
-<main>
-  <h1>{m.my_items({}, { locale: $locale })}</h1>
+<main class="has-page-header">
+  <header class="page-header">
+    <h1>{m.my_items({}, { locale: $locale })}</h1>
+  </header>
   <p class="intro">
     {m.issues_currently_assigned_to_you_in_projects({}, { locale: $locale })}
   </p>

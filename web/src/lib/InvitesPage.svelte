@@ -397,8 +397,10 @@
   }
 </script>
 
-<main>
-  <h1>{m.invitations({}, { locale: $locale })}</h1>
+<main class="has-page-header">
+  <header class="page-header">
+    <h1>{m.invitations({}, { locale: $locale })}</h1>
+  </header>
   <p class="intro">
     {m.people_who_sign_in_through_muira_without({}, { locale: $locale })}
   </p>

@@ -84,20 +84,22 @@
   });
 </script>
 
-<main class="editor">
-  <h1 tabindex="-1" bind:this={heading}>
-    {m.edit_issue_text({}, { locale: $locale })}
-  </h1>
+<main class="editor has-page-header">
+  <header class="page-header">
+    <h1 tabindex="-1" bind:this={heading}>
+      {m.edit_issue_text({}, { locale: $locale })}
+    </h1>
+    <nav aria-label={m.issue_editing_navigation({}, { locale: $locale })}>
+      <a href="/projects">{m.my_projects({}, { locale: $locale })}</a
+      >{#if route !== undefined}<a
+          href={`/projects/${route.project}/issues/${route.number}`}
+          >{m.back_to_the_issue({}, { locale: $locale })}</a
+        >{/if}
+    </nav>
+  </header>
   <p class="intro">
     {m.only_the_title_and_description_can_be({}, { locale: $locale })}
   </p>
-  <nav aria-label={m.issue_editing_navigation({}, { locale: $locale })}>
-    <a href="/projects">{m.my_projects({}, { locale: $locale })}</a
-    >{#if route !== undefined}<a
-        href={`/projects/${route.project}/issues/${route.number}`}
-        >{m.back_to_the_issue({}, { locale: $locale })}</a
-      >{/if}
-  </nav>
   {#if view.type === 'idle' || view.type === 'loading'}
     <p role="status">
       {m.checking_your_session_access_and_issue_version(
@@ -258,22 +260,20 @@
 
 <style>
   .editor {
-    max-width: 44rem;
+    max-width: 52rem;
     width: 100%;
     min-width: 0;
     text-align: left;
   }
-  nav,
   section {
     margin-top: 1.5rem;
   }
-  nav,
   .choices {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem 1.25rem;
   }
-  a {
+  section a {
     color: var(--primary);
     display: inline-flex;
     align-items: center;

@@ -76,19 +76,21 @@
   });
 </script>
 
-<main class="creation">
-  <h1 tabindex="-1" bind:this={heading}>
-    {m.create_issue({}, { locale: $locale })}
-  </h1>
+<main class="creation has-page-header">
+  <header class="page-header">
+    <h1 tabindex="-1" bind:this={heading}>
+      {m.create_issue({}, { locale: $locale })}
+    </h1>
+    <nav aria-label={m.issue_creation_navigation({}, { locale: $locale })}>
+      <a href="/projects">{m.my_projects({}, { locale: $locale })}</a>
+      {#if project !== undefined}<a href={`/projects/${project}/issues`}
+          >{m.back_to_the_issue_list({}, { locale: $locale })}</a
+        >{/if}
+    </nav>
+  </header>
   <p class="intro">
     {m.issue_creation_is_under_development_your_member({}, { locale: $locale })}
   </p>
-  <nav aria-label={m.issue_creation_navigation({}, { locale: $locale })}>
-    <a href="/projects">{m.my_projects({}, { locale: $locale })}</a>
-    {#if project !== undefined}<a href={`/projects/${project}/issues`}
-        >{m.back_to_the_issue_list({}, { locale: $locale })}</a
-      >{/if}
-  </nav>
   {#if view.type === 'idle' || view.type === 'checking'}
     <p role="status">
       {m.checking_your_session_and_access({}, { locale: $locale })}
@@ -174,21 +176,15 @@
 
 <style>
   .creation {
-    max-width: 44rem;
+    max-width: 52rem;
     width: 100%;
     min-width: 0;
     text-align: left;
   }
-  nav,
   section {
     margin-top: 1.5rem;
   }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.25rem;
-  }
-  a {
+  section a {
     color: var(--primary);
     display: inline-flex;
     align-items: center;

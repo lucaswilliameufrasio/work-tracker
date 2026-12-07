@@ -91,8 +91,10 @@
   });
 </script>
 
-<main class="sessions" bind:this={container}>
-  <h1>{m.my_sessions({}, { locale: $locale })}</h1>
+<main class="sessions has-page-header" bind:this={container}>
+  <header class="page-header">
+    <h1>{m.my_sessions({}, { locale: $locale })}</h1>
+  </header>
   <p class="intro">
     {m.review_your_active_sessions_and_end_any({}, { locale: $locale })}
   </p>
