@@ -879,5 +879,14 @@
   "entry_closed_hint": "Para entrar pelo navegador, inicie o servidor com --browser-origin apontando para o endereço HTTPS desta instalação.",
   "setup_first_title": "Termine o setup primeiro",
   "setup_first_body": "Esta instalação ainda não foi configurada. Os projetos, os itens e a administração aparecem depois do setup.",
-  "go_to_setup": "Ir para o setup"
+  "go_to_setup": "Ir para o setup",
+  "admin_access_title": "Acesso e cadastro",
+  "admin_replication_title": "Replicação",
+  "command_palette_open": "Ir para…",
+  "command_palette_title": "Comandos",
+  "command_palette_placeholder": "Digite um comando ou projeto",
+  "command_palette_empty": "Nenhum comando encontrado.",
+  "command_palette_help": "↑ ↓ escolhe, Enter abre, Esc fecha. Fora de um campo: ? abre esta lista e {keys} também.",
+  "command_group_navigation": "Navegação",
+  "command_group_project": "Este projeto"
 }

@@ -879,5 +879,14 @@
   "entry_closed_hint": "To sign in from the browser, start the server with --browser-origin set to this installation’s HTTPS address.",
   "setup_first_title": "Finish setup first",
   "setup_first_body": "This installation is not set up yet. Projects, items and administration appear after setup.",
-  "go_to_setup": "Go to setup"
+  "go_to_setup": "Go to setup",
+  "admin_access_title": "Access and sign-up",
+  "admin_replication_title": "Replication",
+  "command_palette_open": "Go to…",
+  "command_palette_title": "Commands",
+  "command_palette_placeholder": "Type a command or project",
+  "command_palette_empty": "No matching command.",
+  "command_palette_help": "↑ ↓ to choose, Enter to open, Esc to close. Outside a field, ? opens this list, and so does {keys}.",
+  "command_group_navigation": "Navigation",
+  "command_group_project": "This project"
 }

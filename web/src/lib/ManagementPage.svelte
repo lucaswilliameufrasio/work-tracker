@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatBytes, formatMilliseconds } from './quantity';
   import PersonAvatar from './PersonAvatar.svelte';
   import ActivityEmailPreferences from './ActivityEmailPreferences.svelte';
   import { onMount } from 'svelte';
@@ -1202,8 +1203,28 @@
   }
 </script>
 
-<main class="management">
-  <h1>{m.administration({}, { locale: $locale })}</h1>
+<main class="management has-page-header">
+  <header class="page-header">
+    <h1>{m.administration({}, { locale: $locale })}</h1>
+    {#if view.type === 'ready' || view.type === 'working'}
+      <nav aria-label={m.administration({}, { locale: $locale })}>
+        <a href="#overview-title">{m.installation({}, { locale: $locale })}</a>
+        <a href="#jobs-title">{m.job_queue({}, { locale: $locale })}</a>
+        <a href="#people-title">{m.people({}, { locale: $locale })}</a>
+        <a href="#projects-title">{m.projects({}, { locale: $locale })}</a>
+        <a href="#mail-title">Email</a>
+        <a href="#access-title"
+          >{m.admin_access_title({}, { locale: $locale })}</a
+        >
+        <a href="#replication-title"
+          >{m.admin_replication_title({}, { locale: $locale })}</a
+        >
+        <a href="#audit-title"
+          >{m.recent_audit_activity({}, { locale: $locale })}</a
+        >
+      </nav>
+    {/if}
+  </header>
   <p class="intro">
     {m.manage_this_installation_organization_owners_without_installation(
       {},
@@ -1231,19 +1252,12 @@
     {@const panel = view.panel}
     {@const busy = view.type === 'working'}
     {@const unavailable = m.unavailable({}, { locale: $locale })}
-    <nav
-      class="management-links"
-      aria-label={m.administration({}, { locale: $locale })}
-    >
-      <a href="#overview-title">{m.installation({}, { locale: $locale })}</a>
-      <a href="#jobs-title">{m.job_queue({}, { locale: $locale })}</a>
-      <a href="#people-title">{m.people({}, { locale: $locale })}</a>
-      <a href="#projects-title">{m.projects({}, { locale: $locale })}</a>
-      <a href="#mail-title">Email</a>
-      <a href="#audit-title"
-        >{m.recent_audit_activity({}, { locale: $locale })}</a
-      >
-    </nav>
+    {@const bytes = (value: number | undefined) =>
+      value === undefined ? unavailable : formatBytes(value, $locale)}
+    {@const exactBytes = (value: number | undefined) =>
+      value === undefined
+        ? undefined
+        : `${value.toLocaleString($locale)} bytes`}
     {#if panel.notice !== undefined}
       <p class="notice" role="status">{panel.notice($locale)}</p>
     {/if}
@@ -1251,157 +1265,139 @@
     <section aria-labelledby="overview-title">
       <h2 id="overview-title">{m.installation({}, { locale: $locale })}</h2>
       <div class="system-readout">
-        <p>
-          {m.available_space_on_the_database_volume({}, { locale: $locale })}
-          {panel.databaseAvailableBytes === undefined
-            ? unavailable
-            : `${panel.databaseAvailableBytes.toLocaleString($locale)} bytes`}.
-        </p>
-        <p>
-          {m.sqlite_file({}, { locale: $locale })}
-          {panel.databaseBytes?.toLocaleString($locale) ??
-            unavailable}{panel.databaseBytes === undefined ? '' : ' bytes'} · WAL:
-          {panel.walBytes?.toLocaleString($locale) ??
-            unavailable}{panel.walBytes === undefined ? '' : ' bytes'}.
-        </p>
+        {#snippet metric(label: string, value: string, exact?: string)}
+          <p class="metric">
+            <span class="metric-label">{label}</span>
+            <span class="metric-value" title={exact}>{value}</span>
+          </p>
+        {/snippet}
+        {@render metric(
+          m.available_space_on_the_database_volume({}, { locale: $locale }),
+          bytes(panel.databaseAvailableBytes),
+          exactBytes(panel.databaseAvailableBytes),
+        )}
+        {@render metric(
+          m.sqlite_file({}, { locale: $locale }),
+          `${bytes(panel.databaseBytes)} · WAL: ${bytes(panel.walBytes)}`,
+        )}
         {#if panel.version && panel.uptimeSeconds !== undefined}
-          {#if panel.apiConcurrencyLimit !== undefined}
-            <p>
-              {m.concurrent_api_request_limit({}, { locale: $locale })}
-              {panel.apiConcurrencyLimit.toLocaleString($locale)}.
-            </p>
-          {/if}
-          {#if panel.apiConcurrencyRejections !== undefined}
-            <p>
-              {m.requests_rejected_by_the_api_concurrency_limit(
-                {},
-                { locale: $locale },
-              )}
-              {panel.apiConcurrencyRejections.toLocaleString($locale)}.
-            </p>
-          {/if}
-          {#if panel.sqliteBusyWriteStarts !== undefined}
-            <p>
-              {m.writes_that_could_not_start_because_sqlite(
-                {},
-                { locale: $locale },
-              )}
-              {panel.sqliteBusyWriteStarts.toLocaleString($locale)}.
-            </p>
-          {/if}
           {#if panel.processRssBytes !== undefined}
-            <p>
-              {m.process_resident_memory({}, { locale: $locale })}
-              {panel.processRssBytes.toLocaleString($locale)} bytes.
-            </p>
+            {@render metric(
+              m.process_resident_memory({}, { locale: $locale }),
+              bytes(panel.processRssBytes),
+              exactBytes(panel.processRssBytes),
+            )}
           {/if}
           {#if panel.processCpuMilliseconds !== undefined}
-            <p>
-              {m.total_process_cpu_time({}, { locale: $locale })}
-              {panel.processCpuMilliseconds.toLocaleString($locale)} ms.
-            </p>
+            {@render metric(
+              m.total_process_cpu_time({}, { locale: $locale }),
+              formatMilliseconds(panel.processCpuMilliseconds, $locale),
+            )}
           {/if}
-          <p>
-            {m.puxiri_version({}, { locale: $locale })}
-            {panel.version} · {m.uptime({}, { locale: $locale })}
-            {Math.floor(panel.uptimeSeconds / 3600).toLocaleString($locale)} h {(
-              Math.floor(panel.uptimeSeconds / 60) % 60
-            ).toLocaleString($locale)} min.
-          </p>
-        {/if}
-      </div>
-      {#if panel.activeCaptcha}
-        {@const { provider, hostname, flows, revision } = panel.activeCaptcha}
-        {@const flowLabels = {
-          signup: m.registration({}, { locale: $locale }),
-          recovery: m.password_recovery({}, { locale: $locale }),
-          login: m.suspicious_sign_in({}, { locale: $locale }),
-        }}
-        <p>
-          {m.active_captcha_on({ provider, hostname }, { locale: $locale })}
-          {m.configured_flows({}, { locale: $locale })}
-          {flows.map((flow) => flowLabels[flow]).join(', ')}.
-          {m.active_revision({}, { locale: $locale })} <code>{revision}</code>.
-        </p>
-        {#if panel.lastCaptchaChange}
-          <button
-            type="button"
-            disabled={busy}
-            onclick={() => {
-              if (
-                panel.activeCaptcha &&
-                panel.lastCaptchaChange &&
-                globalThis.confirm(
-                  m.disable_captcha_for_all_protected_flows(
-                    {},
-                    { locale: $locale },
-                  ),
-                )
-              ) {
-                void mutate(
-                  'captcha',
-                  '/api/v1/admin/captcha/disable',
-                  {
-                    revision: panel.activeCaptcha.revision,
-                    expected_change: panel.lastCaptchaChange.changeNumber,
-                  },
-                  (language) =>
-                    m.captcha_was_disabled_for_all_flows(
-                      {},
-                      { locale: language },
-                    ),
-                );
-              }
-            }}>{m.disable_captcha({}, { locale: $locale })}</button
-          >
-        {/if}
-      {:else}
-        <p>{m.captcha_is_disabled({}, { locale: $locale })}</p>
-      {/if}
-      {#if panel.captchaDraft}
-        {@const { provider, hostname, tested, revision } = panel.captchaDraft}
-        <p>
-          {m.captcha_draft_on({ provider, hostname }, { locale: $locale })}
-          ({tested
-            ? m.tested({}, { locale: $locale })
-            : m.awaiting_testing({}, { locale: $locale })}).
-          {m.revision({}, { locale: $locale })}
-          <code>{revision}</code>.
-        </p>
-        {#if panel.captchaDraft.tested}
-          <fieldset disabled={busy}>
-            <legend
-              >{m.flows_to_enable_with_this_revision(
+          {#if panel.apiConcurrencyLimit !== undefined}
+            {@render metric(
+              m.concurrent_api_request_limit({}, { locale: $locale }),
+              panel.apiConcurrencyLimit.toLocaleString($locale),
+            )}
+          {/if}
+          {#if panel.apiConcurrencyRejections !== undefined}
+            {@render metric(
+              m.requests_rejected_by_the_api_concurrency_limit(
                 {},
                 { locale: $locale },
-              )}</legend
-            >
-            <label
-              ><input
-                type="checkbox"
-                bind:checked={signupFlow}
-              />{m.registration_2({}, { locale: $locale })}</label
-            >
-            <label
-              ><input
-                type="checkbox"
-                bind:checked={recoveryFlow}
-              />{m.password_recovery_2({}, { locale: $locale })}</label
-            >
-            <label
-              ><input
-                type="checkbox"
-                bind:checked={loginFlow}
-              />{m.suspicious_sign_in_2({}, { locale: $locale })}</label
-            >
+              ),
+              panel.apiConcurrencyRejections.toLocaleString($locale),
+            )}
+          {/if}
+          {#if panel.sqliteBusyWriteStarts !== undefined}
+            {@render metric(
+              m.writes_that_could_not_start_because_sqlite(
+                {},
+                { locale: $locale },
+              ),
+              panel.sqliteBusyWriteStarts.toLocaleString($locale),
+            )}
+          {/if}
+          {@render metric(
+            m.puxiri_version({}, { locale: $locale }),
+            `${panel.version} · ${m.uptime({}, { locale: $locale })} ${Math.floor(
+              panel.uptimeSeconds / 3600,
+            ).toLocaleString($locale)} h ${(
+              Math.floor(panel.uptimeSeconds / 60) % 60
+            ).toLocaleString($locale)} min`,
+          )}
+        {/if}
+      </div>
+      <div class="admin-group" role="group" aria-labelledby="access-title">
+        <h3 id="access-title">
+          {m.admin_access_title({}, { locale: $locale })}
+        </h3>
+        <div class="admin-status">
+          <p>
+            {m.registration_3({}, { locale: $locale })}
+            {panel.registrationMode === 'open'
+              ? m.open_with_approval_2({}, { locale: $locale })
+              : panel.registrationMode === 'invite_only'
+                ? m.invite_only_2({}, { locale: $locale })
+                : m.suspended({}, { locale: $locale })}.
+          </p>
+          <p>
+            {m.disposable_domain_list({}, { locale: $locale })}
+            {#if panel.disposableVersion === undefined}{m.no_list_imported(
+                {},
+                { locale: $locale },
+              )}{:else}
+              {@const count = panel.disposableCount.toLocaleString($locale)}
+              {m.version(
+                {
+                  disposableVersion: panel.disposableVersion,
+                  count,
+                  value: panel.disposableCount === 1 ? 'domain' : 'domains',
+                },
+                { locale: $locale },
+              )}{/if}.
+          </p>
+          <p>
+            {m.sign_in({}, { locale: $locale })}
+            {#if panel.loginSource === 'muira'}
+              Muira
+            {:else if panel.loginSource === 'puxiri'}
+              Puxiri
+            {:else}
+              {m.not_selected_yet({}, { locale: $locale })}
+            {/if}
+          </p>
+          <p>
+            Email:
+            {panel.mailConfigured
+              ? m.one_sender_configured({}, { locale: $locale })
+              : m.no_sender({}, { locale: $locale })}
+          </p>
+        </div>
+        {#if panel.activeCaptcha}
+          {@const { provider, hostname, flows, revision } = panel.activeCaptcha}
+          {@const flowLabels = {
+            signup: m.registration({}, { locale: $locale }),
+            recovery: m.password_recovery({}, { locale: $locale }),
+            login: m.suspicious_sign_in({}, { locale: $locale }),
+          }}
+          <p>
+            {m.active_captcha_on({ provider, hostname }, { locale: $locale })}
+            {m.configured_flows({}, { locale: $locale })}
+            {flows.map((flow) => flowLabels[flow]).join(', ')}.
+            {m.active_revision({}, { locale: $locale })}
+            <code>{revision}</code>.
+          </p>
+          {#if panel.lastCaptchaChange}
             <button
               type="button"
-              disabled={!(signupFlow || recoveryFlow || loginFlow)}
+              disabled={busy}
               onclick={() => {
                 if (
-                  panel.captchaDraft &&
+                  panel.activeCaptcha &&
+                  panel.lastCaptchaChange &&
                   globalThis.confirm(
-                    m.replace_the_active_configuration_with_the_selected(
+                    m.disable_captcha_for_all_protected_flows(
                       {},
                       { locale: $locale },
                     ),
@@ -1409,495 +1405,532 @@
                 ) {
                   void mutate(
                     'captcha',
-                    '/api/v1/admin/captcha/activate',
+                    '/api/v1/admin/captcha/disable',
                     {
-                      revision: panel.captchaDraft.revision,
-                      expected_change:
-                        panel.lastCaptchaChange?.changeNumber ?? 0,
-                      flows: {
-                        signup: signupFlow,
-                        recovery: recoveryFlow,
-                        login: loginFlow,
-                      },
+                      revision: panel.activeCaptcha.revision,
+                      expected_change: panel.lastCaptchaChange.changeNumber,
                     },
                     (language) =>
-                      m.captcha_revision_activated({}, { locale: language }),
+                      m.captcha_was_disabled_for_all_flows(
+                        {},
+                        { locale: language },
+                      ),
                   );
                 }
-              }}>{m.activate_tested_revision({}, { locale: $locale })}</button
+              }}>{m.disable_captcha({}, { locale: $locale })}</button
             >
-          </fieldset>
+          {/if}
         {:else}
+          <p>{m.captcha_is_disabled({}, { locale: $locale })}</p>
+        {/if}
+        {#if panel.captchaDraft}
+          {@const { provider, hostname, tested, revision } = panel.captchaDraft}
+          <p>
+            {m.captcha_draft_on({ provider, hostname }, { locale: $locale })}
+            ({tested
+              ? m.tested({}, { locale: $locale })
+              : m.awaiting_testing({}, { locale: $locale })}).
+            {m.revision({}, { locale: $locale })}
+            <code>{revision}</code>.
+          </p>
+          {#if panel.captchaDraft.tested}
+            <fieldset disabled={busy}>
+              <legend
+                >{m.flows_to_enable_with_this_revision(
+                  {},
+                  { locale: $locale },
+                )}</legend
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  bind:checked={signupFlow}
+                />{m.registration_2({}, { locale: $locale })}</label
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  bind:checked={recoveryFlow}
+                />{m.password_recovery_2({}, { locale: $locale })}</label
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  bind:checked={loginFlow}
+                />{m.suspicious_sign_in_2({}, { locale: $locale })}</label
+              >
+              <button
+                type="button"
+                disabled={!(signupFlow || recoveryFlow || loginFlow)}
+                onclick={() => {
+                  if (
+                    panel.captchaDraft &&
+                    globalThis.confirm(
+                      m.replace_the_active_configuration_with_the_selected(
+                        {},
+                        { locale: $locale },
+                      ),
+                    )
+                  ) {
+                    void mutate(
+                      'captcha',
+                      '/api/v1/admin/captcha/activate',
+                      {
+                        revision: panel.captchaDraft.revision,
+                        expected_change:
+                          panel.lastCaptchaChange?.changeNumber ?? 0,
+                        flows: {
+                          signup: signupFlow,
+                          recovery: recoveryFlow,
+                          login: loginFlow,
+                        },
+                      },
+                      (language) =>
+                        m.captcha_revision_activated({}, { locale: language }),
+                    );
+                  }
+                }}>{m.activate_tested_revision({}, { locale: $locale })}</button
+              >
+            </fieldset>
+          {:else}
+            <form
+              onsubmit={(event) => {
+                event.preventDefault();
+                if (panel.captchaDraft)
+                  void mutate(
+                    'captcha',
+                    '/api/v1/admin/captcha/test',
+                    {
+                      revision: panel.captchaDraft.revision,
+                      response: testResponse,
+                    },
+                    (language) =>
+                      m.draft_tested_activate_it_separately(
+                        {},
+                        { locale: language },
+                      ),
+                  );
+                testResponse = '';
+              }}
+            >
+              <label
+                >{m.widget_test_response({}, { locale: $locale })}<input
+                  type="password"
+                  required
+                  autocomplete="off"
+                  bind:value={testResponse}
+                /></label
+              >
+              <p>
+                {m.use_a_fresh_response_obtained_on(
+                  { hostname },
+                  { locale: $locale },
+                )}
+                {#if provider === 'turnstile'}
+                  {m.for_turnstile_use_the_action({}, { locale: $locale })}
+                  <code>config_test</code>.{/if}
+              </p>
+              <button type="submit" disabled={busy || !testResponse}
+                >{m.test_captcha_revision({}, { locale: $locale })}</button
+              >
+            </form>
+          {/if}
+        {:else}
+          <p>
+            {m.no_captcha_draft_is_configured({}, { locale: $locale })}
+          </p>
+        {/if}
+        <details>
+          <summary
+            >{m.configure_a_captcha_draft({}, { locale: $locale })}</summary
+          >
           <form
             onsubmit={(event) => {
               event.preventDefault();
-              if (panel.captchaDraft)
-                void mutate(
-                  'captcha',
-                  '/api/v1/admin/captcha/test',
-                  {
-                    revision: panel.captchaDraft.revision,
-                    response: testResponse,
-                  },
-                  (language) =>
-                    m.draft_tested_activate_it_separately(
-                      {},
-                      { locale: language },
-                    ),
-                );
-              testResponse = '';
+              void mutate(
+                'captcha',
+                '/api/v1/admin/captcha/draft',
+                {
+                  provider: captchaProvider,
+                  hostname: captchaHost,
+                  sitekey: captchaSiteKey,
+                  secret: captchaSecret,
+                  expected_revision: panel.captchaDraft?.revision,
+                },
+                (language) =>
+                  m.draft_saved_test_the_new_revision_before(
+                    {},
+                    { locale: language },
+                  ),
+              );
+              captchaSecret = '';
             }}
           >
             <label
-              >{m.widget_test_response({}, { locale: $locale })}<input
-                type="password"
+              >{m.challenge_provider({}, { locale: $locale })}<select
+                bind:value={captchaProvider}
+                ><option value="turnstile">Turnstile</option><option
+                  value="hcaptcha">hCaptcha</option
+                ><option value="recaptcha_v2">reCAPTCHA v2</option></select
+              ></label
+            >
+            <label
+              >{m.challenge_hostname({}, { locale: $locale })}<input
                 required
-                autocomplete="off"
-                bind:value={testResponse}
+                bind:value={captchaHost}
               /></label
             >
-            <p>
-              {m.use_a_fresh_response_obtained_on(
-                { hostname },
-                { locale: $locale },
-              )}
-              {#if provider === 'turnstile'}
-                {m.for_turnstile_use_the_action({}, { locale: $locale })}
-                <code>config_test</code>.{/if}
-            </p>
-            <button type="submit" disabled={busy || !testResponse}
-              >{m.test_captcha_revision({}, { locale: $locale })}</button
+            <label
+              >{m.widget_site_key({}, { locale: $locale })}<input
+                required
+                maxlength="256"
+                bind:value={captchaSiteKey}
+              /></label
+            >
+            <label
+              >{m.captcha_provider_secret({}, { locale: $locale })}<input
+                required
+                type="password"
+                autocomplete="new-password"
+                maxlength="4096"
+                bind:value={captchaSecret}
+              /></label
+            >
+            <button type="submit" disabled={busy}
+              >{m.save_captcha_draft({}, { locale: $locale })}</button
             >
           </form>
+        </details>
+        {#if panel.lastCaptchaChange}
+          {@const change = panel.lastCaptchaChange}
+          {@const actionLabel = {
+            activate: m.activation({}, { locale: $locale }),
+            disable: m.deactivation({}, { locale: $locale }),
+            rollback: m.rollback({}, { locale: $locale }),
+          }[change.action]}
+          {@const originLabel = {
+            cli: m.local_cli({}, { locale: $locale }),
+            panel: m.admin_panel({}, { locale: $locale }),
+            unknown: m.not_recorded({}, { locale: $locale }),
+          }[change.origin]}
+          <p>
+            {m.last_captcha_change_on({ actionLabel }, { locale: $locale })}
+            <time datetime={change.changedAt}
+              >{new Date(change.changedAt).toLocaleString($locale)}</time
+            >. {m.change_no({}, { locale: $locale })}
+            {change.changeNumber}. {m.revision({}, { locale: $locale })}
+            <code>{change.revision}</code>. {m.source({}, { locale: $locale })}
+            {originLabel}.
+            {#if change.actorId}{m.administrator_id({}, { locale: $locale })}
+              <code>{change.actorId}</code>.{/if}
+          </p>
+          {#if panel.lastCaptchaChange.rollbackAvailable}
+            <button
+              type="button"
+              disabled={busy}
+              onclick={() => {
+                if (
+                  panel.lastCaptchaChange &&
+                  globalThis.confirm(
+                    m.restore_the_provider_and_flows_from_the(
+                      {},
+                      { locale: $locale },
+                    ),
+                  )
+                ) {
+                  void mutate(
+                    'captcha',
+                    '/api/v1/admin/captcha/rollback',
+                    {
+                      revision: panel.lastCaptchaChange.revision,
+                      expected_change: panel.lastCaptchaChange.changeNumber,
+                    },
+                    (language) =>
+                      m.the_previous_captcha_configuration_was_restored(
+                        {},
+                        { locale: language },
+                      ),
+                  );
+                }
+              }}
+              >{m.restore_previous_captcha_configuration(
+                {},
+                { locale: $locale },
+              )}</button
+            >
+          {/if}
         {/if}
-      {:else}
-        <p>
-          {m.no_captcha_draft_is_configured({}, { locale: $locale })}
-        </p>
-      {/if}
-      <details>
-        <summary>{m.configure_a_captcha_draft({}, { locale: $locale })}</summary
-        >
         <form
           onsubmit={(event) => {
             event.preventDefault();
             void mutate(
-              'captcha',
-              '/api/v1/admin/captcha/draft',
-              {
-                provider: captchaProvider,
-                hostname: captchaHost,
-                sitekey: captchaSiteKey,
-                secret: captchaSecret,
-                expected_revision: panel.captchaDraft?.revision,
-              },
+              'registration',
+              '/api/v1/admin/registration/mode',
+              { mode: nextMode, expected_mode: panel.registrationMode },
               (language) =>
-                m.draft_saved_test_the_new_revision_before(
-                  {},
-                  { locale: language },
-                ),
+                m.registration_mode_updated({}, { locale: language }),
             );
-            captchaSecret = '';
+            nextMode = '';
           }}
         >
           <label
-            >{m.challenge_provider({}, { locale: $locale })}<select
-              bind:value={captchaProvider}
-              ><option value="turnstile">Turnstile</option><option
-                value="hcaptcha">hCaptcha</option
-              ><option value="recaptcha_v2">reCAPTCHA v2</option></select
-            ></label
-          >
-          <label
-            >{m.challenge_hostname({}, { locale: $locale })}<input
+            >{m.new_registration_mode({}, { locale: $locale })}<select
               required
-              bind:value={captchaHost}
-            /></label
+              bind:value={nextMode}
+            >
+              <option value="" disabled
+                >{m.choose_a_mode({}, { locale: $locale })}</option
+              >
+              <option value="invite_only"
+                >{m.invite_only({}, { locale: $locale })}</option
+              >
+              <option
+                value="open"
+                disabled={panel.loginSource === 'puxiri' &&
+                  !panel.mailConfigured}
+                >{m.open_with_approval({}, { locale: $locale })}</option
+              >
+              <option value="disabled"
+                >{m.suspend_registration_and_invitations(
+                  {},
+                  { locale: $locale },
+                )}</option
+              >
+            </select></label
           >
-          <label
-            >{m.widget_site_key({}, { locale: $locale })}<input
-              required
-              maxlength="256"
-              bind:value={captchaSiteKey}
-            /></label
-          >
-          <label
-            >{m.captcha_provider_secret({}, { locale: $locale })}<input
-              required
-              type="password"
-              autocomplete="new-password"
-              maxlength="4096"
-              bind:value={captchaSecret}
-            /></label
-          >
-          <button type="submit" disabled={busy}
-            >{m.save_captcha_draft({}, { locale: $locale })}</button
+          <button
+            type="submit"
+            disabled={busy || !nextMode || nextMode === panel.registrationMode}
+            >{m.change_registration_mode({}, { locale: $locale })}</button
           >
         </form>
-      </details>
-      {#if panel.lastCaptchaChange}
-        {@const change = panel.lastCaptchaChange}
-        {@const actionLabel = {
-          activate: m.activation({}, { locale: $locale }),
-          disable: m.deactivation({}, { locale: $locale }),
-          rollback: m.rollback({}, { locale: $locale }),
-        }[change.action]}
-        {@const originLabel = {
-          cli: m.local_cli({}, { locale: $locale }),
-          panel: m.admin_panel({}, { locale: $locale }),
-          unknown: m.not_recorded({}, { locale: $locale }),
-        }[change.origin]}
+        <form
+          onsubmit={(event) => {
+            event.preventDefault();
+            void mutate(
+              'domain',
+              '/api/v1/admin/registration/domain',
+              { domain, action: domainAction },
+              (language) => m.policy_checked({}, { locale: language }),
+            );
+          }}
+        >
+          <label
+            >{m.registration_domain({}, { locale: $locale })}<input
+              required
+              maxlength="254"
+              bind:value={domain}
+              placeholder={m.example_org({}, { locale: $locale })}
+            /></label
+          >
+          <label
+            >{m.domain_action({}, { locale: $locale })}<select
+              bind:value={domainAction}
+              ><option value="check"
+                >{m.check_effective_rule({}, { locale: $locale })}</option
+              ><option value="deny"
+                >{m.block_new_accounts({}, { locale: $locale })}</option
+              ><option value="allow"
+                >{m.allow_new_accounts({}, { locale: $locale })}</option
+              ><option value="remove"
+                >{m.remove_explicit_rule({}, { locale: $locale })}</option
+              ></select
+            ></label
+          >
+          <button disabled={busy} type="submit"
+            >{domainAction === 'check'
+              ? m.check_domain({}, { locale: $locale })
+              : m.apply_rule({}, { locale: $locale })}</button
+          >
+        </form>
+      </div>
+      <div class="admin-group" role="group" aria-labelledby="replication-title">
+        <h3 id="replication-title">
+          {m.admin_replication_title({}, { locale: $locale })}
+        </h3>
         <p>
-          {m.last_captcha_change_on({ actionLabel }, { locale: $locale })}
-          <time datetime={change.changedAt}
-            >{new Date(change.changedAt).toLocaleString($locale)}</time
-          >. {m.change_no({}, { locale: $locale })}
-          {change.changeNumber}. {m.revision({}, { locale: $locale })}
-          <code>{change.revision}</code>. {m.source({}, { locale: $locale })}
-          {originLabel}.
-          {#if change.actorId}{m.administrator_id({}, { locale: $locale })}
-            <code>{change.actorId}</code>.{/if}
+          {m.replication({}, { locale: $locale })}
+          {#if panel.replication.generationUnavailable}
+            {m.local_generation_unavailable_check_the_replication_directory(
+              {},
+              { locale: $locale },
+            )}
+          {:else if panel.replication.snapshot}
+            {m.snapshot_available({}, { locale: $locale })}{panel.replication
+              .txid === undefined
+              ? ''
+              : m.point({ txid: panel.replication.txid }, { locale: $locale })}
+          {:else}
+            {m.no_snapshot_yet({}, { locale: $locale })}
+          {/if}
         </p>
-        {#if panel.lastCaptchaChange.rollbackAvailable}
+        <p>
+          {m.automatic_capture({}, { locale: $locale })}
+          {#if panel.replication.captureIntervalSeconds === undefined}
+            {m.off_use_the_button_below_to_capture({}, { locale: $locale })}
+          {:else}
+            {@const interval = intervalLabel(
+              panel.replication.captureIntervalSeconds,
+              $locale,
+            )}
+            {m.every({ interval }, { locale: $locale })}
+          {/if}
+        </p>
+        {#if panel.replication.localCaptureFailed}
+          <p>
+            {m.the_last_local_capture_failed_check_the({}, { locale: $locale })}
+          </p>
+        {/if}
+        <p>
+          {m.generations_a_new_one_every({}, { locale: $locale })}
+          {panel.replication.generationHours.toLocaleString($locale)} h{#if panel.replication.generationStartedAt !== undefined}{@const startedAt =
+              new Date(panel.replication.generationStartedAt).toLocaleString(
+                $locale,
+              )}{m.current_since({ startedAt }, { locale: $locale })}{/if}.
+          {m.only_the_current_generation_is_kept_here(
+            {},
+            { locale: $locale },
+          )}{#if panel.replication.remote === undefined}.{:else}
+            {@const retained = panel.replication.retainedGenerations}
+            {@const count = retained.toLocaleString($locale)}
+            {m.s3_retention_keeps_published_visible_starting_with(
+              { count, value: retained === 1 ? 'generation' : 'generations' },
+              { locale: $locale },
+            )}{/if}
+        </p>
+        <p>
+          {m.available_space_on_the_local_replica_volume(
+            {},
+            { locale: $locale },
+          )}
+          {panel.replication.availableBytes === undefined
+            ? unavailable
+            : formatBytes(panel.replication.availableBytes, $locale)}.
+        </p>
+        {#if panel.replication.remote === undefined}
+          <p>S3: {m.not_configured({}, { locale: $locale })}</p>
+          {#if panel.replication.sameFilesystem}
+            <p class="hint">
+              {m.the_replica_is_on_the_same_filesystem({}, { locale: $locale })}
+              <code>PUXIRI_REPLICATION_DIR</code>
+              {m.to_another_disk_or_configure({}, { locale: $locale })}
+              <code>PUXIRI_REPLICATION_S3_BUCKET</code>.
+            </p>
+          {/if}
+        {:else}
+          <p>
+            S3: <code>{panel.replication.remote.location}</code>
+            {panel.replication.remote.acknowledgedTxid === undefined
+              ? m.no_uploads_confirmed({}, { locale: $locale })
+              : m.confirmed_through_point(
+                  {
+                    acknowledgedTxid: panel.replication.remote.acknowledgedTxid,
+                  },
+                  { locale: $locale },
+                )}
+            {#if panel.replication.remote.acknowledgedAgeSeconds !== undefined}
+              {@const minutes = Math.floor(
+                panel.replication.remote.acknowledgedAgeSeconds / 60,
+              ).toLocaleString($locale)}
+              {m.last_confirmed_min_ago({ minutes }, { locale: $locale })}
+            {/if}
+            {#if panel.replication.remote.uploadFailed}
+              {m.the_last_upload_failed({}, { locale: $locale })}
+            {/if}
+            {#if panel.replication.remote.retentionFailed}
+              {m.retention_failed_it_will_be_retried_after(
+                {},
+                { locale: $locale },
+              )}
+            {/if}
+          </p>
+          {#if panel.replication.generationId && panel.replication.remote.acknowledgedTxid}
+            <p>
+              {m.confirmed_restore_point_for_the_cli({}, { locale: $locale })}
+              <code
+                >--generation {panel.replication.generationId} --txid {panel
+                  .replication.remote.acknowledgedTxid}</code
+              >
+            </p>
+          {/if}
+          <p>
+            Endpoint: <code
+              >{panel.replication.remote.endpoint ??
+                m.aws_default({}, { locale: $locale })}</code
+            >
+            · {m.region({}, { locale: $locale })}
+            {panel.replication.remote.region} · {panel.replication.remote
+              .pathStyle
+              ? m.path_style_bucket_addressing({}, { locale: $locale })
+              : m.virtual_hosted_style_bucket_addressing(
+                  {},
+                  { locale: $locale },
+                )} ·
+            {m.timeout_per_operation({}, { locale: $locale })}
+            {panel.replication.remote.timeoutSeconds.toLocaleString($locale)} s.
+          </p>
+          <p class="hint">
+            {m.in_versioned_buckets_removing_a_generation_does(
+              {},
+              { locale: $locale },
+            )}
+          </p>
+        {/if}
+        <p class="hint">
+          {#if panel.replication.remote === undefined}
+            {m.the_capture_is_stored_only_on_this({}, { locale: $locale })}
+          {:else}
+            {m.each_capture_is_also_uploaded_to_s3({}, { locale: $locale })}
+          {/if}
+          {m.replication_is_not_guaranteed_to_survive_a(
+            {},
+            { locale: $locale },
+          )}
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onclick={() =>
+            void mutate(
+              'capture',
+              '/api/v1/admin/replication/capture',
+              {},
+              (language) => m.capture_saved({}, { locale: language }),
+            )}
+        >
+          {m.capture_now({}, { locale: $locale })}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onclick={() =>
+            void mutate(
+              'restore',
+              '/api/v1/admin/replication/restore',
+              {},
+              (language) => m.copy_saved({}, { locale: language }),
+            )}
+        >
+          {m.restore_to_a_new_file({}, { locale: $locale })}
+        </button>
+        {#if panel.replication.remote !== undefined}
+          {@const generation = panel.replication.generationId}
+          {@const txid = panel.replication.remote.acknowledgedTxid}
           <button
             type="button"
             disabled={busy}
-            onclick={() => {
-              if (
-                panel.lastCaptchaChange &&
-                globalThis.confirm(
-                  m.restore_the_provider_and_flows_from_the(
-                    {},
-                    { locale: $locale },
-                  ),
-                )
-              ) {
-                void mutate(
-                  'captcha',
-                  '/api/v1/admin/captcha/rollback',
-                  {
-                    revision: panel.lastCaptchaChange.revision,
-                    expected_change: panel.lastCaptchaChange.changeNumber,
-                  },
-                  (language) =>
-                    m.the_previous_captcha_configuration_was_restored(
-                      {},
-                      { locale: language },
-                    ),
-                );
-              }
-            }}
-            >{m.restore_previous_captcha_configuration(
-              {},
-              { locale: $locale },
-            )}</button
-          >
-        {/if}
-      {/if}
-      <form
-        onsubmit={(event) => {
-          event.preventDefault();
-          void mutate(
-            'registration',
-            '/api/v1/admin/registration/mode',
-            { mode: nextMode, expected_mode: panel.registrationMode },
-            (language) => m.registration_mode_updated({}, { locale: language }),
-          );
-          nextMode = '';
-        }}
-      >
-        <label
-          >{m.new_registration_mode({}, { locale: $locale })}<select
-            required
-            bind:value={nextMode}
-          >
-            <option value="" disabled
-              >{m.choose_a_mode({}, { locale: $locale })}</option
-            >
-            <option value="invite_only"
-              >{m.invite_only({}, { locale: $locale })}</option
-            >
-            <option
-              value="open"
-              disabled={panel.loginSource === 'puxiri' && !panel.mailConfigured}
-              >{m.open_with_approval({}, { locale: $locale })}</option
-            >
-            <option value="disabled"
-              >{m.suspend_registration_and_invitations(
+            onclick={() =>
+              void mutate(
+                'remote-check',
+                '/api/v1/admin/replication/remote/check',
                 {},
-                { locale: $locale },
-              )}</option
-            >
-          </select></label
-        >
-        <button
-          type="submit"
-          disabled={busy || !nextMode || nextMode === panel.registrationMode}
-          >{m.change_registration_mode({}, { locale: $locale })}</button
-        >
-      </form>
-      <form
-        onsubmit={(event) => {
-          event.preventDefault();
-          void mutate(
-            'domain',
-            '/api/v1/admin/registration/domain',
-            { domain, action: domainAction },
-            (language) => m.policy_checked({}, { locale: language }),
-          );
-        }}
-      >
-        <label
-          >{m.registration_domain({}, { locale: $locale })}<input
-            required
-            maxlength="254"
-            bind:value={domain}
-            placeholder={m.example_org({}, { locale: $locale })}
-          /></label
-        >
-        <label
-          >{m.domain_action({}, { locale: $locale })}<select
-            bind:value={domainAction}
-            ><option value="check"
-              >{m.check_effective_rule({}, { locale: $locale })}</option
-            ><option value="deny"
-              >{m.block_new_accounts({}, { locale: $locale })}</option
-            ><option value="allow"
-              >{m.allow_new_accounts({}, { locale: $locale })}</option
-            ><option value="remove"
-              >{m.remove_explicit_rule({}, { locale: $locale })}</option
-            ></select
-          ></label
-        >
-        <button disabled={busy} type="submit"
-          >{domainAction === 'check'
-            ? m.check_domain({}, { locale: $locale })
-            : m.apply_rule({}, { locale: $locale })}</button
-        >
-      </form>
-      <p>
-        {m.registration_3({}, { locale: $locale })}
-        {panel.registrationMode === 'open'
-          ? m.open_with_approval_2({}, { locale: $locale })
-          : panel.registrationMode === 'invite_only'
-            ? m.invite_only_2({}, { locale: $locale })
-            : m.suspended({}, { locale: $locale })}.
-      </p>
-      <p>
-        {m.disposable_domain_list({}, { locale: $locale })}
-        {#if panel.disposableVersion === undefined}{m.no_list_imported(
-            {},
-            { locale: $locale },
-          )}{:else}
-          {@const count = panel.disposableCount.toLocaleString($locale)}
-          {m.version(
-            {
-              disposableVersion: panel.disposableVersion,
-              count,
-              value: panel.disposableCount === 1 ? 'domain' : 'domains',
-            },
-            { locale: $locale },
-          )}{/if}.
-      </p>
-      <p>
-        {m.sign_in({}, { locale: $locale })}
-        {#if panel.loginSource === 'muira'}
-          Muira
-        {:else if panel.loginSource === 'puxiri'}
-          Puxiri
-        {:else}
-          {m.not_selected_yet({}, { locale: $locale })}
-        {/if}
-      </p>
-      <p>
-        Email:
-        {panel.mailConfigured
-          ? m.one_sender_configured({}, { locale: $locale })
-          : m.no_sender({}, { locale: $locale })}
-      </p>
-      <p>
-        {m.replication({}, { locale: $locale })}
-        {#if panel.replication.generationUnavailable}
-          {m.local_generation_unavailable_check_the_replication_directory(
-            {},
-            { locale: $locale },
-          )}
-        {:else if panel.replication.snapshot}
-          {m.snapshot_available({}, { locale: $locale })}{panel.replication
-            .txid === undefined
-            ? ''
-            : m.point({ txid: panel.replication.txid }, { locale: $locale })}
-        {:else}
-          {m.no_snapshot_yet({}, { locale: $locale })}
-        {/if}
-      </p>
-      <p>
-        {m.automatic_capture({}, { locale: $locale })}
-        {#if panel.replication.captureIntervalSeconds === undefined}
-          {m.off_use_the_button_below_to_capture({}, { locale: $locale })}
-        {:else}
-          {@const interval = intervalLabel(
-            panel.replication.captureIntervalSeconds,
-            $locale,
-          )}
-          {m.every({ interval }, { locale: $locale })}
-        {/if}
-      </p>
-      {#if panel.replication.localCaptureFailed}
-        <p>
-          {m.the_last_local_capture_failed_check_the({}, { locale: $locale })}
-        </p>
-      {/if}
-      <p>
-        {m.generations_a_new_one_every({}, { locale: $locale })}
-        {panel.replication.generationHours.toLocaleString($locale)} h{#if panel.replication.generationStartedAt !== undefined}{@const startedAt =
-            new Date(panel.replication.generationStartedAt).toLocaleString(
-              $locale,
-            )}{m.current_since({ startedAt }, { locale: $locale })}{/if}.
-        {m.only_the_current_generation_is_kept_here(
-          {},
-          { locale: $locale },
-        )}{#if panel.replication.remote === undefined}.{:else}
-          {@const retained = panel.replication.retainedGenerations}
-          {@const count = retained.toLocaleString($locale)}
-          {m.s3_retention_keeps_published_visible_starting_with(
-            { count, value: retained === 1 ? 'generation' : 'generations' },
-            { locale: $locale },
-          )}{/if}
-      </p>
-      <p>
-        {m.available_space_on_the_local_replica_volume({}, { locale: $locale })}
-        {panel.replication.availableBytes === undefined
-          ? unavailable
-          : `${panel.replication.availableBytes.toLocaleString($locale)} bytes`}.
-      </p>
-      {#if panel.replication.remote === undefined}
-        <p>S3: {m.not_configured({}, { locale: $locale })}</p>
-        {#if panel.replication.sameFilesystem}
-          <p class="hint">
-            {m.the_replica_is_on_the_same_filesystem({}, { locale: $locale })}
-            <code>PUXIRI_REPLICATION_DIR</code>
-            {m.to_another_disk_or_configure({}, { locale: $locale })}
-            <code>PUXIRI_REPLICATION_S3_BUCKET</code>.
-          </p>
-        {/if}
-      {:else}
-        <p>
-          S3: <code>{panel.replication.remote.location}</code>
-          {panel.replication.remote.acknowledgedTxid === undefined
-            ? m.no_uploads_confirmed({}, { locale: $locale })
-            : m.confirmed_through_point(
-                { acknowledgedTxid: panel.replication.remote.acknowledgedTxid },
-                { locale: $locale },
-              )}
-          {#if panel.replication.remote.acknowledgedAgeSeconds !== undefined}
-            {@const minutes = Math.floor(
-              panel.replication.remote.acknowledgedAgeSeconds / 60,
-            ).toLocaleString($locale)}
-            {m.last_confirmed_min_ago({ minutes }, { locale: $locale })}
-          {/if}
-          {#if panel.replication.remote.uploadFailed}
-            {m.the_last_upload_failed({}, { locale: $locale })}
-          {/if}
-          {#if panel.replication.remote.retentionFailed}
-            {m.retention_failed_it_will_be_retried_after(
-              {},
-              { locale: $locale },
-            )}
-          {/if}
-        </p>
-        {#if panel.replication.generationId && panel.replication.remote.acknowledgedTxid}
-          <p>
-            {m.confirmed_restore_point_for_the_cli({}, { locale: $locale })}
-            <code
-              >--generation {panel.replication.generationId} --txid {panel
-                .replication.remote.acknowledgedTxid}</code
-            >
-          </p>
-        {/if}
-        <p>
-          Endpoint: <code
-            >{panel.replication.remote.endpoint ??
-              m.aws_default({}, { locale: $locale })}</code
+                (language) =>
+                  m.could_not_interpret_the_test_result(
+                    {},
+                    { locale: language },
+                  ),
+              )}>{m.test_s3_access({}, { locale: $locale })}</button
           >
-          · {m.region({}, { locale: $locale })}
-          {panel.replication.remote.region} · {panel.replication.remote
-            .pathStyle
-            ? m.path_style_bucket_addressing({}, { locale: $locale })
-            : m.virtual_hosted_style_bucket_addressing({}, { locale: $locale })} ·
-          {m.timeout_per_operation({}, { locale: $locale })}
-          {panel.replication.remote.timeoutSeconds.toLocaleString($locale)} s.
-        </p>
-        <p class="hint">
-          {m.in_versioned_buckets_removing_a_generation_does(
-            {},
-            { locale: $locale },
-          )}
-        </p>
-      {/if}
-      <p class="hint">
-        {#if panel.replication.remote === undefined}
-          {m.the_capture_is_stored_only_on_this({}, { locale: $locale })}
-        {:else}
-          {m.each_capture_is_also_uploaded_to_s3({}, { locale: $locale })}
-        {/if}
-        {m.replication_is_not_guaranteed_to_survive_a({}, { locale: $locale })}
-      </p>
-      <button
-        type="button"
-        disabled={busy}
-        onclick={() =>
-          void mutate(
-            'capture',
-            '/api/v1/admin/replication/capture',
-            {},
-            (language) => m.capture_saved({}, { locale: language }),
-          )}
-      >
-        {m.capture_now({}, { locale: $locale })}
-      </button>
-      <button
-        type="button"
-        disabled={busy}
-        onclick={() =>
-          void mutate(
-            'restore',
-            '/api/v1/admin/replication/restore',
-            {},
-            (language) => m.copy_saved({}, { locale: language }),
-          )}
-      >
-        {m.restore_to_a_new_file({}, { locale: $locale })}
-      </button>
-      {#if panel.replication.remote !== undefined}
-        {@const generation = panel.replication.generationId}
-        {@const txid = panel.replication.remote.acknowledgedTxid}
-        <button
-          type="button"
-          disabled={busy}
-          onclick={() =>
-            void mutate(
-              'remote-check',
-              '/api/v1/admin/replication/remote/check',
-              {},
-              (language) =>
-                m.could_not_interpret_the_test_result({}, { locale: language }),
-            )}>{m.test_s3_access({}, { locale: $locale })}</button
-        >
-        <button
-          type="button"
-          disabled={busy}
-          onclick={() =>
-            void mutate(
-              'remote-restore',
-              '/api/v1/admin/replication/remote/restore',
-              {},
-              (language) => m.copy_from_s3_saved({}, { locale: language }),
-            )}
-        >
-          {m.restore_from_s3_to_a_new_file({}, { locale: $locale })}
-        </button>
-        {#if generation && txid}
           <button
             type="button"
             disabled={busy}
@@ -1905,120 +1938,135 @@
               void mutate(
                 'remote-restore',
                 '/api/v1/admin/replication/remote/restore',
-                { generation, txid },
+                {},
+                (language) => m.copy_from_s3_saved({}, { locale: language }),
+              )}
+          >
+            {m.restore_from_s3_to_a_new_file({}, { locale: $locale })}
+          </button>
+          {#if generation && txid}
+            <button
+              type="button"
+              disabled={busy}
+              onclick={() =>
+                void mutate(
+                  'remote-restore',
+                  '/api/v1/admin/replication/remote/restore',
+                  { generation, txid },
+                  (language) =>
+                    m.copy_of_the_confirmed_restore_point_saved(
+                      {},
+                      { locale: language },
+                    ),
+                )}
+              >{m.restore_the_confirmed_point_to_a_new(
+                {},
+                { locale: $locale },
+              )}</button
+            >
+          {/if}
+          <form
+            onsubmit={(event) => {
+              event.preventDefault();
+              const fields = new globalThis.FormData(event.currentTarget);
+              const generation = String(fields.get('generation')).trim();
+              const txid = String(fields.get('txid')).trim();
+              const point: Record<string, string> = { generation };
+              if (txid) {
+                point.txid = txid;
+              }
+              void mutate(
+                'remote-restore',
+                '/api/v1/admin/replication/remote/restore',
+                point,
                 (language) =>
-                  m.copy_of_the_confirmed_restore_point_saved(
+                  m.copy_of_the_selected_generation_saved(
                     {},
                     { locale: language },
                   ),
-              )}
-            >{m.restore_the_confirmed_point_to_a_new(
-              {},
-              { locale: $locale },
-            )}</button
+              );
+            }}
           >
-        {/if}
-        <form
-          onsubmit={(event) => {
-            event.preventDefault();
-            const fields = new globalThis.FormData(event.currentTarget);
-            const generation = String(fields.get('generation')).trim();
-            const txid = String(fields.get('txid')).trim();
-            const point: Record<string, string> = { generation };
-            if (txid) {
-              point.txid = txid;
-            }
-            void mutate(
-              'remote-restore',
-              '/api/v1/admin/replication/remote/restore',
-              point,
-              (language) =>
-                m.copy_of_the_selected_generation_saved(
-                  {},
-                  { locale: language },
-                ),
-            );
-          }}
-        >
-          <button
-            type="button"
-            disabled={busy}
-            onclick={() => void loadRemoteGenerations()}
-            >{m.list_published_generations({}, { locale: $locale })}</button
-          >
-          {#if generationPage}
-            {#if generationPage.ids.length === 0}
-              <p>
-                {m.no_published_generations_on_this_page(
-                  {},
-                  { locale: $locale },
-                )}
-              </p>
-            {:else}
-              <label
-                >{m.published_generations({}, { locale: $locale })}
-                <select
-                  disabled={busy}
-                  value={restoreGeneration}
-                  onchange={(event) => {
-                    restoreGeneration = event.currentTarget.value;
-                    restoreTxid = '';
-                  }}
-                >
-                  <option value=""
-                    >{m.choose_a_generation({}, { locale: $locale })}</option
+            <button
+              type="button"
+              disabled={busy}
+              onclick={() => void loadRemoteGenerations()}
+              >{m.list_published_generations({}, { locale: $locale })}</button
+            >
+            {#if generationPage}
+              {#if generationPage.ids.length === 0}
+                <p>
+                  {m.no_published_generations_on_this_page(
+                    {},
+                    { locale: $locale },
+                  )}
+                </p>
+              {:else}
+                <label
+                  >{m.published_generations({}, { locale: $locale })}
+                  <select
+                    disabled={busy}
+                    value={restoreGeneration}
+                    onchange={(event) => {
+                      restoreGeneration = event.currentTarget.value;
+                      restoreTxid = '';
+                    }}
                   >
-                  {#each generationPage.ids as id (id)}
-                    <option value={id}>{id}</option>
-                  {/each}
-                </select>
-              </label>
+                    <option value=""
+                      >{m.choose_a_generation({}, { locale: $locale })}</option
+                    >
+                    {#each generationPage.ids as id (id)}
+                      <option value={id}>{id}</option>
+                    {/each}
+                  </select>
+                </label>
+              {/if}
+              {#if generationPage.nextCursor}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onclick={() =>
+                    void loadRemoteGenerations(generationPage?.nextCursor)}
+                  >{m.list_earlier_generations({}, { locale: $locale })}</button
+                >
+              {/if}
             {/if}
-            {#if generationPage.nextCursor}
-              <button
-                type="button"
+            <p class="hint">
+              {m.leave_the_txid_blank_to_restore_the({}, { locale: $locale })}
+            </p>
+            <label
+              >{m.s3_generation_id({}, { locale: $locale })}
+              <input
+                name="generation"
+                bind:value={restoreGeneration}
+                oninput={() => {
+                  restoreTxid = '';
+                }}
+                required
+                minlength="36"
+                maxlength="36"
                 disabled={busy}
-                onclick={() =>
-                  void loadRemoteGenerations(generationPage?.nextCursor)}
-                >{m.list_earlier_generations({}, { locale: $locale })}</button
-              >
-            {/if}
-          {/if}
-          <p class="hint">
-            {m.leave_the_txid_blank_to_restore_the({}, { locale: $locale })}
-          </p>
-          <label
-            >{m.s3_generation_id({}, { locale: $locale })}
-            <input
-              name="generation"
-              bind:value={restoreGeneration}
-              oninput={() => {
-                restoreTxid = '';
-              }}
-              required
-              minlength="36"
-              maxlength="36"
-              disabled={busy}
-            /></label
-          >
-          <label
-            >{m.optional_txid({}, { locale: $locale })}
-            <input
-              name="txid"
-              bind:value={restoreTxid}
-              inputmode="numeric"
-              pattern={'[1-9][0-9]{0,19}'}
-              disabled={busy}
-            /></label
-          >
-          <button disabled={busy}
-            >{m.restore_the_selected_generation_to_a_new(
-              {},
-              { locale: $locale },
-            )}</button
-          >
-        </form>
-      {/if}
+              /></label
+            >
+            <label
+              >{m.optional_txid({}, { locale: $locale })}
+              <input
+                name="txid"
+                bind:value={restoreTxid}
+                inputmode="numeric"
+                pattern={'[1-9][0-9]{0,19}'}
+                disabled={busy}
+              /></label
+            >
+            <button disabled={busy}
+              >{m.restore_the_selected_generation_to_a_new(
+                {},
+                { locale: $locale },
+              )}</button
+            >
+          </form>
+        {/if}
+      </div>
     </section>
 
     <section aria-labelledby="people-title">
