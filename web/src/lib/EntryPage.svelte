@@ -27,7 +27,9 @@
     | { type: 'submitting' }
     | { type: 'rejected'; message: () => string };
 
-  let provider = $state<Provider | undefined>(undefined);
+  // Muira is optional: nothing configures it before setup, so the
+  // installation's own password is the default.
+  let provider = $state<Provider>('puxiri');
   // Setup is split in three short steps; values stay bound across steps and
   // the server request still happens once, on the last step.
   let setupStep = $state<1 | 2 | 3>(1);
@@ -476,7 +478,11 @@
             bind:group={provider}
           />
           <span>
-            <strong>Muira</strong>
+            <strong
+              >Muira <span class="optional"
+                >{m.optional({}, { locale: $locale })}</span
+              ></strong
+            >
             <span>{m.setup_muira_option({}, { locale: $locale })}</span>
           </span>
         </label>
@@ -844,6 +850,11 @@
   .choice > span {
     display: grid;
     gap: 2px;
+  }
+
+  .optional {
+    color: var(--muted);
+    font-weight: 400;
   }
 
   .choice > span > span {

@@ -870,7 +870,7 @@
   "setup_token_hint": "Created on the server with the puxiri setup-token command. It works only once.",
   "setup_sign_in_hint": "Choose how each person proves who they are when signing in.",
   "setup_password_option": "Each person creates a password on this installation. No other service is needed.",
-  "setup_muira_option": "For teams that already use a Muira provider. Requires the issuer, client ID and client secret.",
+  "setup_muira_option": "Only if you already run a Muira provider. Requires the issuer, client ID and client secret, and Muira must be reachable.",
   "setup_account_hint": "This account will own the organization.",
   "finish_setup": "Finish setup",
   "setup_failed_review_steps": "If the token or organization is refused, go back to the earlier steps to fix it.",

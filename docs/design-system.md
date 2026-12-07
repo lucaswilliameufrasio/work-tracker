@@ -17,14 +17,14 @@ o que já funciona: antes do setup ou sem sessão, não há barra lateral.
 
 ## O que esta versão corrige (auditoria de 6/12/2026)
 
-| Problema observado | Consequência | Resposta |
-|---|---|---|
-| Menu completo antes do setup; todo destino dizia "Conteúdo indisponível" | O app parecia quebrado | Esqueleto só com instalação pronta e sessão aceita; outras rotas mandam terminar o setup |
-| Setup em um formulário de 10 campos, Muira pré-selecionado, termos sem explicação | Abandono e erro de configuração | Três etapas; escolha de entrada sem padrão e com o que cada opção exige |
-| Painel "Conexão" e "Fase 0" ao lado do setup | Ruído na única tarefa disponível | Status do servidor em uma linha no topo |
-| Quatro sanfonas de configuração acima do quadro | As colunas desciam e competiam com o trabalho | Uma linha de ferramentas compactas; o painel aberto ocupa a largura abaixo |
-| "Leitura da issue" em tamanho de título, antes do título da issue | O rótulo genérico era lido primeiro | Rótulo no cabeçalho em 15 px; título da issue lidera |
-| Filtros empilhados em coluna longa | Busca difícil de ler | Rótulos e campos alinhados em duas colunas |
+| Problema observado                                                                | Consequência                                  | Resposta                                                                                 |
+| --------------------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Menu completo antes do setup; todo destino dizia "Conteúdo indisponível"          | O app parecia quebrado                        | Esqueleto só com instalação pronta e sessão aceita; outras rotas mandam terminar o setup |
+| Setup em um formulário de 10 campos, Muira pré-selecionado, termos sem explicação | Abandono e erro de configuração               | Três etapas; senha local como padrão, Muira marcado como opcional e com o que exige      |
+| Painel "Conexão" e "Fase 0" ao lado do setup                                      | Ruído na única tarefa disponível              | Status do servidor em uma linha no topo                                                  |
+| Quatro sanfonas de configuração acima do quadro                                   | As colunas desciam e competiam com o trabalho | Uma linha de ferramentas compactas; o painel aberto ocupa a largura abaixo               |
+| "Leitura da issue" em tamanho de título, antes do título da issue                 | O rótulo genérico era lido primeiro           | Rótulo no cabeçalho em 15 px; título da issue lidera                                     |
+| Filtros empilhados em coluna longa                                                | Busca difícil de ler                          | Rótulos e campos alinhados em duas colunas                                               |
 
 ## Princípios
 
@@ -41,26 +41,26 @@ o que já funciona: antes do setup ou sem sessão, não há barra lateral.
 
 ## Tokens de cor
 
-| Token | Papel | Claro | Escuro |
-|---|---|---|---|
-| `--background` | Fibra: fundo e barra lateral | `#f5f3ef` | `#161310` |
-| `--surface` | Papel: área de trabalho | `#fff` | `#1e1a16` |
-| `--surface-raised` | Controles e cards | `#fff` | `#25201b` |
-| `--surface-soft` | Faixas rebaixadas (colunas, filtros) | `#f8f6f2` | `#1a1613` |
-| `--surface-hover` | Hover e item atual da navegação | `#efebe5` | `#2d2620` |
-| `--text` | Texto | `#221d18` | `#f2ece4` |
-| `--muted` | Casca: texto secundário | `#665d54` | `#aba093` |
-| `--border` | Linha: divisórias (sem papel de contraste) | `#e4ded5` | `#342d26` |
-| `--control-border` | Contorno de campo | `#8f857a` | `#857a6e` |
-| `--primary` | Castanha: ação, foco, seleção | `#8c4a22` | `#e8a476` |
-| `--primary-hover` | Ação em hover | `#6e3816` | `#f3bd97` |
-| `--primary-soft` | Seleção | `#f4e6da` | `#3a2a1e` |
-| `--on-primary` | Texto sobre ação | `#fff` | `#2a1609` |
-| `--progress`, `--info` | Açaí: em progresso, informação | `#5b3f8c` | `#b9a3e0` |
-| `--success`, `--brand-leaf` | Folha: concluído e marca | `#2f6b34` | `#8cc98a` |
-| `--warning` | Tucupi: alerta | `#8a5a00` | `#e6b65c` |
-| `--danger` | Urucum: erro, urgência | `#b42318` | `#f19a8f` |
-| `--on-danger` | Texto sobre erro | `#fff` | `#2a0d0a` |
+| Token                       | Papel                                      | Claro     | Escuro    |
+| --------------------------- | ------------------------------------------ | --------- | --------- |
+| `--background`              | Fibra: fundo e barra lateral               | `#f5f3ef` | `#161310` |
+| `--surface`                 | Papel: área de trabalho                    | `#fff`    | `#1e1a16` |
+| `--surface-raised`          | Controles e cards                          | `#fff`    | `#25201b` |
+| `--surface-soft`            | Faixas rebaixadas (colunas, filtros)       | `#f8f6f2` | `#1a1613` |
+| `--surface-hover`           | Hover e item atual da navegação            | `#efebe5` | `#2d2620` |
+| `--text`                    | Texto                                      | `#221d18` | `#f2ece4` |
+| `--muted`                   | Casca: texto secundário                    | `#665d54` | `#aba093` |
+| `--border`                  | Linha: divisórias (sem papel de contraste) | `#e4ded5` | `#342d26` |
+| `--control-border`          | Contorno de campo                          | `#8f857a` | `#857a6e` |
+| `--primary`                 | Castanha: ação, foco, seleção              | `#8c4a22` | `#e8a476` |
+| `--primary-hover`           | Ação em hover                              | `#6e3816` | `#f3bd97` |
+| `--primary-soft`            | Seleção                                    | `#f4e6da` | `#3a2a1e` |
+| `--on-primary`              | Texto sobre ação                           | `#fff`    | `#2a1609` |
+| `--progress`, `--info`      | Açaí: em progresso, informação             | `#5b3f8c` | `#b9a3e0` |
+| `--success`, `--brand-leaf` | Folha: concluído e marca                   | `#2f6b34` | `#8cc98a` |
+| `--warning`                 | Tucupi: alerta                             | `#8a5a00` | `#e6b65c` |
+| `--danger`                  | Urucum: erro, urgência                     | `#b42318` | `#f19a8f` |
+| `--on-danger`               | Texto sobre erro                           | `#fff`    | `#2a0d0a` |
 
 Contrastes WCAG calculados (claro / escuro): texto sobre papel 16,7 / 14,7;
 texto sobre fibra 15,1 / 15,8; casca sobre papel 6,4 / 6,7 e sobre fibra
@@ -88,33 +88,33 @@ desta paleta.
 
 ## Componentes
 
-| Componente | Anatomia e estados |
-|---|---|
-| Barra lateral | Marca; grupos **Trabalho** (Meus itens, Projetos) e **Instalação** (Convites, Gestão, Minhas sessões). Item atual: fundo de hover, peso 550 e ícone castanha. Abaixo de 740 px vira barra superior com botão **Menu** (`aria-expanded`). |
-| Cabeçalho de página | Rótulo da página (`h1`), links de vista (atual com fundo), ação principal à direita. Fixo no topo no desktop. |
-| Linha de ferramentas | `details` compactos de 28 px; aberto, ocupa a largura toda abaixo da linha. |
-| Botões | Secundário: papel com linha; principal: castanha. Desabilitado com 60% de opacidade e cursor bloqueado. |
-| Campo | Contorno `--control-border`, foco castanha de 2 px. Dica em 13 px casca, ligada por `aria-describedby`. |
-| Card do quadro | Chave, título 13 px/500, labels, dicas; "Movimentar" discreto no rodapé. |
-| Coluna do quadro | Faixa rebaixada sem borda; cabeçalho com marcador, nome e contagem; vazia com placeholder tracejado. |
-| Linha de lista | Chave tabular, título 500, metadados à direita; 44 px. |
-| Painel de propriedades | Pares rótulo/valor, depois responsável, prioridade, prazo e ferramentas da issue. |
-| Aviso e erro | Caixa com borda tingida pelo papel (tucupi ou urucum); caixa de `role="alert"` vazia não desenha nada. |
-| Etapas do setup | Lista ordenada com número, ✓ nas concluídas e `aria-current="step"`. |
+| Componente             | Anatomia e estados                                                                                                                                                                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Barra lateral          | Marca; grupos **Trabalho** (Meus itens, Projetos) e **Instalação** (Convites, Gestão, Minhas sessões). Item atual: fundo de hover, peso 550 e ícone castanha. Abaixo de 740 px vira barra superior com botão **Menu** (`aria-expanded`). |
+| Cabeçalho de página    | Rótulo da página (`h1`), links de vista (atual com fundo), ação principal à direita. Fixo no topo no desktop.                                                                                                                            |
+| Linha de ferramentas   | `details` compactos de 28 px; aberto, ocupa a largura toda abaixo da linha.                                                                                                                                                              |
+| Botões                 | Secundário: papel com linha; principal: castanha. Desabilitado com 60% de opacidade e cursor bloqueado.                                                                                                                                  |
+| Campo                  | Contorno `--control-border`, foco castanha de 2 px. Dica em 13 px casca, ligada por `aria-describedby`.                                                                                                                                  |
+| Card do quadro         | Chave, título 13 px/500, labels, dicas; "Movimentar" discreto no rodapé.                                                                                                                                                                 |
+| Coluna do quadro       | Faixa rebaixada sem borda; cabeçalho com marcador, nome e contagem; vazia com placeholder tracejado.                                                                                                                                     |
+| Linha de lista         | Chave tabular, título 500, metadados à direita; 44 px.                                                                                                                                                                                   |
+| Painel de propriedades | Pares rótulo/valor, depois responsável, prioridade, prazo e ferramentas da issue.                                                                                                                                                        |
+| Aviso e erro           | Caixa com borda tingida pelo papel (tucupi ou urucum); caixa de `role="alert"` vazia não desenha nada.                                                                                                                                   |
+| Etapas do setup        | Lista ordenada com número, ✓ nas concluídas e `aria-current="step"`.                                                                                                                                                                     |
 
 ## Padrões de tela
 
-| Superfície | Primeiro olhar e ação | Estados cobertos |
-|---|---|---|
-| Entrada fechada (sem `--browser-origin`) | Status do servidor e como habilitar a entrada | Pronto, não pronto, offline |
-| Setup `/` | Etapa atual e **Continuar** | Etapa sem escolha bloqueada, Muira com campos extras, recusa do servidor com orientação para voltar |
-| Login `/` | E-mail e senha; atalhos de convite e recuperação como links | Confirmação, recuperação, cadastro, CAPTCHA, erros |
-| Rota antes do setup | **Ir para o setup** | — |
-| `/projects` | Linhas de projeto e **Criar projeto** | Vazio, arquivados, paginado |
-| Quadro | Colunas e cards; **Criar issue** | Coluna vazia, título longo, movimento pendente/conflito/erro |
-| Lista e busca | Filtros alinhados e linhas | Sem resultado, facetas, próxima página |
-| Issue | Título, descrição, comentários, histórico; propriedades à direita (abaixo de 960 px, empilhadas) | Lixeira, só leitura, conflitos |
-| `/gestao`, `/convites`, sessões | Leitura do estado e operações pertinentes | Negado, vazio, falhas, confirmações |
+| Superfície                               | Primeiro olhar e ação                                                                            | Estados cobertos                                                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Entrada fechada (sem `--browser-origin`) | Status do servidor e como habilitar a entrada                                                    | Pronto, não pronto, offline                                                                                  |
+| Setup `/`                                | Etapa atual e **Continuar**                                                                      | Senha local pré-selecionada, Muira opcional com campos extras, recusa do servidor com orientação para voltar |
+| Login `/`                                | E-mail e senha; atalhos de convite e recuperação como links                                      | Confirmação, recuperação, cadastro, CAPTCHA, erros                                                           |
+| Rota antes do setup                      | **Ir para o setup**                                                                              | —                                                                                                            |
+| `/projects`                              | Linhas de projeto e **Criar projeto**                                                            | Vazio, arquivados, paginado                                                                                  |
+| Quadro                                   | Colunas e cards; **Criar issue**                                                                 | Coluna vazia, título longo, movimento pendente/conflito/erro                                                 |
+| Lista e busca                            | Filtros alinhados e linhas                                                                       | Sem resultado, facetas, próxima página                                                                       |
+| Issue                                    | Título, descrição, comentários, histórico; propriedades à direita (abaixo de 960 px, empilhadas) | Lixeira, só leitura, conflitos                                                                               |
+| `/gestao`, `/convites`, sessões          | Leitura do estado e operações pertinentes                                                        | Negado, vazio, falhas, confirmações                                                                          |
 
 ## Diretivas
 

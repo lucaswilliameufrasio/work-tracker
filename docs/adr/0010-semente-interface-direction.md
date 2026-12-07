@@ -26,8 +26,9 @@ name: Puxiri is an Amazonian seed.
   signed out, or with browser entry disabled, the app shows a focused layout
   with only the brand and the server status. Other routes say "finish setup
   first" until setup completes.
-- **Setup in three steps** (organization, sign-in method, account). The method
-  has no preselection and each option explains what it requires. The request
+- **Setup in three steps** (organization, sign-in method, account). Muira is
+  optional and nothing configures it before setup, so the installation's own
+  password is preselected; each option explains what it requires. The request
   to the server is unchanged and is still sent once, on the last step.
 - **Workspace pattern:** neutral sidebar (Trabalho / Instalação), a sticky
   48 px header with the page name, view links and one primary action, and page

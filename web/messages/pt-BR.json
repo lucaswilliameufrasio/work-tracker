@@ -870,7 +870,7 @@
   "setup_token_hint": "Gerado no servidor pelo comando puxiri setup-token. Vale uma única vez.",
   "setup_sign_in_hint": "Escolha como cada pessoa vai provar quem é ao entrar.",
   "setup_password_option": "Cada pessoa cria uma senha nesta instalação. Não depende de outro serviço.",
-  "setup_muira_option": "Para quem já usa um provedor Muira. Pede o emissor, o identificador e o segredo do cliente.",
+  "setup_muira_option": "Só se você já usa um provedor Muira. Pede o emissor, o identificador e o segredo do cliente, e o Muira precisa estar acessível.",
   "setup_account_hint": "Esta conta será dona da organização.",
   "finish_setup": "Concluir setup",
   "setup_failed_review_steps": "Se o token ou a organização forem recusados, volte às etapas anteriores para corrigir.",
