@@ -173,12 +173,11 @@ async fn muira_callback_issues_a_session_only_for_a_member_and_decrypts_the_clie
         .issue(Utc::now())
         .await
         .unwrap();
+    let mut owner_setup = setup_body(token.expose(), "ada@example.test");
+    owner_setup["locale"] = json!("en");
     let started = app
         .clone()
-        .oneshot(post_json(
-            "/api/v1/setup/muira",
-            setup_body(token.expose(), "ada@example.test"),
-        ))
+        .oneshot(post_json("/api/v1/setup/muira", owner_setup))
         .await
         .unwrap();
     assert_eq!(started.status(), StatusCode::OK);
@@ -219,6 +218,19 @@ async fn muira_callback_issues_a_session_only_for_a_member_and_decrypts_the_clie
     );
     let session = cookie_value(&cookies(&callback), "__Host-puxiri_session").unwrap();
     assert_eq!(session.len(), 43);
+    let public_status = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/setup/status")
+                .header(header::HOST, "tracker.example.test")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(public_status.status(), StatusCode::OK);
+    assert_eq!(body(public_status).await["locale"], "en");
     let seen = exchange.calls.lock().expect("calls").clone();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].client_secret, "muira-test-secret");

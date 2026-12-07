@@ -12,6 +12,8 @@ Gestor de trabalho self-hosted: uma instalação, uma organização, SQLite loca
 - **Administração** em `/gestao`: pessoas, banimento, projetos, remetente de email, auditoria e replicação.
 - **Recuperação de desastres** com [`sqlite-replication`](https://github.com/lucaswilliameufrasio/sqlite-replication): captura automática, envio opcional para S3 e restauração em arquivo novo.
 
+No setup, escolha **Português (Brasil)** ou **English**. O idioma da organização define a interface, inclusive login, quadro e `/gestao`, e os emails do sistema. Nomes, descrições e outros dados cadastrados são exibidos como foram escritos.
+
 No quadro, abra **Labels do projeto** para criar, renomear, arquivar ou filtrar por label. No detalhe da issue, membros podem aplicar ou remover labels. O filtro é aplicado antes da paginação e inclui usos de labels arquivadas.
 
 Em **Campos customizados**, gerentes configuram campos de texto, inteiro, data, sim/não, opção única ou múltipla escolha. Os valores são preenchidos na criação ou no detalhe da issue. Até dois campos podem aparecer nos cards. Para tornar um campo obrigatório, primeiro preencha as issues abertas fora da lixeira.

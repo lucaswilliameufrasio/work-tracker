@@ -1,3 +1,6 @@
+import { get } from 'svelte/store';
+import { locale } from './locale';
+import { m } from '../paraglide/messages.js';
 import {
   getSessionPage,
   revokeAllSessions,
@@ -80,7 +83,10 @@ export class SessionScreen {
     ) {
       const notice =
         this.current.type === 'mutation-uncertain'
-          ? 'O resultado do encerramento anterior não foi confirmado. Revise a lista.'
+          ? m.the_previous_termination_could_not_be_confirmed(
+              {},
+              { locale: get(locale) },
+            )
           : undefined;
       await this.read(undefined, notice);
     }
@@ -166,7 +172,10 @@ export class SessionScreen {
       } else if (error instanceof SessionRequestError && error.status === 404) {
         await this.read(
           undefined,
-          'A sessão selecionada já não está disponível. Revise a lista.',
+          m.the_selected_session_is_no_longer_available(
+            {},
+            { locale: get(locale) },
+          ),
         );
       } else {
         this.set({ type: 'mutation-uncertain' });
@@ -179,7 +188,10 @@ export class SessionScreen {
     if (target.type === 'all' || target.session.is_current) {
       this.set({ type: 'signed-out', reason: 'completed' });
     } else {
-      await this.read(undefined, 'A sessão foi encerrada.');
+      await this.read(
+        undefined,
+        m.the_session_was_ended({}, { locale: get(locale) }),
+      );
     }
   }
 

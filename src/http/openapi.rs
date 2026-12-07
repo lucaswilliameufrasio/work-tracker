@@ -895,6 +895,7 @@ pub fn browser_document() -> Value {
         json!({"signup_captcha":object(json!({"provider":{"type":"string","enum":["turnstile","hcaptcha","recaptcha_v2"]},"sitekey":{"type":"string"},"language":{"type":"string","enum":["pt-BR","en"]}}),&["provider","sitekey","language"]),"setup_required": {"type": "boolean"},"open_registration":{"type":"boolean"}, "invitations_enabled":{"type":"boolean"},"login": {"type": "string", "enum": ["puxiri", "muira"]}}),
         &["setup_required"],
     );
+    document["components"]["schemas"]["InstallationStatus"]["properties"]["locale"] = json!({"type": "string", "enum": ["pt-BR", "en"], "description": "Interface language of the initialized organization."});
     document["components"]["schemas"]["MuiraAuthorization"] = object(
         json!({"authorization_url": {"type": "string", "format": "uri"}}),
         &["authorization_url"],

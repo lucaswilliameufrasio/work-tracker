@@ -6,5 +6,7 @@ web/node_modules/
 web/dist/
 web/test-results/
 web/playwright-report/
+web/src/paraglide/
+web/project.inlang/cache/
 .env
 .env.*

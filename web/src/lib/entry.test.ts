@@ -18,6 +18,13 @@ describe('installation status', () => {
       parseInstallationStatus({ setup_required: false, login: 'muira' }),
     ).toEqual({ setup_required: false, login: 'muira' });
   });
+  it('exposes the organization locale for anonymous or signed-in screens', () => {
+    const status = { setup_required: false, login: 'puxiri', locale: 'en' };
+    expect(parseInstallationStatus(status)).toEqual(status);
+    expect(() =>
+      parseInstallationStatus({ ...status, locale: 'unrecognized' }),
+    ).toThrow('Invalid entry API response');
+  });
   it('preserves a disabled invitation policy', () => {
     const status = {
       setup_required: false,

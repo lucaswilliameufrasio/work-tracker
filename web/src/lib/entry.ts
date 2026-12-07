@@ -1,4 +1,9 @@
+import { get } from 'svelte/store';
+import { locale, type Locale } from './locale';
+import { m } from '../paraglide/messages.js';
+
 export type InstallationStatus = {
+  locale?: Locale;
   recovery_captcha?: InstallationStatus['signup_captcha'];
   login_captcha?: InstallationStatus['signup_captcha'];
   signup_captcha?: {
@@ -121,6 +126,7 @@ function uuid(value: unknown): string {
 
 export function parseInstallationStatus(value: unknown): InstallationStatus {
   const body = fields(value, [
+    'locale',
     'setup_required',
     'login',
     'invitations_enabled',
@@ -140,6 +146,12 @@ export function parseInstallationStatus(value: unknown): InstallationStatus {
     return invalid();
   }
   const result: InstallationStatus = { setup_required: body.setup_required };
+  if (body.locale !== undefined) {
+    if (body.locale !== 'pt-BR' && body.locale !== 'en') {
+      return invalid();
+    }
+    result.locale = body.locale;
+  }
   for (const key of [
     'signup_captcha',
     'recovery_captcha',
@@ -217,17 +229,27 @@ export function parseCreatedProject(value: unknown): CreatedProject {
 
 export function entryFailureMessage(search: string): string | undefined {
   const code = new URLSearchParams(search).get('erro');
+
   if (code === 'identidade') {
-    return 'O Muira não confirmou essa identidade. Comece o acesso de novo.';
+    return m.muira_could_not_verify_this_identity_start(
+      {},
+      { locale: get(locale) },
+    );
   }
   if (code === 'setup') {
-    return 'A instalação não pôde ser concluída. Gere outro token de setup e tente de novo.';
+    return m.setup_could_not_be_completed_generate_another(
+      {},
+      { locale: get(locale) },
+    );
   }
   if (code === 'login') {
-    return 'Não foi possível entrar agora. Tente de novo em instantes.';
+    return m.could_not_sign_in_please_try_again({}, { locale: get(locale) });
   }
   if (code === 'indisponivel') {
-    return 'A instalação está temporariamente indisponível.';
+    return m.the_installation_is_temporarily_unavailable(
+      {},
+      { locale: get(locale) },
+    );
   }
   return undefined;
 }

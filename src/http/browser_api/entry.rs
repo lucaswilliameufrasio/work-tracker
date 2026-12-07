@@ -37,6 +37,8 @@ const MAX_CLIENT_SECRET_BYTES: usize = 512;
 #[derive(Serialize)]
 struct InstallationStatusBody {
     #[serde(skip_serializing_if = "Option::is_none")]
+    locale: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     login_captcha: Option<PublicCaptcha>,
     #[serde(skip_serializing_if = "Option::is_none")]
     signup_captcha: Option<PublicCaptcha>,
@@ -134,20 +136,24 @@ pub(super) async fn setup_status(
         return Err(malformed_query());
     }
     let status = state.entry.status().await.map_err(entry_error)?;
-    let settings: Option<(String, String, String, bool, bool, bool)> = if matches!(
+    let locale: Option<String> = sqlx::query_scalar("SELECT locale FROM organizations WHERE id=1")
+        .fetch_optional(state.database.pool())
+        .await
+        .map_err(|_| storage_unavailable())?;
+    let settings: Option<(String, String, bool, bool, bool)> = if matches!(
         status.login,
         Some(crate::auth::entry::LoginSource::Puxiri)
     ) {
-        sqlx::query_as("SELECT c.provider,c.sitekey,o.locale,c.protect_login,c.protect_recovery,c.protect_signup FROM signup_captcha c JOIN organizations o ON o.id=1 WHERE c.singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?
+        sqlx::query_as("SELECT provider,sitekey,protect_login,protect_recovery,protect_signup FROM signup_captcha WHERE singleton=1").fetch_optional(state.database.pool()).await.map_err(|_|storage_unavailable())?
     } else {
         None
     };
-    let (signup_captcha, login_captcha, recovery_captcha) = match settings {
-        Some((provider, sitekey, language, login, recovery, signup)) => {
+    let (signup_captcha, login_captcha, recovery_captcha) = match (settings, &locale) {
+        (Some((provider, sitekey, login, recovery, signup)), Some(language)) => {
             let public = PublicCaptcha {
                 provider,
                 sitekey,
-                language,
+                language: language.clone(),
             };
             (
                 (signup && status.open_registration).then(|| public.clone()),
@@ -155,9 +161,10 @@ pub(super) async fn setup_status(
                 recovery.then_some(public),
             )
         }
-        None => (None, None, None),
+        _ => (None, None, None),
     };
     Ok(no_store(InstallationStatusBody {
+        locale,
         signup_captcha,
         login_captcha,
         recovery_captcha,

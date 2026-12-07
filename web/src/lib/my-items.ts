@@ -1,4 +1,4 @@
-import { fields, invalid, issueJson, uuid } from './issue-transport.ts';
+import { fields, invalid, readIssueJson, uuid } from './issue-transport.ts';
 import type { IssuePage, IssueSummary } from './issues.ts';
 
 const summaryFields = [
@@ -122,19 +122,9 @@ export async function listAssignedIssues(
   if (cursor !== undefined) {
     query.set('cursor', cursor);
   }
-  const response = await fetch(`/api/v1/me/issues?${query.toString()}`, {
-    credentials: 'same-origin',
-    cache: 'no-store',
+  const payload = await readIssueJson(
+    `/api/v1/me/issues?${query.toString()}`,
     signal,
-  });
-  if (!response.ok) {
-    try {
-      await response.body?.cancel();
-    } catch {
-      signal.throwIfAborted();
-    }
-    throw new Error('Assigned issues request failed');
-  }
-  const payload = await issueJson(response, signal, 1_048_576);
+  );
   return parseAssignedIssuePage(payload, 50);
 }
