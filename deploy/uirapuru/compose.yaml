@@ -1,4 +1,4 @@
-# Compose for deploying Puxiri through a deploy hub. The hub supplies the
+# Compose for deploying Puxiri through Uirapuru. Uirapuru supplies the
 # environment (plain values from the hub, secure values from Ciphera) and adds
 # the shared network when the route is approved, so nothing is published here.
 #

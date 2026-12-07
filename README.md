@@ -107,7 +107,7 @@ docker compose run --rm -it puxiri setup-token    # primeira instalação, com o
 docker compose up -d
 ```
 
-Imagem publicada, para não compilar: `ghcr.io/lucaswilliameufrasio/puxiri:<versão>` (só `linux/amd64`). Para deploy pelo hub de deploy, use `deploy/hub/compose.yaml` com estratégia `recreate` e uma réplica: o SQLite aceita uma instância só. Detalhes no [ADR 0009](docs/adr/0009-secrets-from-the-environment-and-deploy-hub.md).
+Imagem publicada, para não compilar: `ghcr.io/lucaswilliameufrasio/puxiri:<versão>` (só `linux/amd64`). Para deploy pelo Uirapuru, use `deploy/uirapuru/compose.yaml` com estratégia `recreate` e uma réplica: o SQLite aceita uma instância só. Detalhes no [ADR 0009](docs/adr/0009-secrets-from-the-environment-and-uirapuru-deploy.md).
 
 ## Configuração
 
@@ -264,7 +264,7 @@ Não houve `storage_unavailable`. Na rajada, o p95 dos movimentos bem-sucedidos 
 ## Documentação
 
 - [Plano de desenvolvimento](docs/development-plan.md): fases, decisões e o que falta.
-- [Decisões (ADRs)](docs/adr/): v1 utilizável com Muira (0006), recuperação e administração (0007), S3 e gerações (0008), segredos e hub de deploy (0009).
+- [Decisões (ADRs)](docs/adr/): v1 utilizável com Muira (0006), recuperação e administração (0007), S3 e gerações (0008), segredos e Uirapuru (0009).
 - [Spikes e validações da Fase 0](docs/validation-spikes.md): o que cada harness de teste cobre e o que deixa de fora.
 - Desenho de cada área em [`docs/`](docs/).
 
