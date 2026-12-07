@@ -9,6 +9,8 @@
   import IssueTextPage from './lib/IssueTextPage.svelte';
   import { issueTextDraftStore } from './lib/issue-text-drafts';
   import { onSessionEnded } from './lib/session-lifecycle';
+  import ActivityInbox from './lib/ActivityInbox.svelte';
+  import CommandPalette from './lib/CommandPalette.svelte';
   import EntryPage from './lib/EntryPage.svelte';
   import InvitationPage from './lib/InvitationPage.svelte';
   import ProjectCreationPage from './lib/ProjectCreationPage.svelte';
@@ -136,7 +138,13 @@
   async function loadSession() {
     try {
       await getCurrentSession(controller.signal);
-      if (!controller.signal.aborted) session = 'signed_in';
+      if (controller.signal.aborted) return;
+      if (homePage) {
+        // Signed in, the entry page has nothing left to do: open the work.
+        globalThis.location.replace('/projects');
+        return;
+      }
+      session = 'signed_in';
     } catch (error) {
       if (!controller.signal.aborted) {
         session =
@@ -316,6 +324,12 @@
     <aside class="rail">
       <div class="rail-top">
         <a class="brand" href="/projects">{@render brand()}</a>
+        <div class="rail-inbox"><ActivityInbox /></div>
+        <div class="rail-command">
+          <CommandPalette
+            destinations={navigation.flatMap((group) => group.items)}
+          />
+        </div>
         <button
           class="menu-toggle"
           aria-expanded={menuOpen}
@@ -383,9 +397,20 @@
 
   .rail-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+  }
+
+  .rail-inbox {
+    flex-basis: 100%;
+    margin-top: 10px;
+  }
+
+  .rail-command {
+    flex-basis: 100%;
+    margin-top: -6px;
   }
 
   .brand {
@@ -580,6 +605,20 @@
 
     .menu-toggle {
       display: inline-flex;
+    }
+
+    .rail-top {
+      flex-wrap: nowrap;
+    }
+
+    .rail-inbox {
+      flex-basis: auto;
+      margin: 0 0 0 auto;
+    }
+
+    /* Phones keep the palette for keyboards but drop its sidebar entry. */
+    .rail-command {
+      display: contents;
     }
 
     .account-navigation {
