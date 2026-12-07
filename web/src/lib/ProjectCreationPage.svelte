@@ -2,12 +2,14 @@
   import { onMount } from 'svelte';
   import { createProject, EntryRequestError } from './entry.ts';
   import { getCurrentSession, SessionRequestError } from './sessions.ts';
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
 
   type View =
     | { type: 'checking' }
     | { type: 'editing' }
     | { type: 'submitting' }
-    | { type: 'rejected'; message: string }
+    | { type: 'rejected'; message: () => string }
     | { type: 'unauthenticated' };
 
   let view = $state<View>({ type: 'checking' });
@@ -37,7 +39,8 @@
       }
       view = {
         type: 'rejected',
-        message: 'Não foi possível confirmar a sessão.',
+        message: () =>
+          m.could_not_confirm_your_session({}, { locale: $locale }),
       };
     }
   }
@@ -66,46 +69,52 @@
       if (error instanceof EntryRequestError && error.status === 403) {
         view = {
           type: 'rejected',
-          message: 'Sua conta não pode criar projetos.',
+          message: () =>
+            m.your_account_cannot_create_projects({}, { locale: $locale }),
         };
         return;
       }
       if (error instanceof EntryRequestError && error.status === 409) {
         view = {
           type: 'rejected',
-          message: 'Essa chave de projeto já existe.',
+          message: () =>
+            m.this_project_key_is_already_in_use({}, { locale: $locale }),
         };
         return;
       }
       if (error instanceof EntryRequestError && error.status === 422) {
         view = {
           type: 'rejected',
-          message: 'Use uma chave de 2 a 6 letras maiúsculas e um nome.',
+          message: () =>
+            m.enter_a_key_with_to_uppercase_letters({}, { locale: $locale }),
         };
         return;
       }
       view = {
         type: 'rejected',
-        message: 'Não foi possível criar o projeto.',
+        message: () => m.could_not_create_the_project({}, { locale: $locale }),
       };
     }
   }
 </script>
 
 <main>
-  <h1>Criar projeto</h1>
+  <h1>{m.create_project({}, { locale: $locale })}</h1>
   <p class="intro">
-    O primeiro projeto fica com você como gerente. Quem é membro da organização
-    não cria projeto.
+    {m.you_become_the_manager_of_the_first({}, { locale: $locale })}
   </p>
   {#if view.type === 'checking'}
-    <p role="status">Confirmando a sessão…</p>
+    <p role="status">
+      {m.confirming_your_session({}, { locale: $locale })}
+    </p>
   {:else if view.type === 'unauthenticated'}
-    <p role="alert">Entre na instalação antes de criar um projeto.</p>
-    <p><a href="/">Entrar</a></p>
+    <p role="alert">
+      {m.sign_in_before_creating_a_project({}, { locale: $locale })}
+    </p>
+    <p><a href="/">{m.sign_in_2({}, { locale: $locale })}</a></p>
   {:else}
     {#if view.type === 'rejected'}
-      <p role="alert">{view.message}</p>
+      <p role="alert">{view.message()}</p>
     {/if}
     <form
       onsubmit={(event) => {
@@ -114,7 +123,7 @@
       }}
     >
       <label>
-        Chave
+        {m.key({}, { locale: $locale })}
         <input
           name="project_key"
           required
@@ -125,15 +134,19 @@
         />
       </label>
       <label>
-        Nome
+        {m.name({}, { locale: $locale })}
         <input name="name" required bind:value={name} />
       </label>
       <label>
-        Descrição
+        {m.description({}, { locale: $locale })}
         <input name="description" bind:value={description} />
       </label>
-      <button type="submit" disabled={view.type === 'submitting'}>
-        Criar projeto
+      <button
+        class="action-primary"
+        type="submit"
+        disabled={view.type === 'submitting'}
+      >
+        {m.create_project({}, { locale: $locale })}
       </button>
     </form>
   {/if}
@@ -150,7 +163,7 @@
   }
   input {
     font: inherit;
-    min-height: 44px;
+    min-height: var(--target);
     border: 1px solid var(--border);
     border-radius: 6px;
     padding: 8px 12px;
@@ -158,7 +171,7 @@
     color: var(--text);
   }
   input:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 4px;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 </style>

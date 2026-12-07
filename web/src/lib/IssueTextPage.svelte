@@ -2,6 +2,8 @@
   import { flushSync, onMount, tick } from 'svelte';
   import IssueTextForm from './IssueTextForm.svelte';
   import { onSessionEnded } from './session-lifecycle';
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import {
     editorRoute,
     IssueTextScreen,
@@ -83,61 +85,76 @@
 </script>
 
 <main class="editor">
-  <h1 tabindex="-1" bind:this={heading}>Editar texto da issue</h1>
+  <h1 tabindex="-1" bind:this={heading}>
+    {m.edit_issue_text({}, { locale: $locale })}
+  </h1>
   <p class="intro">
-    Somente título e descrição. Mudanças concorrentes exigem sua revisão antes
-    de salvar novamente.
+    {m.only_the_title_and_description_can_be({}, { locale: $locale })}
   </p>
-  <nav aria-label="Navegação da edição">
-    <a href="/projects">Meus projetos</a>{#if route !== undefined}<a
+  <nav aria-label={m.issue_editing_navigation({}, { locale: $locale })}>
+    <a href="/projects">{m.my_projects({}, { locale: $locale })}</a
+    >{#if route !== undefined}<a
         href={`/projects/${route.project}/issues/${route.number}`}
-        >Voltar à issue</a
+        >{m.back_to_the_issue({}, { locale: $locale })}</a
       >{/if}
   </nav>
   {#if view.type === 'idle' || view.type === 'loading'}
-    <p role="status">Verificando sessão, acesso e versão…</p>
+    <p role="status">
+      {m.checking_your_session_access_and_issue_version(
+        {},
+        { locale: $locale },
+      )}
+    </p>
   {:else if view.type === 'suspended'}
     <p role="status">
-      Dados ocultos até nova verificação. Nenhum pedido será reenviado
-      automaticamente.
+      {m.data_is_hidden_until_access_is_checked_3({}, { locale: $locale })}
     </p>
     <button onclick={() => void action('check')}
-      >Verificar acesso novamente</button
+      >{m.check_access_again({}, { locale: $locale })}</button
     >
   {:else if view.type === 'signed-out'}
-    <h2>Sessão encerrada ou expirada</h2>
+    <h2>{m.session_ended_or_expired({}, { locale: $locale })}</h2>
     <p role="status">
-      O rascunho foi removido desta página. Login ainda não está disponível
-      nesta versão.
+      {m.the_draft_was_removed_from_this_page({}, { locale: $locale })}
     </p>
   {:else if view.type === 'unavailable' || view.type === 'read-only'}
-    <h2>Edição indisponível para este acesso</h2>
-    <p role="status">Nenhum rascunho privado permanece nesta página.</p>
+    <h2>
+      {m.editing_is_unavailable_with_your_current_access(
+        {},
+        { locale: $locale },
+      )}
+    </h2>
+    <p role="status">
+      {m.no_private_drafts_remain_on_this_page({}, { locale: $locale })}
+    </p>
     <button onclick={() => void action('check')}
-      >Verificar acesso novamente</button
+      >{m.check_access_again({}, { locale: $locale })}</button
     >
   {:else if view.type === 'read-error'}
     <p role="status">
-      Não foi possível verificar o acesso. O rascunho fica oculto, sem novo
-      envio, até revalidar esta sessão.
+      {m.could_not_verify_access_the_draft_will({}, { locale: $locale })}
     </p>
-    <button onclick={() => void action('check')}>Consultar novamente</button>
+    <button onclick={() => void action('check')}
+      >{m.check_again_2({}, { locale: $locale })}</button
+    >
   {:else if view.type === 'storage-unavailable'}
-    <h2>Rascunho local indisponível</h2>
+    <h2>{m.local_draft_unavailable({}, { locale: $locale })}</h2>
     <p role="status">
-      O navegador não permitiu ler, salvar ou limpar o rascunho desta aba. A
-      edição está pausada e nenhum novo PUT será enviado até a persistência
-      local funcionar.
+      {m.the_browser_blocked_reading_saving_or_clearing(
+        {},
+        { locale: $locale },
+      )}
     </p>
-    <button onclick={() => void action('storage')}>Tentar novamente</button>
+    <button onclick={() => void action('storage')}
+      >{m.try_again({}, { locale: $locale })}</button
+    >
   {:else if view.type === 'editing'}
     <section data-private-editor>
       <p class="hint">
-        Versão de base {view.version}. O rascunho fica no armazenamento de
-        sessão desta aba para sobreviver a reload; é texto sem criptografia,
-        acessível a scripts desta origem. Evite dispositivo compartilhado ou não
-        confiável. Ocultamos o DOM ao sair do foco e limpamos ao detectar
-        logout, expiração ou perda de acesso.
+        {m.base_version_the_draft_is_kept_in(
+          { version: view.version },
+          { locale: $locale },
+        )}
       </p>
       <IssueTextForm
         draft={view.draft}
@@ -148,72 +165,92 @@
     </section>
   {:else if view.type === 'saving'}
     <p role="status">
-      Salvando uma solicitação. Uma interrupção não garante cancelamento.
+      {m.saving_your_changes_an_interruption_may_not({}, { locale: $locale })}
     </p>
   {:else if view.type === 'uncertain'}
     <section data-private-editor>
-      <h2>Resultado não confirmado</h2>
+      <h2>{m.outcome_not_confirmed({}, { locale: $locale })}</h2>
       <p role="status">
-        O pedido pode ter sido aplicado. Não alteraremos o texto, a versão ou a
-        chave. Confirme reenviando somente a mesma solicitação.
+        {m.your_changes_may_have_been_saved_to({}, { locale: $locale })}
       </p>
       <p class="hint">
-        O pedido e a chave ficam no armazenamento de sessão desta aba para
-        permitir recuperação explícita após reload. Não feche a aba antes de
-        confirmar; fechar a sessão da aba pode apagar a única cópia da chave.
+        {m.the_request_and_its_key_are_kept({}, { locale: $locale })}
       </p>
       <button onclick={() => void action('retry')}
-        >Reenviar a mesma edição</button
+        >{m.resend_the_same_edit({}, { locale: $locale })}</button
       >
     </section>
   {:else if view.type === 'conflict'}
     <section data-private-editor>
-      <h2>A issue mudou</h2>
+      <h2>{m.the_issue_has_changed({}, { locale: $locale })}</h2>
       <p role="status">
-        Este pedido não alterou a issue. Seu rascunho da versão {view.version} está
-        preservado; carregue a versão atual para revisar antes de preparar outro envio.
+        {m.this_request_did_not_change_the_issue(
+          { version: view.version },
+          { locale: $locale },
+        )}
       </p>
-      <h3>Seu rascunho</h3>
+      <h3>{m.your_draft({}, { locale: $locale })}</h3>
       <pre
         data-edit-draft>{`${view.draft.title}\n${view.draft.description}`}</pre>
       <button onclick={() => void action('review')}
-        >Carregar versão atual para revisão</button
+        >{m.load_the_current_version_for_review(
+          {},
+          { locale: $locale },
+        )}</button
       >
     </section>
   {:else if view.type === 'review'}
     <section data-private-editor>
-      <h2>Revisar versões antes de editar</h2>
-      <h3>Seu rascunho</h3>
+      <h2>
+        {m.review_versions_before_editing({}, { locale: $locale })}
+      </h2>
+      <h3>{m.your_draft({}, { locale: $locale })}</h3>
       <pre
         data-edit-draft>{`${view.draft.title}\n${view.draft.description}`}</pre>
-      <h3>Versão atual {view.current.version}</h3>
+      <h3>
+        {m.current_version(
+          { version: view.current.version },
+          { locale: $locale },
+        )}
+      </h3>
       <pre
         data-edit-current>{`${view.current.title}\n${view.current.description ?? ''}`}</pre>
       <p class="hint">
-        Escolher não envia nada. Depois da escolha, confira os campos e use
-        Salvar texto. Outra mudança concorrente ainda pode impedir o envio.
+        {m.choosing_a_version_does_not_submit_anything({}, { locale: $locale })}
       </p>
       <div class="choices">
         <button onclick={() => void choose('draft')}
-          >Usar meu rascunho na versão {view.current.version}</button
+          >{m.use_my_draft_on_version(
+            { version: view.current.version },
+            { locale: $locale },
+          )}</button
         ><button onclick={() => void choose('current')}
-          >Descartar rascunho e usar versão atual</button
+          >{m.discard_draft_and_use_the_current_version(
+            {},
+            { locale: $locale },
+          )}</button
         >
       </div>
     </section>
   {:else if view.type === 'saved'}
     <section data-private-editor>
-      <h2>Edição confirmada</h2>
+      <h2>{m.edit_confirmed({}, { locale: $locale })}</h2>
       <p role="status">
-        {view.receipt.changed ? 'Texto salvo' : 'Nenhuma mudança necessária'} · {view
-          .receipt.issue_key} · versão {view.receipt.result_version}
+        {view.receipt.changed
+          ? m.text_saved({}, { locale: $locale })
+          : m.no_changes_needed({}, { locale: $locale })}
+        · {view.receipt.issue_key} ·
+        {m.version_3(
+          { result_version: view.receipt.result_version },
+          { locale: $locale },
+        )}
       </p>
       <a
         href={`/projects/${view.receipt.project_id}/issues/${view.receipt.issue_number}`}
-        >Abrir issue atualizada</a
+        >{m.open_the_updated_issue({}, { locale: $locale })}</a
       >{#if route !== undefined}<a
           href={`/projects/${route.project}/issues/${route.number}/edit`}
-          >Editar novamente</a
+          >{m.edit_again({}, { locale: $locale })}</a
         >{/if}
     </section>
   {/if}
@@ -240,15 +277,15 @@
     color: var(--primary);
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: var(--target);
     margin-right: 1rem;
   }
   a:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 3px;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
   button {
-    min-height: 44px;
+    min-height: var(--target);
   }
   h1:focus {
     outline: none;

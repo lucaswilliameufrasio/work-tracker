@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { onMount, onDestroy } from 'svelte';
   import { putFields } from './custom-fields';
   import ActivityEmailPreferences from './ActivityEmailPreferences.svelte';
@@ -72,36 +74,41 @@
   }}
 >
   <summary
-    >Notificações{page?.unread
+    >{m.notifications({}, { locale: $locale })}{page?.unread
       ? ` (${page.unread >= 100 ? '99+' : page.unread})`
       : ''}</summary
   >
   <ActivityEmailPreferences />
   {#if error}<p role="alert">
-      Não foi possível consultar as notificações.
+      {m.could_not_load_notifications({}, { locale: $locale })}
     </p>{/if}
   <button disabled={busy} onclick={() => run(() => load())}
-    >Atualizar notificações</button
+    >{m.refresh_notifications({}, { locale: $locale })}</button
   >
   {#if page}
     {#if page.unread > 0}<button
         disabled={busy}
-        onclick={() => run(() => mark())}>Marcar todas como lidas</button
+        onclick={() => run(() => mark())}
+        >{m.mark_all_as_read({}, { locale: $locale })}</button
       >{/if}
-    {#if !page.items.length}<p>Nenhuma notificação.</p>{/if}
+    {#if !page.items.length}<p>
+        {m.no_notifications({}, { locale: $locale })}
+      </p>{/if}
     <ul>
       {#each page.items as item (item.id)}<li>
           <button disabled={busy} onclick={() => run(() => mark(item))}
-            >{item.read ? 'Lida' : 'Não lida'} · {item.kind === 'assignment'
-              ? 'Atribuição'
-              : 'Comentário'} · {item.issue_key} · {item.title}</button
+            >{item.read
+              ? m.read({}, { locale: $locale })
+              : m.unread({}, { locale: $locale })} · {item.kind === 'assignment'
+              ? m.assignment({}, { locale: $locale })
+              : m.comment({}, { locale: $locale })} · {item.issue_key} · {item.title}</button
           >
         </li>{/each}
     </ul>
     {#if page.next}<button
         disabled={busy}
         onclick={() => run(() => load(page?.next ?? undefined))}
-        >Notificações anteriores</button
+        >{m.older_notifications({}, { locale: $locale })}</button
       >{/if}
   {/if}
 </details>

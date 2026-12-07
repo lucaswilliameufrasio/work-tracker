@@ -1,12 +1,14 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { onDestroy } from 'svelte';
   import { putFields, PutRequestError } from './custom-fields';
   let { admin = false }: { admin?: boolean } = $props();
-  const names = {
-    assignment: 'Atribuições',
-    comment: 'Comentários',
-    automation: 'Automações',
-  };
+  const names = $derived({
+    assignment: m.assignments({}, { locale: $locale }),
+    comment: m.comments({}, { locale: $locale }),
+    automation: m.automations({}, { locale: $locale }),
+  });
   type Category = {
     category: keyof typeof names;
     allowed: boolean;
@@ -65,19 +67,23 @@
       budget = data.budget ?? null;
       newLimit = budget?.daily_limit;
       if (conflict) {
-        message =
-          'O limite diário mudou. Confira o valor atual antes de tentar novamente.';
+        message = m.the_daily_limit_changed_check_the_current(
+          {},
+          { locale: $locale },
+        );
       } else if (change)
         message =
           'daily_limit' in change
-            ? 'Limite diário salvo.'
-            : 'Preferência salva.';
+            ? m.daily_limit_saved({}, { locale: $locale })
+            : m.preference_saved({}, { locale: $locale });
     } catch {
       categories = null;
       delivery = null;
       budget = null;
-      message =
-        'Não foi possível verificar as preferências. Consulte os valores atuais antes de tentar novamente.';
+      message = m.could_not_verify_the_preferences_check_the(
+        {},
+        { locale: $locale },
+      );
     } finally {
       busy = false;
     }
@@ -91,14 +97,14 @@
 >
   <summary
     >{admin
-      ? 'Categorias de email da instalação'
-      : 'Minhas preferências de email'}</summary
+      ? m.installation_email_categories({}, { locale: $locale })
+      : m.my_email_preferences({}, { locale: $locale })}</summary
   >
   <p>
     {admin
-      ? 'Permita emails de atividade por categoria.'
-      : 'Você pode desligar os emails permitidos pela instalação.'} O sino continua
-    ativo.
+      ? m.allow_activity_emails_by_category({}, { locale: $locale })
+      : m.you_can_turn_off_emails_that_the({}, { locale: $locale })}
+    {m.in_app_notifications_stay_on({}, { locale: $locale })}
   </p>
   {#if categories}
     {#if admin && delivery}
@@ -114,7 +120,7 @@
           }}
         >
           <label
-            >Limite diário de tentativas<input
+            >{m.daily_attempt_limit({}, { locale: $locale })}<input
               type="number"
               min="0"
               max="1000000"
@@ -126,23 +132,36 @@
           <button
             type="submit"
             disabled={busy || newLimit === budget.daily_limit}
-            >Salvar limite diário</button
+            >{m.save_daily_limit({}, { locale: $locale })}</button
           >
         </form>
         <p>
-          Orçamento de email de atividade em {budget.local_day} ({budget.timezone}):
-          {budget.attempts} tentativas usadas; limite diário de {budget.daily_limit}.
-          Novas tentativas também contam.
+          {m.activity_email_budget_on_attempts_used_daily(
+            {
+              local_day: budget.local_day,
+              timezone: budget.timezone,
+              value: budget.attempts.toLocaleString($locale),
+              value4: budget.daily_limit.toLocaleString($locale),
+            },
+            { locale: $locale },
+          )}
         </p>
       {/if}
       <p>
-        Sem tentativa: {delivery.unattempted}. Aguardando nova tentativa com o
-        remetente original: {delivery.retries}. Sem confirmação do provedor
-        (inclui envios em andamento): {delivery.unknown}. Endereços bloqueados
-        por reclamação ou devolução permanente: {delivery.blocked_addresses}.
+        {m.not_attempted({}, { locale: $locale })}
+        {delivery.unattempted.toLocaleString($locale)}.
+        {m.waiting_to_retry_with_the_original_sender({}, { locale: $locale })}
+        {delivery.retries.toLocaleString($locale)}.
+        {m.awaiting_provider_confirmation_including_sends_in_progress(
+          {},
+          { locale: $locale },
+        )}
+        {delivery.unknown.toLocaleString($locale)}.
+        {m.addresses_blocked_after_a_complaint_or_hard({}, { locale: $locale })}
+        {delivery.blocked_addresses.toLocaleString($locale)}.
       </p>
       <button type="button" disabled={busy} onclick={() => update()}
-        >Atualizar contagens</button
+        >{m.refresh_counts({}, { locale: $locale })}</button
       >
     {/if}
     {#each categories as item (item.category)}
@@ -162,6 +181,6 @@
   {/if}
   {#if message}<p role="status">{message}</p>{/if}
   {#if !categories && !busy}<button onclick={() => update()}
-      >Consultar preferências</button
+      >{m.load_preferences({}, { locale: $locale })}</button
     >{/if}
 </details>

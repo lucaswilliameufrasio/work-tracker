@@ -7,6 +7,8 @@
     type CreationState,
   } from './issue-creation-screen';
   import type { IssueCreationInput } from './issue-creation';
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
 
   const project = creationProject(
     globalThis.location.pathname,
@@ -75,85 +77,96 @@
 </script>
 
 <main class="creation">
-  <h1 tabindex="-1" bind:this={heading}>Criar issue</h1>
+  <h1 tabindex="-1" bind:this={heading}>
+    {m.create_issue({}, { locale: $locale })}
+  </h1>
   <p class="intro">
-    Criação em desenvolvimento. Sua permissão de membro ou gerente e o estado do
-    projeto serão verificados no envio.
+    {m.issue_creation_is_under_development_your_member({}, { locale: $locale })}
   </p>
-  <nav aria-label="Navegação da criação">
-    <a href="/projects">Meus projetos</a>
+  <nav aria-label={m.issue_creation_navigation({}, { locale: $locale })}>
+    <a href="/projects">{m.my_projects({}, { locale: $locale })}</a>
     {#if project !== undefined}<a href={`/projects/${project}/issues`}
-        >Voltar à lista de issues</a
+        >{m.back_to_the_issue_list({}, { locale: $locale })}</a
       >{/if}
   </nav>
   {#if view.type === 'idle' || view.type === 'checking'}
-    <p role="status">Verificando sessão e acesso…</p>
+    <p role="status">
+      {m.checking_your_session_and_access({}, { locale: $locale })}
+    </p>
   {:else if view.type === 'suspended'}
     <p role="status">
-      Dados ocultos até nova verificação. Rascunhos não enviados são descartados
-      ao sair do foco.
+      {m.data_is_hidden_until_access_is_checked_2({}, { locale: $locale })}
     </p>
-    <button onclick={() => void check()}>Verificar acesso novamente</button>
+    <button onclick={() => void check()}
+      >{m.check_access_again({}, { locale: $locale })}</button
+    >
   {:else if view.type === 'signed-out'}
-    <h2>Sessão encerrada ou expirada</h2>
+    <h2>{m.session_ended_or_expired({}, { locale: $locale })}</h2>
     <p role="status">
-      Nenhum dado privado é exibido. Login ainda não está disponível nesta
-      versão.
+      {m.no_private_data_is_shown_sign_in({}, { locale: $locale })}
     </p>
   {:else if view.type === 'unavailable'}
-    <h2>Conteúdo indisponível</h2>
-    <p role="status">O endereço não está disponível para este acesso.</p>
-    <button onclick={() => void check()}>Verificar acesso novamente</button>
-  {:else if view.type === 'read-only'}
-    <h2>Projeto somente leitura para este acesso</h2>
+    <h2>{m.content_unavailable({}, { locale: $locale })}</h2>
     <p role="status">
-      Você pode consultar o projeto, mas não criar issues agora. Nenhuma
-      solicitação foi reenviada.
+      {m.this_page_is_unavailable_with_your_current({}, { locale: $locale })}
     </p>
-    <button onclick={() => void check()}>Verificar acesso novamente</button>
+    <button onclick={() => void check()}
+      >{m.check_access_again({}, { locale: $locale })}</button
+    >
+  {:else if view.type === 'read-only'}
+    <h2>
+      {m.you_have_read_only_access_to_this({}, { locale: $locale })}
+    </h2>
+    <p role="status">
+      {m.you_can_view_the_project_but_you({}, { locale: $locale })}
+    </p>
+    <button onclick={() => void check()}
+      >{m.check_access_again({}, { locale: $locale })}</button
+    >
   {:else if view.type === 'read-error'}
     <p role="status">
-      Não foi possível verificar o acesso. Nenhuma solicitação foi reenviada.
+      {m.could_not_verify_access_no_requests_were({}, { locale: $locale })}
     </p>
-    <button onclick={() => void check()}>Consultar novamente</button>
+    <button onclick={() => void check()}
+      >{m.check_again_2({}, { locale: $locale })}</button
+    >
   {:else if view.type === 'editing'}
-    <section data-private-creation aria-label="Nova issue">
+    <section
+      data-private-creation
+      aria-label={m.new_issue({}, { locale: $locale })}
+    >
       <p class="hint">
-        Rascunho apenas nesta página: ao perder foco, ele será descartado. Não
-        use dados reais nesta versão.
+        {m.the_draft_exists_only_on_this_page({}, { locale: $locale })}
       </p>
       {#if project}<IssueCreationForm {project} {submit} />{/if}
     </section>
   {:else if view.type === 'submitting'}
     <p role="status">
-      Enviando uma solicitação. Não inicie outra criação; uma interrupção não
-      garante cancelamento.
+      {m.submitting_a_request_do_not_create_another({}, { locale: $locale })}
     </p>
   {:else if view.type === 'uncertain'}
     <section data-private-creation>
-      <h2>Resultado não confirmado</h2>
+      <h2>{m.outcome_not_confirmed({}, { locale: $locale })}</h2>
       <p role="status">
-        A issue pode ter sido criada, ou o servidor pode ter recusado o envio.
-        Não iniciaremos outra criação nem mudaremos a chave. O botão abaixo
-        reenvia apenas a mesma solicitação para confirmar o resultado.
+        {m.the_issue_may_have_been_created_or({}, { locale: $locale })}
       </p>
       <p class="hint">
-        Não recarregue nem saia desta página antes de confirmar: a solicitação e
-        sua chave não são guardadas após a navegação. Confira também a lista de
-        issues para evitar duplicação manual.
+        {m.do_not_reload_or_leave_this_page({}, { locale: $locale })}
       </p>
-      <button onclick={() => void retry()}>Reenviar a mesma solicitação</button>
+      <button onclick={() => void retry()}
+        >{m.resend_the_same_request({}, { locale: $locale })}</button
+      >
     </section>
   {:else if view.type === 'confirmed'}
     <section data-private-creation>
-      <h2>Criação confirmada</h2>
+      <h2>{m.issue_created_2({}, { locale: $locale })}</h2>
       <p role="status">{view.receipt.issue_key}</p>
       <a
         href={`/projects/${view.receipt.project_id}/issues/${view.receipt.issue_number}`}
-        >Abrir issue criada</a
+        >{m.open_the_new_issue({}, { locale: $locale })}</a
       >
       {#if project !== undefined}<a href={`/projects/${project}/issues/new`}
-          >Criar outra issue</a
+          >{m.create_another_issue({}, { locale: $locale })}</a
         >{/if}
     </section>
   {/if}
@@ -179,15 +192,15 @@
     color: var(--primary);
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: var(--target);
     margin-right: 1rem;
   }
   a:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 3px;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
   button {
-    min-height: 44px;
+    min-height: var(--target);
   }
   h1:focus {
     outline: none;

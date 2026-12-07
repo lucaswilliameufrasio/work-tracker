@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import PersonAvatar from './PersonAvatar.svelte';
   import { onMount } from 'svelte';
   import {
@@ -33,11 +35,13 @@
     | { type: 'error' };
 
   let view = $state<View>({ type: 'loading' });
-  const eventLabels: Record<IssueCommentEvent['event_kind'], string> = {
-    'comment.created': 'Comentário criado',
-    'comment.edited': 'Comentário editado',
-    'comment.removed': 'Comentário removido',
-  };
+  const eventLabels: Record<IssueCommentEvent['event_kind'], string> = $derived(
+    {
+      'comment.created': m.comment_created({}, { locale: $locale }),
+      'comment.edited': m.comment_edited({}, { locale: $locale }),
+      'comment.removed': m.comment_deleted({}, { locale: $locale }),
+    },
+  );
 
   function currentDraft(): string {
     if (view.type === 'ready' || view.type === 'saving') {
@@ -92,7 +96,7 @@
           events: loaded.events,
           draft: '',
           editingId: undefined,
-          notice: 'Comentário registrado.',
+          notice: m.comment_posted({}, { locale: $locale }),
         };
         return;
       }
@@ -107,7 +111,10 @@
             events: loaded.events,
             draft,
             editingId: undefined,
-            notice: 'Você pode ler, mas não comentar.',
+            notice: m.you_can_read_but_cannot_post_comments(
+              {},
+              { locale: $locale },
+            ),
           };
           return;
         }
@@ -139,8 +146,10 @@
             events: loaded.events,
             draft: loaded.draft,
             editingId: undefined,
-            notice:
-              'O comentário mudou. Revise o texto antes de salvar de novo.',
+            notice: m.the_comment_changed_review_the_text_before(
+              {},
+              { locale: $locale },
+            ),
           };
           return;
         }
@@ -173,23 +182,27 @@
 </script>
 
 <section aria-labelledby="comments-title">
-  <h3 id="comments-title">Comentários</h3>
+  <h3 id="comments-title">{m.comments({}, { locale: $locale })}</h3>
   <p class="hint">
-    O texto fica guardado como Markdown e aparece sem renderizar links ou
-    imagens. Quem escreveu pode editar e apagar. Um manager pode apagar o
-    comentário de outra pessoa, sem reescrever o texto.
+    {m.comments_are_stored_as_markdown_and_shown({}, { locale: $locale })}
   </p>
-  {#if view.type === 'loading'}<p role="status">Carregando comentários…</p>{/if}
+  {#if view.type === 'loading'}<p role="status">
+      {m.loading_comments({}, { locale: $locale })}
+    </p>{/if}
   {#if view.type === 'unavailable'}<p role="status">
-      Comentários indisponíveis para esta issue.
+      {m.comments_are_unavailable_for_this_issue({}, { locale: $locale })}
     </p>{/if}
   {#if view.type === 'error'}<p role="alert">
-      Não foi possível carregar ou salvar os comentários.
+      {m.could_not_load_or_save_comments({}, { locale: $locale })}
     </p>{/if}
-  {#if view.type === 'saving'}<p role="status">Salvando comentário…</p>{/if}
+  {#if view.type === 'saving'}<p role="status">
+      {m.saving_comment({}, { locale: $locale })}
+    </p>{/if}
   {#if view.type === 'ready'}
     {#if view.notice !== undefined}<p role="status">{view.notice}</p>{/if}
-    {#if view.comments.length === 0}<p role="status">Nenhum comentário.</p>{/if}
+    {#if view.comments.length === 0}<p role="status">
+        {m.no_comments({}, { locale: $locale })}
+      </p>{/if}
     <ul>
       {#each view.comments as comment (comment.id)}
         <li>
@@ -216,22 +229,24 @@
               }}
             >
               <label>
-                Editar comentário
+                {m.edit_comment({}, { locale: $locale })}
                 <textarea name="body">{comment.body}</textarea>
               </label>
-              <button type="submit">Salvar comentário</button>
+              <button type="submit"
+                >{m.save_comment({}, { locale: $locale })}</button
+              >
             </form>
           {/if}
           {#if comment.can_delete}
             <button type="button" onclick={() => void remove(comment)}
-              >Apagar</button
+              >{m.delete({}, { locale: $locale })}</button
             >
           {/if}
         </li>
       {/each}
     </ul>
     {#if view.events.length > 0}
-      <ul aria-label="Histórico dos comentários">
+      <ul aria-label={m.comment_history({}, { locale: $locale })}>
         {#each view.events as event (event.id)}
           <li>{eventLabels[event.event_kind]}</li>
         {/each}
@@ -239,10 +254,33 @@
     {/if}
     <form onsubmit={(event) => void submit(event)}>
       <label>
-        Novo comentário
+        {m.new_comment({}, { locale: $locale })}
         <textarea bind:value={view.draft}></textarea>
       </label>
-      <button type="submit">Comentar</button>
+      <button type="submit">{m.post_comment({}, { locale: $locale })}</button>
     </form>
   {/if}
 </section>
+
+<style>
+  form {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    max-width: var(--reading-width);
+  }
+
+  label {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    font-weight: 500;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 5.5rem;
+    resize: vertical;
+    line-height: 1.5;
+  }
+</style>

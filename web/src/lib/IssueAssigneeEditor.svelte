@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import PersonAvatar from './PersonAvatar.svelte';
   import { onDestroy } from 'svelte';
   import { IssueRequestError } from './issue-transport.ts';
@@ -384,12 +386,12 @@
 
   function roleLabel(role: ProjectMember['role']): string {
     if (role === 'manager') {
-      return 'gerente';
+      return m.manager({}, { locale: $locale });
     }
     if (role === 'viewer') {
-      return 'leitor';
+      return m.viewer({}, { locale: $locale });
     }
-    return 'membro';
+    return m.member({}, { locale: $locale });
   }
 
   onDestroy(() => {
@@ -403,12 +405,12 @@
 </script>
 
 <section aria-labelledby="assignee-title" data-assignee-editor={issue.id}>
-  <h3 id="assignee-title">Responsável</h3>
+  <h3 id="assignee-title">{m.assignee({}, { locale: $locale })}</h3>
   {#if issue.assignee_user_id === undefined}<p data-current-assignee="none">
-      Sem responsável.
+      {m.unassigned({}, { locale: $locale })}
     </p>
   {:else if currentMemberState.type === 'loading'}<p role="status">
-      Carregando pessoa responsável…
+      {m.loading_assignee({}, { locale: $locale })}
     </p>
   {:else if currentMemberState.type === 'loaded'}<p
       data-current-assignee={currentMemberState.member.user_id}
@@ -421,10 +423,13 @@
         currentMemberState.member.role,
       )}{currentMemberState.member.can_be_assigned
         ? ''
-        : ' · atribuição atual não elegível'}
+        : m.current_assignee_is_ineligible({}, { locale: $locale })}
     </p>
   {:else}<p data-current-assignee={issue.assignee_user_id}>
-      Responsável atual sem cadastro visível ({issue.assignee_user_id}).
+      {m.current_assignee_has_no_visible_profile(
+        { assignee_user_id: issue.assignee_user_id },
+        { locale: $locale },
+      )}
     </p>{/if}
 
   {#if canEdit && issue.trashed_at === undefined}<form
@@ -433,34 +438,41 @@
         saveAssignment();
       }}
     >
-      <label for={`issue-assignee-${issue.id}`}>Atribuir a</label>
+      <label for={`issue-assignee-${issue.id}`}
+        >{m.assign_to({}, { locale: $locale })}</label
+      >
       <select
         id={`issue-assignee-${issue.id}`}
         bind:value={selectedAssignee}
         disabled={assigneeState.type === 'pending' ||
           assigneeState.type === 'uncertain'}
       >
-        <option value="">Sem responsável</option>
+        <option value="">{m.unassigned_2({}, { locale: $locale })}</option>
         {#each availableMembers() as member (member.user_id)}<option
             value={member.user_id}
             disabled={!member.can_be_assigned &&
               member.user_id !== issue.assignee_user_id}
             >{member.display_name} · {roleLabel(
               member.role,
-            )}{member.can_be_assigned ? '' : ' · atribuição atual'}</option
+            )}{member.can_be_assigned
+              ? ''
+              : m.current_assignee({}, { locale: $locale })}</option
           >{/each}
         {#if currentMemberState.type === 'unavailable'}<option
             value={currentMemberState.userId}
-            disabled>Cadastro atual indisponível</option
+            disabled
+            >{m.current_assignee_unavailable({}, { locale: $locale })}</option
           >{/if}
       </select>
       {#if rosterState.type === 'loading'}<p role="status">
-          Carregando participantes…
+          {m.loading_project_members({}, { locale: $locale })}
         </p>
       {:else if rosterState.type === 'error'}<div role="alert">
-          <p>Não foi possível carregar os participantes do projeto.</p>
+          <p>
+            {m.could_not_load_project_members({}, { locale: $locale })}
+          </p>
           <button type="button" onclick={() => void loadRoster()}
-            >Tentar carregar novamente</button
+            >{m.try_loading_again({}, { locale: $locale })}</button
           >
         </div>
       {:else if rosterState.type === 'ready' || rosterState.type === 'loading-more'}
@@ -470,36 +482,40 @@
             disabled={rosterState.type === 'loading-more'}
             onclick={() => void loadMoreMembers()}
             >{rosterState.type === 'loading-more'
-              ? 'Carregando mais pessoas…'
-              : 'Carregar mais pessoas'}</button
+              ? m.loading_more_people({}, { locale: $locale })
+              : m.load_more_people({}, { locale: $locale })}</button
           >{/if}{/if}
       <button
         type="submit"
         disabled={assigneeState.type === 'pending' ||
-          assigneeState.type === 'uncertain'}>Salvar responsável</button
+          assigneeState.type === 'uncertain'}
+        >{m.save_assignee({}, { locale: $locale })}</button
       >
     </form>{/if}
   {#if assigneeState.type === 'pending'}<p role="status">
-      Salvando responsável…
+      {m.saving_assignee({}, { locale: $locale })}
     </p>{/if}
   {#if assigneeState.type === 'uncertain'}<div role="alert">
-      <p>Não foi possível confirmar a atribuição. Não crie outro comando.</p>
+      <p>
+        {m.could_not_confirm_the_assignment_do_not({}, { locale: $locale })}
+      </p>
       <button onclick={replayAssignment}
-        >Repetir o mesmo comando com a mesma chave</button
+        >{m.retry_the_same_command_with_the_same(
+          {},
+          { locale: $locale },
+        )}</button
       >
     </div>{/if}
   {#if assigneeState.type === 'conflict'}<p role="alert">
-      A issue mudou. Os dados foram atualizados; revise a pessoa escolhida antes
-      de salvar novamente.
+      {m.the_issue_changed_the_data_has_been({}, { locale: $locale })}
     </p>{/if}
   {#if assigneeState.type === 'error'}<p role="alert">
-      A atribuição não foi alterada. Escolha uma pessoa elegível e verifique o
-      acesso ao projeto.
+      {m.the_assignment_was_not_changed_choose_an({}, { locale: $locale })}
     </p>{/if}
   {#if assigneeState.type === 'confirmed'}<p role="status">
       {assigneeState.assigneeUserId === null
-        ? 'Responsável removido.'
-        : 'Responsável atualizado.'}
+        ? m.assignee_removed({}, { locale: $locale })
+        : m.assignee_updated({}, { locale: $locale })}
     </p>{/if}
 </section>
 
@@ -519,7 +535,7 @@
   }
   select,
   button {
-    min-height: 44px;
+    min-height: var(--target);
     font: inherit;
   }
   select {

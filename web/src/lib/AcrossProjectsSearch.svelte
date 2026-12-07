@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { onDestroy } from 'svelte';
   import { SvelteURLSearchParams } from 'svelte/reactivity';
   import {
@@ -59,14 +61,16 @@
   }
 </script>
 
-<section aria-label="Busca entre projetos">
+<section aria-label={m.cross_project_search({}, { locale: $locale })}>
   <form
     onsubmit={(e) => {
       e.preventDefault();
       void search(false);
     }}
   >
-    <label for="across-projects">Buscar issues nos meus projetos</label>
+    <label for="across-projects"
+      >{m.search_for_issues_in_my_projects({}, { locale: $locale })}</label
+    >
     <input
       id="across-projects"
       type="search"
@@ -74,14 +78,21 @@
       maxlength="256"
       bind:value={draft}
     />
-    <button disabled={busy}>Buscar entre projetos</button>
+    <button disabled={busy}
+      >{m.search_across_projects({}, { locale: $locale })}</button
+    >
   </form>
-  {#if busy}<p role="status">Buscando issues…</p>{/if}
+  {#if busy}<p role="status">
+      {m.searching_issues({}, { locale: $locale })}
+    </p>{/if}
   {#if error}<p role="alert">
-      Não foi possível consultar os projetos. Tente novamente.
+      {m.could_not_search_the_projects_try_again({}, { locale: $locale })}
     </p>{/if}
   {#if total !== null}
-    <p role="status">Issues encontradas: {total}</p>
+    <p role="status">
+      {m.issues_found({}, { locale: $locale })}
+      {total.toLocaleString($locale)}
+    </p>
     <ul>
       {#each items as issue (issue.id)}<li>
           <a href={`/projects/${issue.project_id}/issues/${issue.issue_number}`}
@@ -90,7 +101,31 @@
         </li>{/each}
     </ul>
     {#if cursor}<button disabled={busy} onclick={() => search(true)}
-        >Mais resultados entre projetos</button
+        >{m.more_cross_project_results({}, { locale: $locale })}</button
       >{/if}
   {/if}
 </section>
+
+<style>
+  form {
+    display: grid;
+    max-width: 36rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+  }
+
+  label {
+    grid-column: 1 / -1;
+    font-weight: 550;
+  }
+
+  @media (max-width: 480px) {
+    form {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    button {
+      justify-self: start;
+    }
+  }
+</style>

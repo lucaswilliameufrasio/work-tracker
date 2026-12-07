@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import {
     serializeIssueCreationInput,
     type IssueCreationInput,
@@ -24,7 +26,7 @@
       types = [...types, ...page.data];
       typeCursor = page.next_cursor;
     } catch {
-      error = 'Não foi possível carregar os tipos de issue.';
+      error = m.could_not_load_issue_types({}, { locale: $locale });
     } finally {
       moreBusy = false;
     }
@@ -44,7 +46,10 @@
     void moreTypes();
     loadFields(project, controller.signal)
       .then((c) => (fields = c.fields))
-      .catch(() => (error = 'Não foi possível carregar os campos do projeto.'));
+      .catch(
+        () =>
+          (error = m.could_not_load_project_fields({}, { locale: $locale })),
+      );
     return () => {
       controller.abort();
       typeRequest.abort();
@@ -62,22 +67,28 @@
     try {
       serializeIssueCreationInput(input);
     } catch {
-      error =
-        'Confira o título (1 a 240 caracteres, sem contar espaços nas pontas) e a descrição (até 64 KiB UTF-8).';
+      error = m.check_the_title_to_characters_excluding_leading(
+        {},
+        { locale: $locale },
+      );
       return;
     }
     error = '';
     try {
       await submit(input);
     } catch {
-      error =
-        'Não foi possível preparar o envio. Confira os campos e tente novamente.';
+      error = m.could_not_prepare_the_submission_check_the(
+        {},
+        { locale: $locale },
+      );
     }
   }
 </script>
 
 <form onsubmit={(event) => void send(event)} data-issue-create-form>
-  <label for="issue-title">Título <span class="hint">(obrigatório)</span></label
+  <label for="issue-title"
+    >{m.title({}, { locale: $locale })}
+    <span class="hint">{m.required_2({}, { locale: $locale })}</span></label
   >
   <input
     id="issue-title"
@@ -88,7 +99,8 @@
     autocomplete="off"
   />
   <label for="issue-description"
-    >Descrição <span class="hint">(opcional)</span></label
+    >{m.description({}, { locale: $locale })}
+    <span class="hint">{m.optional({}, { locale: $locale })}</span></label
   >
   <textarea
     id="issue-description"
@@ -98,22 +110,23 @@
     aria-describedby="creation-limits creation-error"
     autocomplete="off"></textarea>
   <p id="creation-limits" class="hint">
-    Até 240 caracteres no título e 64 KiB UTF-8 na descrição. Markdown é
-    guardado como texto, sem prévia. A issue começa em A fazer, sem responsável.
+    {m.the_title_can_contain_up_to_characters({}, { locale: $locale })}
   </p>
   <p id="creation-error" role="alert">{error}</p>
   <FieldInputs {fields} bind:values />
-  <label for="issue-type">Tipo de issue</label>
+  <label for="issue-type">{m.issue_type({}, { locale: $locale })}</label>
   <select id="issue-type" bind:value={selectedType}>
-    <option value="">Padrão do projeto</option>
+    <option value="">{m.project_default({}, { locale: $locale })}</option>
     {#each types as type (type.id)}
       <option value={type.id}>{type.name}</option>
     {/each}
   </select>
   {#if typeCursor}<button type="button" disabled={moreBusy} onclick={moreTypes}
-      >Carregar mais tipos</button
+      >{m.load_more_types({}, { locale: $locale })}</button
     >{/if}
-  <button type="submit">Criar issue</button>
+  <button class="action-primary" type="submit"
+    >{m.create_issue({}, { locale: $locale })}</button
+  >
 </form>
 
 <style>
@@ -128,7 +141,7 @@
   textarea {
     box-sizing: border-box;
     width: 100%;
-    min-height: 44px;
+    min-height: var(--target);
     padding: 0.75rem;
     border: 1px solid var(--border);
     border-radius: 0.5rem;
@@ -141,12 +154,12 @@
   }
   input:focus-visible,
   textarea:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 3px;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
   button {
     justify-self: start;
-    min-height: 44px;
+    min-height: var(--target);
   }
   [role='alert'] {
     margin: 0;

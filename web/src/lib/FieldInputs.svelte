@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import type { Field, Values } from './custom-fields';
   let {
     fields,
@@ -13,7 +15,9 @@
 {#each fields.filter((f) => !f.archived) as field (field.id)}
   {@const value = values[field.id]}
   <label
-    >{field.name}{field.required && strict ? ' (obrigatório)' : ''}
+    >{field.name}{field.required && strict
+      ? m.required({}, { locale: $locale })
+      : ''}
     {#if field.kind === 'text'}
       <textarea
         maxlength="2000"
@@ -39,8 +43,9 @@
               ? null
               : e.currentTarget.value === 'true')}
       >
-        <option value="">Não definido</option><option value="true">Sim</option
-        ><option value="false">Não</option>
+        <option value="">{m.not_set({}, { locale: $locale })}</option><option
+          value="true">{m.yes({}, { locale: $locale })}</option
+        ><option value="false">{m.no({}, { locale: $locale })}</option>
       </select>
     {:else if field.kind === 'single_choice'}
       <select
@@ -48,10 +53,12 @@
         value={typeof value === 'string' ? value : ''}
         onchange={(e) => (values[field.id] = e.currentTarget.value || null)}
       >
-        <option value="">Não definido</option>
+        <option value="">{m.not_set({}, { locale: $locale })}</option>
         {#each field.options.filter((o) => !o.archived || selected(value, o.id)) as option (option.id)}<option
             value={option.id}
-            >{option.name}{option.archived ? ' (arquivada)' : ''}</option
+            >{option.name}{option.archived
+              ? m.archived_3({}, { locale: $locale })
+              : ''}</option
           >{/each}
       </select>
     {:else}
@@ -67,7 +74,9 @@
         {#each field.options.filter((o) => !o.archived || selected(value, o.id)) as option (option.id)}<option
             value={option.id}
             selected={selected(value, option.id)}
-            >{option.name}{option.archived ? ' (arquivada)' : ''}</option
+            >{option.name}{option.archived
+              ? m.archived_3({}, { locale: $locale })
+              : ''}</option
           >{/each}
       </select>
     {/if}

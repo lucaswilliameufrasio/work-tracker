@@ -1,19 +1,22 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { getProjectPage, type AccessibleProject } from './projects';
   import { getCurrentSession, SessionRequestError } from './sessions.ts';
 
+  type Message = () => string;
   type View =
     | { type: 'checking' }
     | { type: 'editing' }
     | { type: 'submitting' }
     | { type: 'issued'; delivery: string; inviteUrl: string; token: string }
-    | { type: 'rejected'; message: string }
+    | { type: 'rejected'; message: Message }
     | { type: 'unauthenticated' };
 
   type GrantView =
     | { type: 'hidden' }
-    | { type: 'editing'; configured: boolean; notice: string | undefined }
+    | { type: 'editing'; configured: boolean; notice: Message | undefined }
     | { type: 'saving'; configured: boolean };
 
   let view = $state<View>({ type: 'checking' });
@@ -29,7 +32,7 @@
   let available = $state<AccessibleProject[]>([]);
   let cursor = $state<string | undefined>();
   let loadingProjects = $state(false);
-  let projectError = $state('');
+  let projectError = $state<Message>();
   let nextKey = 0;
   function addProject() {
     projects.push({ key: nextKey++, project_id: '', role: 'viewer' });
@@ -38,14 +41,14 @@
   async function loadProjects() {
     if (loadingProjects) return;
     loadingProjects = true;
-    projectError = '';
+    projectError = undefined;
     try {
       const page = await getProjectPage(cursor, false, controller.signal);
       available = [...available, ...page.data];
       cursor = page.has_more ? page.next_cursor : undefined;
     } catch {
-      projectError =
-        'Não foi possível carregar os projetos. Você também pode informar o ID.';
+      projectError = () =>
+        m.could_not_load_projects_you_can_also({}, { locale: $locale });
     } finally {
       loadingProjects = false;
     }
@@ -63,12 +66,12 @@
   let grantScope = $state('read');
   let allProjects = $state(false);
   let grantProjectId = $state('');
-  const statuses = {
-    pending: 'Pendente',
-    accepted: 'Aceito',
-    expired: 'Expirado',
-    canceled: 'Cancelado',
-  };
+  const statuses = $derived({
+    pending: m.pending_2({}, { locale: $locale }),
+    accepted: m.accepted({}, { locale: $locale }),
+    expired: m.expired({}, { locale: $locale }),
+    canceled: m.canceled_2({}, { locale: $locale }),
+  });
   type HistoryItem = {
     id: string;
     email: string | null;
@@ -84,11 +87,11 @@
     next: string | null;
   } | null>(null);
   let loadingWaiting = $state(false);
-  let waitingError = $state('');
+  let waitingError = $state<Message>();
   async function readWaiting(before?: string) {
     if (loadingWaiting) return;
     loadingWaiting = true;
-    waitingError = '';
+    waitingError = undefined;
     try {
       const response = await fetch(
         `/api/v1/invitations/waiting${before ? `?before=${encodeURIComponent(before)}` : ''}`,
@@ -98,25 +101,29 @@
         waiting = null;
         waitingError =
           response.status === 403
-            ? 'Somente owners e administradores da organização podem consultar os cadastros.'
-            : 'Não foi possível consultar os cadastros.';
+            ? () =>
+                m.only_organization_owners_and_administrators_can_view(
+                  {},
+                  { locale: $locale },
+                )
+            : () => m.could_not_load_signups({}, { locale: $locale });
         return;
       }
       waiting = await response.json();
     } catch {
       waiting = null;
-      waitingError = 'Não foi possível consultar os cadastros.';
+      waitingError = () => m.could_not_load_signups({}, { locale: $locale });
     } finally {
       loadingWaiting = false;
     }
   }
-  let historyError = $state('');
+  let historyError = $state<Message>();
   let confirmId = $state<string | null>(null);
   async function cancelInvite(id: string) {
     if (!csrf || readingHistory) return;
     readingHistory = true;
     confirmId = null;
-    historyError = '';
+    historyError = undefined;
     try {
       const res = await fetch('/api/v1/invitations/cancel', {
         method: 'POST',
@@ -129,8 +136,11 @@
       if (invite) invite.status = 'canceled';
     } catch {
       history = null;
-      historyError =
-        'Não foi possível confirmar o cancelamento. Consulte o histórico novamente.';
+      historyError = () =>
+        m.could_not_confirm_cancellation_check_the_invitation(
+          {},
+          { locale: $locale },
+        );
     } finally {
       readingHistory = false;
     }
@@ -138,7 +148,7 @@
   async function readHistory(before?: string) {
     if (readingHistory) return;
     readingHistory = true;
-    historyError = '';
+    historyError = undefined;
     try {
       const response = await fetch(
         `/api/v1/invitations${before ? `?before=${encodeURIComponent(before)}` : ''}`,
@@ -148,14 +158,19 @@
         history = null;
         historyError =
           response.status === 403
-            ? 'Somente administradores da organização podem consultar este histórico.'
-            : 'Não foi possível consultar os convites.';
+            ? () =>
+                m.only_organization_administrators_can_view_this_history(
+                  {},
+                  { locale: $locale },
+                )
+            : () => m.could_not_load_invitations({}, { locale: $locale });
         return;
       }
       history = await response.json();
     } catch {
       history = null;
-      historyError = 'Não foi possível consultar os convites.';
+      historyError = () =>
+        m.could_not_load_invitations({}, { locale: $locale });
     } finally {
       readingHistory = false;
     }
@@ -183,7 +198,8 @@
       }
       view = {
         type: 'rejected',
-        message: 'Não foi possível confirmar a sessão.',
+        message: () =>
+          m.could_not_confirm_your_session({}, { locale: $locale }),
       };
     }
   }
@@ -211,7 +227,8 @@
         grantView = {
           type: 'editing',
           configured: false,
-          notice: 'Não foi possível ler o acesso do MCP.',
+          notice: () =>
+            m.could_not_load_mcp_access_settings({}, { locale: $locale }),
         };
       }
     }
@@ -244,21 +261,22 @@
         grantView = {
           type: 'editing',
           configured,
-          notice: 'O acesso do MCP não foi gravado.',
+          notice: () => m.mcp_access_was_not_saved({}, { locale: $locale }),
         };
         return;
       }
       grantView = {
         type: 'editing',
         configured: true,
-        notice: 'O acesso do MCP foi gravado nesta instalação.',
+        notice: () =>
+          m.mcp_access_was_saved_on_this_installation({}, { locale: $locale }),
       };
     } catch {
       if (!controller.signal.aborted) {
         grantView = {
           type: 'editing',
           configured,
-          notice: 'Não foi possível falar com o Puxiri.',
+          notice: () => m.could_not_reach_puxiri({}, { locale: $locale }),
         };
       }
     }
@@ -287,21 +305,21 @@
         grantView = {
           type: 'editing',
           configured: true,
-          notice: 'O acesso do MCP não foi revogado.',
+          notice: () => m.mcp_access_was_not_revoked({}, { locale: $locale }),
         };
         return;
       }
       grantView = {
         type: 'editing',
         configured: false,
-        notice: 'O acesso do MCP foi revogado.',
+        notice: () => m.mcp_access_was_revoked({}, { locale: $locale }),
       };
     } catch {
       if (!controller.signal.aborted) {
         grantView = {
           type: 'editing',
           configured: true,
-          notice: 'Não foi possível falar com o Puxiri.',
+          notice: () => m.could_not_reach_puxiri({}, { locale: $locale }),
         };
       }
     }
@@ -339,7 +357,8 @@
       if (!response.ok) {
         view = {
           type: 'rejected',
-          message: 'O convite não foi emitido.',
+          message: () =>
+            m.the_invitation_was_not_issued({}, { locale: $locale }),
         };
         return;
       }
@@ -356,7 +375,8 @@
       ) {
         view = {
           type: 'rejected',
-          message: 'A resposta do convite veio incompleta.',
+          message: () =>
+            m.the_invitation_response_was_incomplete({}, { locale: $locale }),
         };
         return;
       }
@@ -370,7 +390,7 @@
       if (!controller.signal.aborted) {
         view = {
           type: 'rejected',
-          message: 'Não foi possível falar com o Puxiri.',
+          message: () => m.could_not_reach_puxiri({}, { locale: $locale }),
         };
       }
     }
@@ -378,46 +398,57 @@
 </script>
 
 <main>
-  <h1>Convites</h1>
+  <h1>{m.invitations({}, { locale: $locale })}</h1>
   <p class="intro">
-    Quem entra pelo Muira sem convite vê apenas o aviso de que precisa ser
-    convidado. O email sai por um único provedor, quando ele está configurado.
+    {m.people_who_sign_in_through_muira_without({}, { locale: $locale })}
   </p>
   {#if view.type === 'checking' || view.type === 'submitting'}
-    <p role="status">Preparando o convite…</p>
+    <p role="status">
+      {m.preparing_the_invitation({}, { locale: $locale })}
+    </p>
   {:else if view.type === 'unauthenticated'}
-    <p role="status">Entre na instalação antes de convidar.</p>
-    <p><a href="/">Ir para a entrada</a></p>
+    <p role="status">
+      {m.sign_in_before_inviting_someone({}, { locale: $locale })}
+    </p>
+    <p><a href="/">{m.go_to_sign_in({}, { locale: $locale })}</a></p>
   {:else if view.type === 'rejected'}
-    <p role="status">{view.message}</p>
+    <p role="status">{view.message()}</p>
     <button type="button" onclick={() => (view = { type: 'editing' })}>
-      Voltar
+      {m.back({}, { locale: $locale })}
     </button>
   {:else if view.type === 'issued'}
     <p role="status">
       {#if view.delivery === 'queued'}
-        O provedor aceitou o email na fila. Isso ainda não é entrega.
+        {m.the_provider_queued_the_email_delivery_has({}, { locale: $locale })}
       {:else if view.delivery === 'unconfigured'}
-        Nenhum provedor está configurado. Copie o convite.
+        {m.no_email_provider_is_configured_copy_the({}, { locale: $locale })}
       {:else}
-        O email não foi confirmado. Copie o convite.
+        {m.email_delivery_could_not_be_confirmed_copy({}, { locale: $locale })}
       {/if}
     </p>
     <p>
-      Endereço: <a href={view.inviteUrl}>{view.inviteUrl}</a>
+      {m.address({}, { locale: $locale })}
+      <a href={view.inviteUrl}>{view.inviteUrl}</a>
     </p>
-    <p>Token de uso único: <code>{view.token}</code></p>
+    <p>
+      {m.one_time_token({}, { locale: $locale })} <code>{view.token}</code>
+    </p>
   {:else}
-    <section aria-label="Cadastros aguardando aprovação">
-      <h2>Cadastros aguardando aprovação</h2>
+    <section aria-label={m.signups_pending_approval({}, { locale: $locale })}>
+      <h2>
+        {m.signups_pending_approval({}, { locale: $locale })}
+      </h2>
       <button
         type="button"
         disabled={loadingWaiting}
-        onclick={() => void readWaiting()}>Consultar cadastros</button
+        onclick={() => void readWaiting()}
+        >{m.view_signups({}, { locale: $locale })}</button
       >
-      {#if waitingError}<p role="alert">{waitingError}</p>{/if}
+      {#if waitingError}<p role="alert">{waitingError()}</p>{/if}
       {#if waiting}
-        {#if !waiting.items.length}<p>Nenhum cadastro nesta página.</p>{:else}
+        {#if !waiting.items.length}<p>
+            {m.no_signups_on_this_page({}, { locale: $locale })}
+          </p>{:else}
           <ul>
             {#each waiting.items as item (item.id)}<li>
                 {item.email}
@@ -428,7 +459,7 @@
                     email = item.email;
                     projects = [];
                     changeRole('member');
-                  }}>Usar no convite</button
+                  }}>{m.use_in_invitation({}, { locale: $locale })}</button
                 >
               </li>{/each}
           </ul>
@@ -437,45 +468,52 @@
             type="button"
             disabled={loadingWaiting}
             onclick={() => void readWaiting(waiting?.next ?? undefined)}
-            >Próximos cadastros</button
+            >{m.next_signups({}, { locale: $locale })}</button
           >{/if}
       {/if}
     </section>
     <form onsubmit={(event) => void submit(event)}>
       <label>
-        Email
+        {m.email_2({}, { locale: $locale })}
         <input bind:value={email} type="email" autocomplete="off" required />
       </label>
       <label>
-        Papel
+        {m.role({}, { locale: $locale })}
         <select
-          aria-label="Papel"
+          aria-label={m.role({}, { locale: $locale })}
           value={role}
           onchange={(e) => changeRole(e.currentTarget.value)}
         >
-          <option value="member">Membro</option>
-          <option value="guest">Convidado</option>
+          <option value="member">{m.member_2({}, { locale: $locale })}</option>
+          <option value="guest">{m.guest_2({}, { locale: $locale })}</option>
         </select>
       </label>
       <fieldset>
-        <legend>Projetos do convite</legend>
+        <legend>{m.invitation_projects({}, { locale: $locale })}</legend>
         {#each projects as assignment, index (assignment.key)}
+          {@const position = (index + 1).toLocaleString($locale)}
           <label
-            >Projeto {index + 1}<input
+            >{m.project_2({ position }, { locale: $locale })}<input
               list="invitation-project-options"
               bind:value={assignment.project_id}
               required
               autocomplete="off"
-              placeholder="Selecione um projeto ou informe o ID"
+              placeholder={m.select_a_project_or_enter_its_id(
+                {},
+                { locale: $locale },
+              )}
             /></label
           >
           <label
-            >Papel no projeto {index + 1}<select
-              aria-label={`Papel no projeto ${index + 1}`}
+            >{m.role_in_project({ position }, { locale: $locale })}<select
+              aria-label={m.role_in_project({ position }, { locale: $locale })}
               bind:value={assignment.role}
-              ><option value="viewer">Leitor</option><option value="member"
-                >Membro</option
-              >{#if role !== 'guest'}<option value="manager">Gerente</option
+              ><option value="viewer"
+                >{m.viewer_2({}, { locale: $locale })}</option
+              ><option value="member"
+                >{m.member_2({}, { locale: $locale })}</option
+              >{#if role !== 'guest'}<option value="manager"
+                  >{m.manager_2({}, { locale: $locale })}</option
                 >{/if}</select
             ></label
           >
@@ -484,7 +522,7 @@
             disabled={role === 'guest' && projects.length === 1}
             onclick={() =>
               (projects = projects.filter((p) => p.key !== assignment.key))}
-            >Remover projeto {index + 1}</button
+            >{m.remove_project({ position }, { locale: $locale })}</button
           >
         {/each}
         <datalist id="invitation-project-options"
@@ -492,93 +530,109 @@
               >{p.project_key} · {p.name}</option
             >{/each}</datalist
         >
-        <button type="button" onclick={addProject}>Adicionar projeto</button>
-        {#if projectError}<p role="status">{projectError}</p>{/if}
+        <button type="button" onclick={addProject}
+          >{m.add_project({}, { locale: $locale })}</button
+        >
+        {#if projectError}<p role="status">{projectError()}</p>{/if}
         {#if cursor || projectError}<button
             type="button"
             disabled={loadingProjects}
-            onclick={loadProjects}>Carregar projetos</button
+            onclick={loadProjects}
+            >{m.load_projects({}, { locale: $locale })}</button
           >{/if}
       </fieldset>
-      <button type="submit">Emitir convite</button>
+      <button class="action-primary" type="submit"
+        >{m.issue_invitation({}, { locale: $locale })}</button
+      >
     </form>
   {/if}
 
   <section aria-labelledby="mcp-grant-title">
-    <h2 id="mcp-grant-title">Acesso do MCP</h2>
+    <h2 id="mcp-grant-title">{m.mcp_access({}, { locale: $locale })}</h2>
     <p>
-      O Muira só identifica a pessoa. Sem este consentimento, o token não abre
-      projeto, item nem ferramenta.
+      {m.muira_only_verifies_identity_without_this_consent(
+        {},
+        { locale: $locale },
+      )}
     </p>
     {#if grantView.type === 'saving'}
-      <p role="status">Gravando o acesso…</p>
+      <p role="status">{m.saving_access_settings({}, { locale: $locale })}</p>
     {:else if grantView.type === 'editing'}
       {#if grantView.notice !== undefined}
-        <p role="status">{grantView.notice}</p>
+        <p role="status">{grantView.notice()}</p>
       {/if}
       <p>
         {grantView.configured
-          ? 'Já existe um consentimento. Substituí-lo vale na hora.'
-          : 'Nenhum consentimento está ativo.'}
+          ? m.consent_is_already_active_replacing_it_takes(
+              {},
+              { locale: $locale },
+            )
+          : m.no_consent_is_active({}, { locale: $locale })}
       </p>
       <form onsubmit={(event) => void saveGrant(event)}>
         <label>
-          Alcance
+          {m.scope({}, { locale: $locale })}
           <select bind:value={grantScope}>
-            <option value="read">Leitura</option>
-            <option value="write">Leitura e escrita</option>
+            <option value="read">{m.read_2({}, { locale: $locale })}</option>
+            <option value="write"
+              >{m.read_and_write({}, { locale: $locale })}</option
+            >
           </select>
         </label>
         <label>
           <input bind:checked={allProjects} type="checkbox" />
-          Projetos atuais e futuros
+          {m.current_and_future_projects({}, { locale: $locale })}
         </label>
         {#if !allProjects}
           <label>
-            Projeto
+            {m.project_3({}, { locale: $locale })}
             <input bind:value={grantProjectId} autocomplete="off" required />
           </label>
         {/if}
-        <button type="submit">Gravar acesso</button>
+        <button type="submit">{m.save_access({}, { locale: $locale })}</button>
         {#if grantView.configured}
           <button type="button" onclick={() => void revokeGrant()}>
-            Revogar acesso
+            {m.revoke_access({}, { locale: $locale })}
           </button>
         {/if}
       </form>
     {/if}
   </section>
   {#if csrf && view.type !== 'unauthenticated'}
-    <section aria-label="Histórico de convites">
-      <h2>Histórico de convites</h2>
+    <section aria-label={m.invitation_history({}, { locale: $locale })}>
+      <h2>{m.invitation_history({}, { locale: $locale })}</h2>
       <button disabled={readingHistory} onclick={() => readHistory()}
-        >Consultar convites recentes</button
+        >{m.view_recent_invitations({}, { locale: $locale })}</button
       >
-      {#if historyError}<p role="alert">{historyError}</p>{/if}
+      {#if historyError}<p role="alert">{historyError()}</p>{/if}
       {#if history}
-        {#if history.items.length === 0}<p>Nenhum convite.</p>{/if}
+        {#if history.items.length === 0}<p>
+            {m.no_invitations({}, { locale: $locale })}
+          </p>{/if}
         <ul>
           {#each history.items as invite (invite.id)}<li>
-              {invite.email ?? 'Endereço removido'} · {statuses[invite.status]} ·
-              Vencimento: {new Date(invite.expires_at).toLocaleDateString(
-                'pt-BR',
-              )}
+              {invite.email ?? m.address_removed({}, { locale: $locale })} · {statuses[
+                invite.status
+              ]} ·
+              {m.expires({}, { locale: $locale })}
+              {new Date(invite.expires_at).toLocaleDateString($locale)}
               {#if invite.status === 'pending' || invite.status === 'expired'}
                 {#if confirmId === invite.id}
                   <button
                     disabled={readingHistory}
                     onclick={() => cancelInvite(invite.id)}
-                    >Confirmar cancelamento</button
+                    >{m.confirm_cancellation({}, { locale: $locale })}</button
                   >
                   <button
                     disabled={readingHistory}
-                    onclick={() => (confirmId = null)}>Manter convite</button
+                    onclick={() => (confirmId = null)}
+                    >{m.keep_invitation({}, { locale: $locale })}</button
                   >
                 {:else}
                   <button
                     disabled={readingHistory}
                     onclick={() => (confirmId = invite.id)}
-                    >Cancelar convite</button
+                    >{m.cancel_invitation({}, { locale: $locale })}</button
                   >
                 {/if}
               {/if}
@@ -587,7 +641,7 @@
         {#if history.next}<button
             disabled={readingHistory}
             onclick={() => readHistory(history?.next ?? undefined)}
-            >Convites anteriores</button
+            >{m.older_invitations({}, { locale: $locale })}</button
           >{/if}
       {/if}
     </section>
@@ -595,10 +649,24 @@
 </main>
 
 <style>
+  main > :is(section, form) {
+    margin-block-start: 24px;
+    border-block-start: 1px solid var(--border);
+    padding-block-start: 16px;
+  }
+
   form {
     display: grid;
     gap: 16px;
     max-width: 32rem;
+  }
+
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: 10px;
   }
   label {
     display: grid;
@@ -607,7 +675,7 @@
   input,
   select,
   button {
-    min-height: 44px;
+    min-height: var(--target);
   }
   code {
     overflow-wrap: anywhere;

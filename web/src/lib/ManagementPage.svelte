@@ -3,7 +3,17 @@
   import ActivityEmailPreferences from './ActivityEmailPreferences.svelte';
   import { onMount } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
+  import { locale, type Locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { getCurrentSession, SessionRequestError } from './sessions.ts';
+
+  type Message = (language: Locale) => string;
+  type CaptchaFlow = 'signup' | 'recovery' | 'login';
+
+  const connectionFailure: Message = (language) =>
+    m.could_not_reach_puxiri({}, { locale: language });
+  const operationFailure: Message = (language) =>
+    m.the_operation_could_not_be_completed({}, { locale: language });
 
   type Replication = {
     snapshot: boolean;
@@ -80,12 +90,12 @@
   type Panel = {
     lastCaptchaChange:
       | {
-          label: string;
+          action: 'activate' | 'disable' | 'rollback';
           changedAt: string;
           revision: string;
           changeNumber: number;
           rollbackAvailable: boolean;
-          origin: string;
+          origin: 'cli' | 'panel' | 'unknown';
           actorId: string | undefined;
         }
       | undefined;
@@ -99,7 +109,7 @@
           provider: string;
           hostname: string;
           revision: string;
-          flows: string[];
+          flows: CaptchaFlow[];
         }
       | undefined;
     captchaDraft:
@@ -144,14 +154,14 @@
     projectCursor: string | undefined;
     audit: AuditRow[];
     auditCursor: string | undefined;
-    notice: string | undefined;
+    notice: Message | undefined;
   };
 
   type View =
     | { type: 'checking' }
     | { type: 'unauthenticated' }
     | { type: 'forbidden' }
-    | { type: 'failed'; message: string }
+    | { type: 'failed'; message: Message }
     | { type: 'ready'; panel: Panel }
     | {
         type: 'working';
@@ -282,7 +292,8 @@
       ) {
         view = {
           type: 'failed',
-          message: 'Não foi possível abrir a gestão.',
+          message: (language) =>
+            m.could_not_open_administration({}, { locale: language }),
         };
         return view;
       }
@@ -290,7 +301,11 @@
       if (panel === undefined) {
         view = {
           type: 'failed',
-          message: 'A resposta da gestão veio incompleta.',
+          message: (language) =>
+            m.the_administration_response_was_incomplete(
+              {},
+              { locale: language },
+            ),
         };
         return view;
       }
@@ -307,7 +322,8 @@
       }
       view = {
         type: 'failed',
-        message: 'Não foi possível confirmar a sessão.',
+        message: (language) =>
+          m.could_not_confirm_the_session({}, { locale: language }),
       };
       return view;
     }
@@ -395,11 +411,6 @@
         !Number.isFinite(Date.parse(change.changed_at))
       )
         return undefined;
-      const labels = {
-        activate: 'ativação',
-        disable: 'desativação',
-        rollback: 'restauração',
-      };
       if (
         change.action !== 'activate' &&
         change.action !== 'disable' &&
@@ -409,13 +420,9 @@
       lastCaptchaChange = {
         changeNumber: change.change_number,
         rollbackAvailable: change.rollback_available,
-        origin: {
-          cli: 'CLI local',
-          panel: 'painel administrativo',
-          unknown: 'não registrada',
-        }[change.change_origin],
+        origin: change.change_origin,
         actorId: change.actor_user_id,
-        label: labels[change.action],
+        action: change.action,
         changedAt: change.changed_at,
         revision: change.revision,
       };
@@ -434,10 +441,16 @@
         typeof active.protect_signup !== 'boolean'
       )
         return undefined;
-      const flows: string[] = [];
-      if (active.protect_signup) flows.push('cadastro');
-      if (active.protect_recovery) flows.push('recuperação de senha');
-      if (active.protect_login) flows.push('login suspeito');
+      const flows: CaptchaFlow[] = [];
+      if (active.protect_signup) {
+        flows.push('signup');
+      }
+      if (active.protect_recovery) {
+        flows.push('recovery');
+      }
+      if (active.protect_login) {
+        flows.push('login');
+      }
       activeCaptcha = {
         provider: active.provider,
         hostname: active.hostname,
@@ -817,7 +830,8 @@
       type: 'ready',
       panel: {
         ...panel,
-        notice: 'Não foi possível carregar a próxima página.',
+        notice: (language) =>
+          m.could_not_load_the_next_page({}, { locale: language }),
       },
     };
   }
@@ -851,7 +865,11 @@
       type: 'ready',
       panel: {
         ...panel,
-        notice: 'Não foi possível consultar as gerações publicadas no S3.',
+        notice: (language) =>
+          m.could_not_list_generations_published_to_s3(
+            {},
+            { locale: language },
+          ),
       },
     };
   }
@@ -860,7 +878,7 @@
     action: Action,
     path: string,
     body: Record<string, unknown>,
-    success: string,
+    success: Message,
   ): Promise<void> {
     const panel = panelOf(view);
     if (panel === undefined || csrf === undefined || view.type === 'working') {
@@ -894,10 +912,16 @@
               type: 'ready',
               panel: {
                 ...current.panel,
-                notice:
+                notice: (language) =>
                   action === 'captcha'
-                    ? 'A configuração de CAPTCHA mudou. Confira a revisão atual.'
-                    : 'O modo de cadastro mudou. Confira o modo atual antes de tentar novamente.',
+                    ? m.the_captcha_configuration_changed_check_the_current(
+                        {},
+                        { locale: language },
+                      )
+                    : m.the_registration_mode_changed_check_the_current(
+                        {},
+                        { locale: language },
+                      ),
               },
             };
           }
@@ -912,29 +936,48 @@
       const payload: unknown = await response.json();
       let notice = success;
       if (action === 'remote-check' && record(payload)) {
-        notice = ['put', 'head', 'get', 'delete']
-          .map(
-            (op) =>
-              `${op.toUpperCase()}: ${payload[op] === true ? 'confirmado' : 'não confirmado'}`,
-          )
-          .join(' · ');
-        if (payload.anonymous_read === 'readable') {
-          notice += ' O objeto de teste pôde ser lido sem credenciais.';
-        } else if (payload.anonymous_read === 'denied') {
-          notice +=
-            ' A leitura sem credenciais do objeto de teste foi recusada.';
-        } else if (payload.anonymous_read === 'inconclusive') {
-          notice += ' Leitura sem credenciais: inconclusiva.';
-        }
-        if (typeof payload.list_generations === 'boolean') {
-          notice += payload.list_generations
-            ? ' Listagem de gerações: confirmada.'
-            : ' Listagem de gerações: não confirmada.';
-        }
-        if (payload.delete !== true)
-          notice += ' Limpeza pelo Puxiri não confirmada.';
-        if (typeof payload.probe_key === 'string')
-          notice += ` Chave de teste: ${payload.probe_key}`;
+        notice = (language) => {
+          let result = ['put', 'head', 'get', 'delete']
+            .map(
+              (op) =>
+                `${op.toUpperCase()}: ${payload[op] === true ? m.confirmed({}, { locale: language }) : m.not_confirmed({}, { locale: language })}`,
+            )
+            .join(' · ');
+          if (payload.anonymous_read === 'readable') {
+            result += m.the_test_object_could_be_read_without(
+              {},
+              { locale: language },
+            );
+          } else if (payload.anonymous_read === 'denied') {
+            result += m.reading_the_test_object_without_credentials_was(
+              {},
+              { locale: language },
+            );
+          } else if (payload.anonymous_read === 'inconclusive') {
+            result += m.read_without_credentials_inconclusive(
+              {},
+              { locale: language },
+            );
+          }
+          if (typeof payload.list_generations === 'boolean') {
+            result += payload.list_generations
+              ? m.listing_generations_confirmed({}, { locale: language })
+              : m.listing_generations_not_confirmed({}, { locale: language });
+          }
+          if (payload.delete !== true) {
+            result += m.cleanup_by_puxiri_was_not_confirmed(
+              {},
+              { locale: language },
+            );
+          }
+          if (typeof payload.probe_key === 'string') {
+            result += m.test_object_key(
+              { probe_key: payload.probe_key },
+              { locale: language },
+            );
+          }
+          return result;
+        };
       }
       if (
         action === 'domain' &&
@@ -942,37 +985,56 @@
         typeof payload.domain === 'string' &&
         (payload.decision === 'allow' || payload.decision === 'deny')
       ) {
-        const reason =
-          typeof payload.matched === 'string'
-            ? `${payload.source === 'imported' ? 'lista importada' : 'regra'}: ${payload.matched}`
-            : 'nenhuma regra correspondente';
-        notice = `${payload.domain}: cadastro ${payload.decision === 'allow' ? 'permitido' : 'bloqueado'} (${reason}).`;
+        const { domain } = payload;
+        notice = (language) => {
+          const reason =
+            typeof payload.matched === 'string'
+              ? `${payload.source === 'imported' ? m.imported_list({}, { locale: language }) : m.rule({}, { locale: language })}: ${payload.matched}`
+              : m.no_matching_rule({}, { locale: language });
+          return payload.decision === 'allow'
+            ? m.registration_allowed({ domain, reason }, { locale: language })
+            : m.registration_blocked({ domain, reason }, { locale: language });
+        };
       }
       if (
         (action === 'restore' || action === 'remote-restore') &&
         record(payload) &&
         typeof payload.file_name === 'string'
       ) {
-        notice = `A cópia foi gravada como ${payload.file_name}. O banco em uso não foi trocado.`;
+        const { file_name } = payload;
+        notice = (language) =>
+          m.the_copy_was_saved_as_the_live({ file_name }, { locale: language });
       }
       if (
         action === 'capture' &&
         record(payload) &&
         typeof payload.txid === 'string'
       ) {
-        notice = `Captura gravada no ponto ${payload.txid}.`;
-        if (payload.generation_started === true) {
-          notice += ' Uma nova geração começou com um snapshot novo.';
-        }
-        if (record(payload.remote) && payload.remote.status === 'synced') {
-          notice += ' Enviada ao S3.';
-        } else if (
-          record(payload.remote) &&
-          payload.remote.status === 'failed'
-        ) {
-          notice +=
-            ' O envio ao S3 falhou; a cópia local foi mantida e a próxima captura tenta de novo.';
-        }
+        const { txid } = payload;
+        notice = (language) => {
+          let result: string = m.capture_saved_at_point(
+            { txid },
+            { locale: language },
+          );
+          if (payload.generation_started === true) {
+            result += m.a_new_generation_started_with_a_fresh(
+              {},
+              { locale: language },
+            );
+          }
+          if (record(payload.remote) && payload.remote.status === 'synced') {
+            result += m.uploaded_to_s3({}, { locale: language });
+          } else if (
+            record(payload.remote) &&
+            payload.remote.status === 'failed'
+          ) {
+            result += m.the_s3_upload_failed_the_local_copy(
+              {},
+              { locale: language },
+            );
+          }
+          return result;
+        };
       }
       const loaded = await load();
       if (loaded.type === 'ready') {
@@ -982,42 +1044,55 @@
       if (!controller.signal.aborted) {
         view = {
           type: 'ready',
-          panel: { ...panel, notice: 'Não foi possível falar com o Puxiri.' },
+          panel: { ...panel, notice: connectionFailure },
         };
       }
     }
   }
 
-  function intervalLabel(seconds: number): string {
+  function intervalLabel(seconds: number, language: typeof $locale): string {
     if (seconds % 3600 === 0) {
-      return `${seconds / 3600} h`;
+      return `${(seconds / 3600).toLocaleString(language)} h`;
     }
     if (seconds % 60 === 0) {
-      return `${seconds / 60} min`;
+      return `${(seconds / 60).toLocaleString(language)} min`;
     }
-    return `${seconds} s`;
+    return `${seconds.toLocaleString(language)} s`;
   }
 
   async function failureMessage(
     response: globalThis.Response,
-  ): Promise<string> {
+  ): Promise<Message> {
     try {
       const payload: unknown = await response.json();
       if (record(payload) && typeof payload.message === 'string') {
         switch (payload.code) {
           case 'captcha_test_rejected':
-            return 'O desafio foi recusado. Obtenha uma resposta nova no domínio configurado.';
+            return (language) =>
+              m.the_challenge_was_rejected_get_a_fresh(
+                {},
+                { locale: language },
+              );
           case 'captcha_configuration_rejected':
-            return 'O provedor recusou as chaves. Confira a chave pública e o segredo antes de salvar um novo rascunho.';
+            return (language) =>
+              m.the_provider_rejected_the_keys_check_the(
+                {},
+                { locale: language },
+              );
           case 'captcha_test_unavailable':
-            return 'Não foi possível verificar o desafio agora. Para tentar novamente, obtenha uma resposta nova.';
+            return (language) =>
+              m.could_not_verify_the_challenge_right_now(
+                {},
+                { locale: language },
+              );
         }
-        return payload.message;
+        const message = payload.message;
+        return () => message;
       }
     } catch {
-      return 'A operação não foi concluída.';
+      return operationFailure;
     }
-    return 'A operação não foi concluída.';
+    return operationFailure;
   }
 
   async function saveMail(event: globalThis.SubmitEvent): Promise<void> {
@@ -1065,8 +1140,11 @@
             type: 'ready',
             panel: {
               ...loaded.panel,
-              notice:
-                'O remetente mudou em outra sessão. Confira os dados atuais antes de tentar novamente.',
+              notice: (language) =>
+                m.the_sender_changed_in_another_session_check(
+                  {},
+                  { locale: language },
+                ),
             },
           };
         }
@@ -1085,8 +1163,8 @@
           type: 'ready',
           panel: {
             ...loaded.panel,
-            notice:
-              'O remetente de email foi substituído. A chave não fica visível.',
+            notice: (language) =>
+              m.the_email_sender_was_replaced_the_key({}, { locale: language }),
           },
         };
       }
@@ -1094,112 +1172,156 @@
       if (!controller.signal.aborted) {
         view = {
           type: 'ready',
-          panel: { ...panel, notice: 'Não foi possível falar com o Puxiri.' },
+          panel: { ...panel, notice: connectionFailure },
         };
       }
     }
   }
 
-  function roleLabel(role: string): string {
+  function roleLabel(role: string, language: Locale): string {
     if (role === 'owner') {
-      return 'dono';
+      return m.owner({}, { locale: language });
     }
     if (role === 'admin') {
-      return 'administrador da organização';
+      return m.organization_administrator({}, { locale: language });
     }
     if (role === 'guest') {
-      return 'convidado';
+      return m.guest({}, { locale: language });
     }
-    return 'membro';
+    return m.member({}, { locale: language });
   }
 
-  function stateLabel(state: string): string {
+  function stateLabel(state: string, language: Locale): string {
     if (state === 'banned') {
-      return 'banido';
+      return m.banned({}, { locale: language });
     }
     if (state === 'disabled') {
-      return 'desativado';
+      return m.disabled({}, { locale: language });
     }
-    return 'ativo';
+    return m.active({}, { locale: language });
   }
 </script>
 
 <main class="management">
-  <h1>Gestão</h1>
+  <h1>{m.administration({}, { locale: $locale })}</h1>
   <p class="intro">
-    Administração da instalação. Quem é só dono da organização não configura
-    email, pessoas nem a recuperação. O conteúdo dos itens não aparece aqui.
+    {m.manage_this_installation_organization_owners_without_installation(
+      {},
+      { locale: $locale },
+    )}
   </p>
 
   {#if view.type === 'checking'}
-    <p role="status">Abrindo a gestão…</p>
+    <p role="status">{m.opening_administration({}, { locale: $locale })}</p>
   {:else if view.type === 'unauthenticated'}
-    <p role="status">Entre na instalação antes de administrar.</p>
-    <p><a href="/">Ir para a entrada</a></p>
+    <p role="status">
+      {m.sign_in_to_manage_this_installation({}, { locale: $locale })}
+    </p>
+    <p><a href="/">{m.go_to_sign_in({}, { locale: $locale })}</a></p>
   {:else if view.type === 'forbidden'}
     <p role="status">
-      Esta conta não é administradora da instalação. Ser dono da organização não
-      abre esta tela.
+      {m.this_account_is_not_an_installation_administrator(
+        {},
+        { locale: $locale },
+      )}
     </p>
   {:else if view.type === 'failed'}
-    <p role="status">{view.message}</p>
+    <p role="status">{view.message($locale)}</p>
   {:else}
     {@const panel = view.panel}
     {@const busy = view.type === 'working'}
+    {@const unavailable = m.unavailable({}, { locale: $locale })}
+    <nav
+      class="management-links"
+      aria-label={m.administration({}, { locale: $locale })}
+    >
+      <a href="#overview-title">{m.installation({}, { locale: $locale })}</a>
+      <a href="#jobs-title">{m.job_queue({}, { locale: $locale })}</a>
+      <a href="#people-title">{m.people({}, { locale: $locale })}</a>
+      <a href="#projects-title">{m.projects({}, { locale: $locale })}</a>
+      <a href="#mail-title">Email</a>
+      <a href="#audit-title"
+        >{m.recent_audit_activity({}, { locale: $locale })}</a
+      >
+    </nav>
     {#if panel.notice !== undefined}
-      <p class="notice" role="status">{panel.notice}</p>
+      <p class="notice" role="status">{panel.notice($locale)}</p>
     {/if}
 
     <section aria-labelledby="overview-title">
-      <h2 id="overview-title">Instalação</h2>
-      <p>
-        Espaço disponível no volume do banco: {panel.databaseAvailableBytes ===
-        undefined
-          ? 'indisponível'
-          : `${panel.databaseAvailableBytes.toLocaleString('pt-BR')} bytes`}.
-      </p>
-      <p>
-        Arquivo SQLite: {panel.databaseBytes?.toLocaleString('pt-BR') ??
-          'indisponível'}{panel.databaseBytes === undefined ? '' : ' bytes'} · WAL:
-        {panel.walBytes?.toLocaleString('pt-BR') ??
-          'indisponível'}{panel.walBytes === undefined ? '' : ' bytes'}.
-      </p>
-      {#if panel.version && panel.uptimeSeconds !== undefined}
-        {#if panel.apiConcurrencyLimit !== undefined}
-          <p>
-            Limite de requisições simultâneas da API: {panel.apiConcurrencyLimit}.
-          </p>
-        {/if}
-        {#if panel.apiConcurrencyRejections !== undefined}
-          <p>
-            Requisições recusadas pelo limite simultâneo da API: {panel.apiConcurrencyRejections}.
-          </p>
-        {/if}
-        {#if panel.sqliteBusyWriteStarts !== undefined}
-          <p>
-            Escritas que não puderam iniciar por SQLite ocupado: {panel.sqliteBusyWriteStarts}.
-          </p>
-        {/if}
-        {#if panel.processRssBytes !== undefined}
-          <p>Memória residente do processo: {panel.processRssBytes} bytes.</p>
-        {/if}
-        {#if panel.processCpuMilliseconds !== undefined}
-          <p>
-            Tempo de CPU acumulado pelo processo: {panel.processCpuMilliseconds} ms.
-          </p>
-        {/if}
+      <h2 id="overview-title">{m.installation({}, { locale: $locale })}</h2>
+      <div class="system-readout">
         <p>
-          Versão do Puxiri: {panel.version} · Serviço ativo há {Math.floor(
-            panel.uptimeSeconds / 3600,
-          )} h {Math.floor(panel.uptimeSeconds / 60) % 60} min.
+          {m.available_space_on_the_database_volume({}, { locale: $locale })}
+          {panel.databaseAvailableBytes === undefined
+            ? unavailable
+            : `${panel.databaseAvailableBytes.toLocaleString($locale)} bytes`}.
         </p>
-      {/if}
-      {#if panel.activeCaptcha}
         <p>
-          CAPTCHA ativo: {panel.activeCaptcha.provider} em {panel.activeCaptcha
-            .hostname}. Fluxos configurados: {panel.activeCaptcha.flows.join(
-            ', ',
-          )}. Revisão ativa: <code>{panel.activeCaptcha.revision}</code>.
+          {m.sqlite_file({}, { locale: $locale })}
+          {panel.databaseBytes?.toLocaleString($locale) ??
+            unavailable}{panel.databaseBytes === undefined ? '' : ' bytes'} · WAL:
+          {panel.walBytes?.toLocaleString($locale) ??
+            unavailable}{panel.walBytes === undefined ? '' : ' bytes'}.
+        </p>
+        {#if panel.version && panel.uptimeSeconds !== undefined}
+          {#if panel.apiConcurrencyLimit !== undefined}
+            <p>
+              {m.concurrent_api_request_limit({}, { locale: $locale })}
+              {panel.apiConcurrencyLimit.toLocaleString($locale)}.
+            </p>
+          {/if}
+          {#if panel.apiConcurrencyRejections !== undefined}
+            <p>
+              {m.requests_rejected_by_the_api_concurrency_limit(
+                {},
+                { locale: $locale },
+              )}
+              {panel.apiConcurrencyRejections.toLocaleString($locale)}.
+            </p>
+          {/if}
+          {#if panel.sqliteBusyWriteStarts !== undefined}
+            <p>
+              {m.writes_that_could_not_start_because_sqlite(
+                {},
+                { locale: $locale },
+              )}
+              {panel.sqliteBusyWriteStarts.toLocaleString($locale)}.
+            </p>
+          {/if}
+          {#if panel.processRssBytes !== undefined}
+            <p>
+              {m.process_resident_memory({}, { locale: $locale })}
+              {panel.processRssBytes.toLocaleString($locale)} bytes.
+            </p>
+          {/if}
+          {#if panel.processCpuMilliseconds !== undefined}
+            <p>
+              {m.total_process_cpu_time({}, { locale: $locale })}
+              {panel.processCpuMilliseconds.toLocaleString($locale)} ms.
+            </p>
+          {/if}
+          <p>
+            {m.puxiri_version({}, { locale: $locale })}
+            {panel.version} · {m.uptime({}, { locale: $locale })}
+            {Math.floor(panel.uptimeSeconds / 3600).toLocaleString($locale)} h {(
+              Math.floor(panel.uptimeSeconds / 60) % 60
+            ).toLocaleString($locale)} min.
+          </p>
+        {/if}
+      </div>
+      {#if panel.activeCaptcha}
+        {@const { provider, hostname, flows, revision } = panel.activeCaptcha}
+        {@const flowLabels = {
+          signup: m.registration({}, { locale: $locale }),
+          recovery: m.password_recovery({}, { locale: $locale }),
+          login: m.suspicious_sign_in({}, { locale: $locale }),
+        }}
+        <p>
+          {m.active_captcha_on({ provider, hostname }, { locale: $locale })}
+          {m.configured_flows({}, { locale: $locale })}
+          {flows.map((flow) => flowLabels[flow]).join(', ')}.
+          {m.active_revision({}, { locale: $locale })} <code>{revision}</code>.
         </p>
         {#if panel.lastCaptchaChange}
           <button
@@ -1210,7 +1332,10 @@
                 panel.activeCaptcha &&
                 panel.lastCaptchaChange &&
                 globalThis.confirm(
-                  'Desativar o CAPTCHA em todos os fluxos protegidos?',
+                  m.disable_captcha_for_all_protected_flows(
+                    {},
+                    { locale: $locale },
+                  ),
                 )
               ) {
                 void mutate(
@@ -1220,38 +1345,54 @@
                     revision: panel.activeCaptcha.revision,
                     expected_change: panel.lastCaptchaChange.changeNumber,
                   },
-                  'CAPTCHA desativado em todos os fluxos.',
+                  (language) =>
+                    m.captcha_was_disabled_for_all_flows(
+                      {},
+                      { locale: language },
+                    ),
                 );
               }
-            }}>Desativar CAPTCHA</button
+            }}>{m.disable_captcha({}, { locale: $locale })}</button
           >
         {/if}
       {:else}
-        <p>CAPTCHA desativado.</p>
+        <p>{m.captcha_is_disabled({}, { locale: $locale })}</p>
       {/if}
       {#if panel.captchaDraft}
+        {@const { provider, hostname, tested, revision } = panel.captchaDraft}
         <p>
-          Rascunho de CAPTCHA: {panel.captchaDraft.provider} em {panel
-            .captchaDraft.hostname} ({panel.captchaDraft.tested
-            ? 'testado'
-            : 'aguardando teste'}). Revisão:
-          <code>{panel.captchaDraft.revision}</code>.
+          {m.captcha_draft_on({ provider, hostname }, { locale: $locale })}
+          ({tested
+            ? m.tested({}, { locale: $locale })
+            : m.awaiting_testing({}, { locale: $locale })}).
+          {m.revision({}, { locale: $locale })}
+          <code>{revision}</code>.
         </p>
         {#if panel.captchaDraft.tested}
           <fieldset disabled={busy}>
-            <legend>Fluxos para ativar com esta revisão</legend>
+            <legend
+              >{m.flows_to_enable_with_this_revision(
+                {},
+                { locale: $locale },
+              )}</legend
+            >
             <label
               ><input
                 type="checkbox"
                 bind:checked={signupFlow}
-              />Cadastro</label
+              />{m.registration_2({}, { locale: $locale })}</label
             >
             <label
-              ><input type="checkbox" bind:checked={recoveryFlow} />Recuperação
-              de senha</label
+              ><input
+                type="checkbox"
+                bind:checked={recoveryFlow}
+              />{m.password_recovery_2({}, { locale: $locale })}</label
             >
             <label
-              ><input type="checkbox" bind:checked={loginFlow} />Login suspeito</label
+              ><input
+                type="checkbox"
+                bind:checked={loginFlow}
+              />{m.suspicious_sign_in_2({}, { locale: $locale })}</label
             >
             <button
               type="button"
@@ -1260,7 +1401,10 @@
                 if (
                   panel.captchaDraft &&
                   globalThis.confirm(
-                    'Substituir a configuração ativa pelos fluxos selecionados?',
+                    m.replace_the_active_configuration_with_the_selected(
+                      {},
+                      { locale: $locale },
+                    ),
                   )
                 ) {
                   void mutate(
@@ -1276,10 +1420,11 @@
                         login: loginFlow,
                       },
                     },
-                    'Revisão de CAPTCHA ativada.',
+                    (language) =>
+                      m.captcha_revision_activated({}, { locale: language }),
                   );
                 }
-              }}>Ativar revisão testada</button
+              }}>{m.activate_tested_revision({}, { locale: $locale })}</button
             >
           </fieldset>
         {:else}
@@ -1294,13 +1439,17 @@
                     revision: panel.captchaDraft.revision,
                     response: testResponse,
                   },
-                  'Rascunho testado. A ativação continua separada.',
+                  (language) =>
+                    m.draft_tested_activate_it_separately(
+                      {},
+                      { locale: language },
+                    ),
                 );
               testResponse = '';
             }}
           >
             <label
-              >Resposta de teste do widget<input
+              >{m.widget_test_response({}, { locale: $locale })}<input
                 type="password"
                 required
                 autocomplete="off"
@@ -1308,20 +1457,27 @@
               /></label
             >
             <p>
-              Use uma resposta nova obtida em {panel.captchaDraft
-                .hostname}.{#if panel.captchaDraft.provider === 'turnstile'}
-                No Turnstile, use a ação <code>config_test</code>.{/if}
+              {m.use_a_fresh_response_obtained_on(
+                { hostname },
+                { locale: $locale },
+              )}
+              {#if provider === 'turnstile'}
+                {m.for_turnstile_use_the_action({}, { locale: $locale })}
+                <code>config_test</code>.{/if}
             </p>
             <button type="submit" disabled={busy || !testResponse}
-              >Testar revisão do CAPTCHA</button
+              >{m.test_captcha_revision({}, { locale: $locale })}</button
             >
           </form>
         {/if}
       {:else}
-        <p>Nenhum rascunho de CAPTCHA configurado.</p>
+        <p>
+          {m.no_captcha_draft_is_configured({}, { locale: $locale })}
+        </p>
       {/if}
       <details>
-        <summary>Configurar rascunho de CAPTCHA</summary>
+        <summary>{m.configure_a_captcha_draft({}, { locale: $locale })}</summary
+        >
         <form
           onsubmit={(event) => {
             event.preventDefault();
@@ -1335,33 +1491,38 @@
                 secret: captchaSecret,
                 expected_revision: panel.captchaDraft?.revision,
               },
-              'Rascunho salvo. Teste a nova revisão antes de ativá-la.',
+              (language) =>
+                m.draft_saved_test_the_new_revision_before(
+                  {},
+                  { locale: language },
+                ),
             );
             captchaSecret = '';
           }}
         >
           <label
-            >Provedor do desafio<select bind:value={captchaProvider}
+            >{m.challenge_provider({}, { locale: $locale })}<select
+              bind:value={captchaProvider}
               ><option value="turnstile">Turnstile</option><option
                 value="hcaptcha">hCaptcha</option
               ><option value="recaptcha_v2">reCAPTCHA v2</option></select
             ></label
           >
           <label
-            >Hostname do desafio<input
+            >{m.challenge_hostname({}, { locale: $locale })}<input
               required
               bind:value={captchaHost}
             /></label
           >
           <label
-            >Chave pública do widget<input
+            >{m.widget_site_key({}, { locale: $locale })}<input
               required
               maxlength="256"
               bind:value={captchaSiteKey}
             /></label
           >
           <label
-            >Segredo do provedor CAPTCHA<input
+            >{m.captcha_provider_secret({}, { locale: $locale })}<input
               required
               type="password"
               autocomplete="new-password"
@@ -1370,23 +1531,32 @@
             /></label
           >
           <button type="submit" disabled={busy}
-            >Salvar rascunho de CAPTCHA</button
+            >{m.save_captcha_draft({}, { locale: $locale })}</button
           >
         </form>
       </details>
       {#if panel.lastCaptchaChange}
+        {@const change = panel.lastCaptchaChange}
+        {@const actionLabel = {
+          activate: m.activation({}, { locale: $locale }),
+          disable: m.deactivation({}, { locale: $locale }),
+          rollback: m.rollback({}, { locale: $locale }),
+        }[change.action]}
+        {@const originLabel = {
+          cli: m.local_cli({}, { locale: $locale }),
+          panel: m.admin_panel({}, { locale: $locale }),
+          unknown: m.not_recorded({}, { locale: $locale }),
+        }[change.origin]}
         <p>
-          Última alteração de CAPTCHA: {panel.lastCaptchaChange.label} em
-          <time datetime={panel.lastCaptchaChange.changedAt}
-            >{new Date(panel.lastCaptchaChange.changedAt).toLocaleString(
-              'pt-BR',
-            )}</time
-          >. Alteração nº {panel.lastCaptchaChange.changeNumber}. Revisão:
-          <code>{panel.lastCaptchaChange.revision}</code>. Origem: {panel
-            .lastCaptchaChange.origin}.
-          {#if panel.lastCaptchaChange.actorId}ID do administrador: <code
-              >{panel.lastCaptchaChange.actorId}</code
-            >.{/if}
+          {m.last_captcha_change_on({ actionLabel }, { locale: $locale })}
+          <time datetime={change.changedAt}
+            >{new Date(change.changedAt).toLocaleString($locale)}</time
+          >. {m.change_no({}, { locale: $locale })}
+          {change.changeNumber}. {m.revision({}, { locale: $locale })}
+          <code>{change.revision}</code>. {m.source({}, { locale: $locale })}
+          {originLabel}.
+          {#if change.actorId}{m.administrator_id({}, { locale: $locale })}
+            <code>{change.actorId}</code>.{/if}
         </p>
         {#if panel.lastCaptchaChange.rollbackAvailable}
           <button
@@ -1396,7 +1566,10 @@
               if (
                 panel.lastCaptchaChange &&
                 globalThis.confirm(
-                  'Restaurar o provedor e os fluxos da configuração anterior?',
+                  m.restore_the_provider_and_flows_from_the(
+                    {},
+                    { locale: $locale },
+                  ),
                 )
               ) {
                 void mutate(
@@ -1406,10 +1579,18 @@
                     revision: panel.lastCaptchaChange.revision,
                     expected_change: panel.lastCaptchaChange.changeNumber,
                   },
-                  'Configuração anterior de CAPTCHA restaurada.',
+                  (language) =>
+                    m.the_previous_captcha_configuration_was_restored(
+                      {},
+                      { locale: language },
+                    ),
                 );
               }
-            }}>Restaurar CAPTCHA anterior</button
+            }}
+            >{m.restore_previous_captcha_configuration(
+              {},
+              { locale: $locale },
+            )}</button
           >
         {/if}
       {/if}
@@ -1420,27 +1601,39 @@
             'registration',
             '/api/v1/admin/registration/mode',
             { mode: nextMode, expected_mode: panel.registrationMode },
-            'Modo de cadastro atualizado.',
+            (language) => m.registration_mode_updated({}, { locale: language }),
           );
           nextMode = '';
         }}
       >
         <label
-          >Novo modo de cadastro<select required bind:value={nextMode}>
-            <option value="" disabled>Escolha um modo</option>
-            <option value="invite_only">Somente por convite</option>
+          >{m.new_registration_mode({}, { locale: $locale })}<select
+            required
+            bind:value={nextMode}
+          >
+            <option value="" disabled
+              >{m.choose_a_mode({}, { locale: $locale })}</option
+            >
+            <option value="invite_only"
+              >{m.invite_only({}, { locale: $locale })}</option
+            >
             <option
               value="open"
               disabled={panel.loginSource === 'puxiri' && !panel.mailConfigured}
-              >Aberto, com aprovação</option
+              >{m.open_with_approval({}, { locale: $locale })}</option
             >
-            <option value="disabled">Suspender cadastros e convites</option>
+            <option value="disabled"
+              >{m.suspend_registration_and_invitations(
+                {},
+                { locale: $locale },
+              )}</option
+            >
           </select></label
         >
         <button
           type="submit"
           disabled={busy || !nextMode || nextMode === panel.registrationMode}
-          >Alterar modo de cadastro</button
+          >{m.change_registration_mode({}, { locale: $locale })}</button
         >
       </form>
       <form
@@ -1450,106 +1643,141 @@
             'domain',
             '/api/v1/admin/registration/domain',
             { domain, action: domainAction },
-            'Política consultada.',
+            (language) => m.policy_checked({}, { locale: language }),
           );
         }}
       >
         <label
-          >Domínio de cadastro<input
+          >{m.registration_domain({}, { locale: $locale })}<input
             required
             maxlength="254"
             bind:value={domain}
-            placeholder="exemplo.org"
+            placeholder={m.example_org({}, { locale: $locale })}
           /></label
         >
         <label
-          >Ação no domínio<select bind:value={domainAction}
-            ><option value="check">Consultar regra efetiva</option><option
-              value="deny">Bloquear novas contas</option
-            ><option value="allow">Permitir novas contas</option><option
-              value="remove">Remover regra explícita</option
+          >{m.domain_action({}, { locale: $locale })}<select
+            bind:value={domainAction}
+            ><option value="check"
+              >{m.check_effective_rule({}, { locale: $locale })}</option
+            ><option value="deny"
+              >{m.block_new_accounts({}, { locale: $locale })}</option
+            ><option value="allow"
+              >{m.allow_new_accounts({}, { locale: $locale })}</option
+            ><option value="remove"
+              >{m.remove_explicit_rule({}, { locale: $locale })}</option
             ></select
           ></label
         >
         <button disabled={busy} type="submit"
           >{domainAction === 'check'
-            ? 'Consultar domínio'
-            : 'Aplicar regra'}</button
+            ? m.check_domain({}, { locale: $locale })
+            : m.apply_rule({}, { locale: $locale })}</button
         >
       </form>
       <p>
-        Cadastro: {panel.registrationMode === 'open'
-          ? 'aberto, com aprovação'
+        {m.registration_3({}, { locale: $locale })}
+        {panel.registrationMode === 'open'
+          ? m.open_with_approval_2({}, { locale: $locale })
           : panel.registrationMode === 'invite_only'
-            ? 'somente por convite'
-            : 'suspenso'}.
+            ? m.invite_only_2({}, { locale: $locale })
+            : m.suspended({}, { locale: $locale })}.
       </p>
       <p>
-        Lista de domínios temporários: {panel.disposableVersion === undefined
-          ? 'nenhuma lista importada'
-          : `versão ${panel.disposableVersion}, ${panel.disposableCount} domínios`}.
+        {m.disposable_domain_list({}, { locale: $locale })}
+        {#if panel.disposableVersion === undefined}{m.no_list_imported(
+            {},
+            { locale: $locale },
+          )}{:else}
+          {@const count = panel.disposableCount.toLocaleString($locale)}
+          {m.version(
+            {
+              disposableVersion: panel.disposableVersion,
+              count,
+              value: panel.disposableCount === 1 ? 'domain' : 'domains',
+            },
+            { locale: $locale },
+          )}{/if}.
       </p>
       <p>
-        Entrada:
+        {m.sign_in({}, { locale: $locale })}
         {#if panel.loginSource === 'muira'}
           Muira
         {:else if panel.loginSource === 'puxiri'}
           Puxiri
         {:else}
-          ainda não escolhida
+          {m.not_selected_yet({}, { locale: $locale })}
         {/if}
       </p>
       <p>
         Email:
-        {panel.mailConfigured ? 'um remetente configurado' : 'nenhum remetente'}
+        {panel.mailConfigured
+          ? m.one_sender_configured({}, { locale: $locale })
+          : m.no_sender({}, { locale: $locale })}
       </p>
       <p>
-        Replicação:
+        {m.replication({}, { locale: $locale })}
         {#if panel.replication.generationUnavailable}
-          geração local indisponível; confira o diretório de replicação antes de
-          restaurar
+          {m.local_generation_unavailable_check_the_replication_directory(
+            {},
+            { locale: $locale },
+          )}
         {:else if panel.replication.snapshot}
-          snapshot presente{panel.replication.txid === undefined
+          {m.snapshot_available({}, { locale: $locale })}{panel.replication
+            .txid === undefined
             ? ''
-            : `, ponto ${panel.replication.txid}`}
+            : m.point({ txid: panel.replication.txid }, { locale: $locale })}
         {:else}
-          ainda sem snapshot
+          {m.no_snapshot_yet({}, { locale: $locale })}
         {/if}
       </p>
       <p>
-        Captura automática:
-        {panel.replication.captureIntervalSeconds === undefined
-          ? 'desligada; capture pelo botão abaixo'
-          : `a cada ${intervalLabel(panel.replication.captureIntervalSeconds)}`}
+        {m.automatic_capture({}, { locale: $locale })}
+        {#if panel.replication.captureIntervalSeconds === undefined}
+          {m.off_use_the_button_below_to_capture({}, { locale: $locale })}
+        {:else}
+          {@const interval = intervalLabel(
+            panel.replication.captureIntervalSeconds,
+            $locale,
+          )}
+          {m.every({ interval }, { locale: $locale })}
+        {/if}
       </p>
       {#if panel.replication.localCaptureFailed}
         <p>
-          A última captura local falhou. Confira o espaço livre e os logs do
-          Puxiri.
+          {m.the_last_local_capture_failed_check_the({}, { locale: $locale })}
         </p>
       {/if}
       <p>
-        Gerações: nova a cada {panel.replication.generationHours} h{panel
-          .replication.generationStartedAt === undefined
-          ? ''
-          : `, atual desde ${new Date(panel.replication.generationStartedAt).toLocaleString('pt-BR')}`}.
-        Aqui fica só a atual{panel.replication.remote === undefined
-          ? '.'
-          : `; no S3, a retenção mantém visíveis as ${panel.replication.retainedGenerations} gerações publicadas mais recentes.`}
+        {m.generations_a_new_one_every({}, { locale: $locale })}
+        {panel.replication.generationHours.toLocaleString($locale)} h{#if panel.replication.generationStartedAt !== undefined}{@const startedAt =
+            new Date(panel.replication.generationStartedAt).toLocaleString(
+              $locale,
+            )}{m.current_since({ startedAt }, { locale: $locale })}{/if}.
+        {m.only_the_current_generation_is_kept_here(
+          {},
+          { locale: $locale },
+        )}{#if panel.replication.remote === undefined}.{:else}
+          {@const retained = panel.replication.retainedGenerations}
+          {@const count = retained.toLocaleString($locale)}
+          {m.s3_retention_keeps_published_visible_starting_with(
+            { count, value: retained === 1 ? 'generation' : 'generations' },
+            { locale: $locale },
+          )}{/if}
       </p>
       <p>
-        Espaço disponível no volume da réplica local: {panel.replication
-          .availableBytes === undefined
-          ? 'indisponível'
-          : `${panel.replication.availableBytes} bytes`}.
+        {m.available_space_on_the_local_replica_volume({}, { locale: $locale })}
+        {panel.replication.availableBytes === undefined
+          ? unavailable
+          : `${panel.replication.availableBytes.toLocaleString($locale)} bytes`}.
       </p>
       {#if panel.replication.remote === undefined}
-        <p>S3: não configurado</p>
+        <p>S3: {m.not_configured({}, { locale: $locale })}</p>
         {#if panel.replication.sameFilesystem}
           <p class="hint">
-            A réplica está no mesmo sistema de arquivos do banco. Ela não
-            sobrevive à perda desse disco. Aponte
-            <code>PUXIRI_REPLICATION_DIR</code> para outro disco ou configure
+            {m.the_replica_is_on_the_same_filesystem({}, { locale: $locale })}
+            <code>PUXIRI_REPLICATION_DIR</code>
+            {m.to_another_disk_or_configure({}, { locale: $locale })}
             <code>PUXIRI_REPLICATION_S3_BUCKET</code>.
           </p>
         {/if}
@@ -1557,24 +1785,30 @@
         <p>
           S3: <code>{panel.replication.remote.location}</code>
           {panel.replication.remote.acknowledgedTxid === undefined
-            ? '· nenhum envio confirmado'
-            : `· confirmado até o ponto ${panel.replication.remote.acknowledgedTxid}`}
+            ? m.no_uploads_confirmed({}, { locale: $locale })
+            : m.confirmed_through_point(
+                { acknowledgedTxid: panel.replication.remote.acknowledgedTxid },
+                { locale: $locale },
+              )}
           {#if panel.replication.remote.acknowledgedAgeSeconds !== undefined}
-            · última confirmação há {Math.floor(
+            {@const minutes = Math.floor(
               panel.replication.remote.acknowledgedAgeSeconds / 60,
-            )} min
+            ).toLocaleString($locale)}
+            {m.last_confirmed_min_ago({ minutes }, { locale: $locale })}
           {/if}
           {#if panel.replication.remote.uploadFailed}
-            · o último envio falhou
+            {m.the_last_upload_failed({}, { locale: $locale })}
           {/if}
           {#if panel.replication.remote.retentionFailed}
-            · a retenção falhou; a próxima captura com envio confirmado tentará
-            novamente
+            {m.retention_failed_it_will_be_retried_after(
+              {},
+              { locale: $locale },
+            )}
           {/if}
         </p>
         {#if panel.replication.generationId && panel.replication.remote.acknowledgedTxid}
           <p>
-            Ponto confirmado para restauração pelo CLI:
+            {m.confirmed_restore_point_for_the_cli({}, { locale: $locale })}
             <code
               >--generation {panel.replication.generationId} --txid {panel
                 .replication.remote.acknowledgedTxid}</code
@@ -1583,30 +1817,31 @@
         {/if}
         <p>
           Endpoint: <code
-            >{panel.replication.remote.endpoint ?? 'padrão da AWS'}</code
+            >{panel.replication.remote.endpoint ??
+              m.aws_default({}, { locale: $locale })}</code
           >
-          · Região: {panel.replication.remote.region} · Bucket no {panel
-            .replication.remote.pathStyle
-            ? 'caminho'
-            : 'host'} · Prazo por operação: {panel.replication.remote
-            .timeoutSeconds} s.
+          · {m.region({}, { locale: $locale })}
+          {panel.replication.remote.region} · {panel.replication.remote
+            .pathStyle
+            ? m.path_style_bucket_addressing({}, { locale: $locale })
+            : m.virtual_hosted_style_bucket_addressing({}, { locale: $locale })} ·
+          {m.timeout_per_operation({}, { locale: $locale })}
+          {panel.replication.remote.timeoutSeconds.toLocaleString($locale)} s.
         </p>
         <p class="hint">
-          Em buckets com versionamento, remover uma geração não libera o espaço
-          das versões anteriores. A expiração dessas versões depende da política
-          do bucket.
+          {m.in_versioned_buckets_removing_a_generation_does(
+            {},
+            { locale: $locale },
+          )}
         </p>
       {/if}
       <p class="hint">
         {#if panel.replication.remote === undefined}
-          A captura fica só neste servidor.
+          {m.the_capture_is_stored_only_on_this({}, { locale: $locale })}
         {:else}
-          Cada captura também é enviada ao S3. Só um RustFS local foi testado;
-          AWS S3, R2 e outros provedores ainda não foram homologados.
+          {m.each_capture_is_also_uploaded_to_s3({}, { locale: $locale })}
         {/if}
-        A replicação não promete resistir a queda de energia. A restauração grava
-        um arquivo novo. Pare o Puxiri antes de substituir o banco em uso por essa
-        cópia.
+        {m.replication_is_not_guaranteed_to_survive_a({}, { locale: $locale })}
       </p>
       <button
         type="button"
@@ -1616,10 +1851,10 @@
             'capture',
             '/api/v1/admin/replication/capture',
             {},
-            'Captura gravada.',
+            (language) => m.capture_saved({}, { locale: language }),
           )}
       >
-        Capturar agora
+        {m.capture_now({}, { locale: $locale })}
       </button>
       <button
         type="button"
@@ -1629,10 +1864,10 @@
             'restore',
             '/api/v1/admin/replication/restore',
             {},
-            'Cópia gravada.',
+            (language) => m.copy_saved({}, { locale: language }),
           )}
       >
-        Restaurar em arquivo novo
+        {m.restore_to_a_new_file({}, { locale: $locale })}
       </button>
       {#if panel.replication.remote !== undefined}
         {@const generation = panel.replication.generationId}
@@ -1645,8 +1880,9 @@
               'remote-check',
               '/api/v1/admin/replication/remote/check',
               {},
-              'Não foi possível interpretar o resultado do teste.',
-            )}>Testar acesso ao S3</button
+              (language) =>
+                m.could_not_interpret_the_test_result({}, { locale: language }),
+            )}>{m.test_s3_access({}, { locale: $locale })}</button
         >
         <button
           type="button"
@@ -1656,10 +1892,10 @@
               'remote-restore',
               '/api/v1/admin/replication/remote/restore',
               {},
-              'Cópia do S3 gravada.',
+              (language) => m.copy_from_s3_saved({}, { locale: language }),
             )}
         >
-          Restaurar do S3 em arquivo novo
+          {m.restore_from_s3_to_a_new_file({}, { locale: $locale })}
         </button>
         {#if generation && txid}
           <button
@@ -1670,8 +1906,16 @@
                 'remote-restore',
                 '/api/v1/admin/replication/remote/restore',
                 { generation, txid },
-                'Cópia do ponto confirmado gravada.',
-              )}>Restaurar o ponto confirmado em arquivo novo</button
+                (language) =>
+                  m.copy_of_the_confirmed_restore_point_saved(
+                    {},
+                    { locale: language },
+                  ),
+              )}
+            >{m.restore_the_confirmed_point_to_a_new(
+              {},
+              { locale: $locale },
+            )}</button
           >
         {/if}
         <form
@@ -1688,7 +1932,11 @@
               'remote-restore',
               '/api/v1/admin/replication/remote/restore',
               point,
-              'Cópia da geração escolhida gravada.',
+              (language) =>
+                m.copy_of_the_selected_generation_saved(
+                  {},
+                  { locale: language },
+                ),
             );
           }}
         >
@@ -1696,14 +1944,19 @@
             type="button"
             disabled={busy}
             onclick={() => void loadRemoteGenerations()}
-            >Consultar gerações publicadas</button
+            >{m.list_published_generations({}, { locale: $locale })}</button
           >
           {#if generationPage}
             {#if generationPage.ids.length === 0}
-              <p>Nenhuma geração publicada nesta página.</p>
+              <p>
+                {m.no_published_generations_on_this_page(
+                  {},
+                  { locale: $locale },
+                )}
+              </p>
             {:else}
               <label
-                >Gerações publicadas
+                >{m.published_generations({}, { locale: $locale })}
                 <select
                   disabled={busy}
                   value={restoreGeneration}
@@ -1712,7 +1965,9 @@
                     restoreTxid = '';
                   }}
                 >
-                  <option value="">Escolha uma geração</option>
+                  <option value=""
+                    >{m.choose_a_generation({}, { locale: $locale })}</option
+                  >
                   {#each generationPage.ids as id (id)}
                     <option value={id}>{id}</option>
                   {/each}
@@ -1725,16 +1980,16 @@
                 disabled={busy}
                 onclick={() =>
                   void loadRemoteGenerations(generationPage?.nextCursor)}
-                >Consultar gerações anteriores</button
+                >{m.list_earlier_generations({}, { locale: $locale })}</button
               >
             {/if}
           {/if}
           <p class="hint">
-            Deixe o TXID em branco para restaurar o último ponto da geração
-            escolhida.
+            {m.leave_the_txid_blank_to_restore_the({}, { locale: $locale })}
           </p>
           <label
-            >ID da geração S3 <input
+            >{m.s3_generation_id({}, { locale: $locale })}
+            <input
               name="generation"
               bind:value={restoreGeneration}
               oninput={() => {
@@ -1747,7 +2002,8 @@
             /></label
           >
           <label
-            >TXID opcional <input
+            >{m.optional_txid({}, { locale: $locale })}
+            <input
               name="txid"
               bind:value={restoreTxid}
               inputmode="numeric"
@@ -1756,16 +2012,21 @@
             /></label
           >
           <button disabled={busy}
-            >Restaurar geração escolhida em arquivo novo</button
+            >{m.restore_the_selected_generation_to_a_new(
+              {},
+              { locale: $locale },
+            )}</button
           >
         </form>
       {/if}
     </section>
 
     <section aria-labelledby="people-title">
-      <h2 id="people-title">Pessoas</h2>
+      <h2 id="people-title">{m.people({}, { locale: $locale })}</h2>
       {#if panel.people.length === 0}
-        <p>Nenhuma pessoa nesta instalação.</p>
+        <p>
+          {m.no_people_in_this_installation({}, { locale: $locale })}
+        </p>
       {/if}
       {#each panel.people as person (person.userId)}
         <article class="person">
@@ -1776,9 +2037,12 @@
             />{person.displayName}
           </h3>
           <p>
-            {roleLabel(person.organizationRole)} · {stateLabel(person.state)}
+            {roleLabel(person.organizationRole, $locale)} · {stateLabel(
+              person.state,
+              $locale,
+            )}
             {#if person.installationAdmin}
-              · administrador da instalação
+              {m.installation_administrator({}, { locale: $locale })}
             {/if}
           </p>
           {#if person.primaryEmail !== undefined}
@@ -1793,14 +2057,18 @@
                   'unban',
                   `/api/v1/admin/people/${person.userId}/unban`,
                   {},
-                  'A conta voltou a ficar ativa. As sessões antigas não voltam.',
+                  (language) =>
+                    m.the_account_is_active_again_previous_sessions(
+                      {},
+                      { locale: language },
+                    ),
                 )}
             >
-              Reativar
+              {m.reactivate({}, { locale: $locale })}
             </button>
           {:else if person.state === 'active'}
             <label>
-              Motivo do banimento
+              {m.ban_reason({}, { locale: $locale })}
               <input bind:value={banReason} autocomplete="off" />
             </label>
             <button
@@ -1811,10 +2079,14 @@
                   'ban',
                   `/api/v1/admin/people/${person.userId}/ban`,
                   { reason: banReason },
-                  'A conta foi banida. Os convites de participação permanecem.',
+                  (language) =>
+                    m.the_account_was_banned_membership_invitations_remain(
+                      {},
+                      { locale: language },
+                    ),
                 )}
             >
-              Banir
+              {m.ban({}, { locale: $locale })}
             </button>
           {/if}
         </article>
@@ -1823,24 +2095,42 @@
         <button
           type="button"
           disabled={busy}
-          onclick={() => void loadMore('people')}>Carregar mais pessoas</button
+          onclick={() => void loadMore('people')}
+          >{m.load_more_people({}, { locale: $locale })}</button
         >
       {/if}
     </section>
 
     <section aria-labelledby="projects-title">
-      <h2 id="projects-title">Projetos</h2>
-      <p class="hint">Só metadados. O texto dos itens fica no projeto.</p>
+      <h2 id="projects-title">{m.projects({}, { locale: $locale })}</h2>
+      <p class="hint">
+        {m.only_metadata_is_shown_here_item_content({}, { locale: $locale })}
+      </p>
       {#if panel.projects.length === 0}
-        <p>Nenhum projeto.</p>
+        <p>{m.no_projects({}, { locale: $locale })}</p>
       {/if}
       {#each panel.projects as project (project.id)}
+        {@const members = project.membershipCount.toLocaleString($locale)}
+        {@const items = project.issueCount.toLocaleString($locale)}
         <article class="record">
           <h3>{project.projectKey} · {project.name}</h3>
           <p>
-            {project.membershipCount} participantes · {project.issueCount} itens
+            {m.message(
+              {
+                members,
+                value:
+                  project.membershipCount === 1
+                    ? 'participant'
+                    : 'participants',
+              },
+              { locale: $locale },
+            )}
+            · {m.message_2(
+              { items, value: project.issueCount === 1 ? 'item' : 'items' },
+              { locale: $locale },
+            )}
             {#if project.archivedAt !== undefined}
-              · arquivado
+              {m.archived({}, { locale: $locale })}
             {/if}
           </p>
         </article>
@@ -1850,29 +2140,57 @@
           type="button"
           disabled={busy}
           onclick={() => void loadMore('catalog')}
-          >Carregar mais projetos</button
+          >{m.load_more_projects({}, { locale: $locale })}</button
         >
       {/if}
     </section>
 
     {#if panel.apiRoutes.length > 0}
       <details>
-        <summary>Requisições por rota da API</summary>
+        <summary>{m.requests_by_api_route({}, { locale: $locale })}</summary>
         <p>
-          Totais desde o início do processo. A latência termina quando a
-          resposta está pronta, antes de transmitir o corpo.
+          {m.totals_since_the_process_started_latency_is(
+            {},
+            { locale: $locale },
+          )}
         </p>
         {#each panel.apiRoutes as route (route.path)}
+          {@const requests = route.requests.toLocaleString($locale)}
+          {@const clientErrors = route.clientErrors.toLocaleString($locale)}
+          {@const serverErrors = route.serverErrors.toLocaleString($locale)}
           <article class="record">
             <h3><code>{route.path}</code></h3>
             <p>
-              {route.requests} requisições · {route.clientErrors} respostas 4xx ·
-              {route.serverErrors} respostas 5xx
+              {m.message_3(
+                {
+                  requests,
+                  value: route.requests === 1 ? 'request' : 'requests',
+                },
+                { locale: $locale },
+              )} ·
+              {m.xx(
+                {
+                  clientErrors,
+                  value: route.clientErrors === 1 ? 'response' : 'responses',
+                },
+                { locale: $locale },
+              )} ·
+              {m.xx_2(
+                {
+                  serverErrors,
+                  value: route.serverErrors === 1 ? 'response' : 'responses',
+                },
+                { locale: $locale },
+              )}
             </p>
             <p>
-              Latência: ≤10 ms: {route.latency[0]} · &gt;10–50 ms: {route
-                .latency[1]} · &gt;50–250 ms: {route.latency[2]} · &gt;250–1000 ms:
-              {route.latency[3]} · &gt;1 s: {route.latency[4]}.
+              {m.latency({}, { locale: $locale })} ≤10 ms: {route.latency[0].toLocaleString(
+                $locale,
+              )} · &gt;10–50 ms: {route.latency[1].toLocaleString($locale)} · &gt;50–250
+              ms: {route.latency[2].toLocaleString($locale)} · &gt;250–1000 ms:
+              {route.latency[3].toLocaleString($locale)} · &gt;1 s: {route.latency[4].toLocaleString(
+                $locale,
+              )}.
             </p>
           </article>
         {/each}
@@ -1880,18 +2198,22 @@
     {/if}
 
     <section aria-labelledby="jobs-title">
-      <h2 id="jobs-title">Fila de trabalhos</h2>
+      <h2 id="jobs-title">{m.job_queue({}, { locale: $locale })}</h2>
       {#if panel.failedJobsLast24h !== undefined}
         <p>
-          Falhas definitivas nas últimas 24 horas: {panel.failedJobsLast24h}.
+          {m.permanent_failures_in_the_last_hours({}, { locale: $locale })}
+          {panel.failedJobsLast24h.toLocaleString($locale)}.
         </p>
       {/if}
       {#if panel.scheduledJobs !== undefined}
         <p>
-          Agendados para depois: {panel.scheduledJobs}.{#if panel.nextJobAvailableAt}
-            &nbsp;Próximo disponível em
+          {m.scheduled_for_later({}, { locale: $locale })}
+          {panel.scheduledJobs.toLocaleString(
+            $locale,
+          )}.{#if panel.nextJobAvailableAt}
+            &nbsp;{m.next_available_at({}, { locale: $locale })}
             <time datetime={panel.nextJobAvailableAt}
-              >{new Date(panel.nextJobAvailableAt).toLocaleString('pt-BR', {
+              >{new Date(panel.nextJobAvailableAt).toLocaleString($locale, {
                 timeZone: panel.organizationTimezone,
               })}</time
             >
@@ -1900,42 +2222,56 @@
       {/if}
       {#if panel.readyJobs !== undefined && panel.runningJobs !== undefined && panel.expiredJobLeases !== undefined}
         <p>
-          Prontos para execução: {panel.readyJobs}. Em execução com reserva
-          válida: {panel.runningJobs}. Reservas expiradas: {panel.expiredJobLeases}.
+          {m.ready_to_run({}, { locale: $locale })}
+          {panel.readyJobs.toLocaleString($locale)}.
+          {m.running_with_a_valid_lease({}, { locale: $locale })}
+          {panel.runningJobs.toLocaleString($locale)}.
+          {m.expired_leases({}, { locale: $locale })}
+          {panel.expiredJobLeases.toLocaleString($locale)}.
         </p>
       {/if}
       <p>
-        Jobs aguardando execução há mais de cinco minutos: {panel.overdueJobs}
+        {m.jobs_waiting_to_run_for_more_than({}, { locale: $locale })}
+        {panel.overdueJobs.toLocaleString($locale)}
       </p>
     </section>
 
     <section aria-labelledby="mail-title">
       <h2 id="mail-title">Email</h2>
       <p>
-        Um remetente por instalação, sem troca automática. Sabiá, Resend,
-        MillionSend, SendGrid e Cloudflare são integrações separadas. A
-        aceitação na fila não é entrega.
+        {m.each_installation_has_one_sender_with_no({}, { locale: $locale })}
       </p>
-      <p><a href="/convites">Abrir convites</a></p>
+      <p>
+        <a href="/convites">{m.open_invitations({}, { locale: $locale })}</a>
+      </p>
       {#if panel.previousSenderRetries !== undefined && panel.previousSenderRetries > 0}
+        {@const retries = panel.previousSenderRetries.toLocaleString($locale)}
         <p>
-          Emails de atividade aguardando nova tentativa com um remetente
-          anterior: {panel.previousSenderRetries}. Mantenha as credenciais
-          anteriores válidas até essas tentativas terminarem.
+          {m.activity_emails_waiting_to_be_retried_with(
+            { retries },
+            { locale: $locale },
+          )}
         </p>
       {/if}
       <p>
-        Envios de convites: {panel.invitationDelivery.pending ?? 0} pendentes,
-        {panel.invitationDelivery.queued ?? 0} aceitos pelo provedor,
-        {panel.invitationDelivery.rejected ?? 0} rejeitados,
-        {panel.invitationDelivery.unknown ?? 0} sem confirmação,
-        {panel.invitationDelivery.unconfigured ?? 0} sem remetente e
-        {panel.invitationDelivery.canceled ?? 0} cancelados.
+        {m.invitation_delivery({}, { locale: $locale })}
+        {(panel.invitationDelivery.pending ?? 0).toLocaleString($locale)}
+        {m.pending({}, { locale: $locale })},
+        {(panel.invitationDelivery.queued ?? 0).toLocaleString($locale)}
+        {m.accepted_by_the_provider({}, { locale: $locale })},
+        {(panel.invitationDelivery.rejected ?? 0).toLocaleString($locale)}
+        {m.rejected({}, { locale: $locale })},
+        {(panel.invitationDelivery.unknown ?? 0).toLocaleString($locale)}
+        {m.unconfirmed({}, { locale: $locale })},
+        {(panel.invitationDelivery.unconfigured ?? 0).toLocaleString($locale)}
+        {m.without_a_sender_and({}, { locale: $locale })}
+        {(panel.invitationDelivery.canceled ?? 0).toLocaleString($locale)}
+        {m.canceled({}, { locale: $locale })}.
       </p>
       <ActivityEmailPreferences admin />
       <form onsubmit={(event) => void saveMail(event)}>
         <label>
-          Provedor
+          {m.provider({}, { locale: $locale })}
           <select bind:value={provider} disabled={busy}>
             <option value="sabia">Sabiá</option>
             <option value="resend">Resend</option>
@@ -1946,11 +2282,10 @@
         </label>
         {#if provider === 'cloudflare'}
           <p class="hint">
-            Use um domínio habilitado para Email Sending e um token com
-            permissão de envio na conta Cloudflare.
+            {m.use_a_domain_enabled_for_email_sending({}, { locale: $locale })}
           </p>
           <label
-            >ID da conta Cloudflare
+            >{m.cloudflare_account_id({}, { locale: $locale })}
             <input
               bind:value={cloudflareAccountId}
               pattern={'[a-f0-9]{32}'}
@@ -1962,13 +2297,11 @@
         {/if}
         {#if provider === 'sendgrid'}
           <p class="hint">
-            Use um remetente verificado no SendGrid e uma chave com permissão
-            Mail Send. O recibo confirma que o provedor aceitou o envio; não
-            confirma a entrega.
+            {m.use_a_verified_sendgrid_sender_and_a({}, { locale: $locale })}
           </p>
         {/if}
         <label>
-          Chave da API
+          {m.api_key({}, { locale: $locale })}
           <input
             bind:value={apiKey}
             type="password"
@@ -1979,7 +2312,7 @@
         </label>
         {#if provider === 'sabia'}
           <label>
-            Modelo publicado
+            {m.published_template({}, { locale: $locale })}
             <input
               bind:value={template}
               autocomplete="off"
@@ -1988,7 +2321,7 @@
             />
           </label>
           <label>
-            Origem do Sabiá
+            {m.sabia_origin({}, { locale: $locale })}
             <input
               bind:value={origin}
               autocomplete="off"
@@ -1998,7 +2331,7 @@
           </label>
         {:else}
           <label>
-            Endereço do remetente
+            {m.sender_address({}, { locale: $locale })}
             <input
               bind:value={fromAddress}
               type="email"
@@ -2008,7 +2341,7 @@
             />
           </label>
           <label>
-            Nome do remetente
+            {m.sender_name({}, { locale: $locale })}
             <input
               bind:value={fromName}
               autocomplete="off"
@@ -2017,14 +2350,18 @@
             />
           </label>
         {/if}
-        <button type="submit" disabled={busy}>Salvar remetente</button>
+        <button type="submit" disabled={busy}
+          >{m.save_sender({}, { locale: $locale })}</button
+        >
       </form>
     </section>
 
     <section aria-labelledby="audit-title">
-      <h2 id="audit-title">Auditoria recente</h2>
+      <h2 id="audit-title">
+        {m.recent_audit_activity({}, { locale: $locale })}
+      </h2>
       {#if panel.audit.length === 0}
-        <p>Nenhum evento ainda.</p>
+        <p>{m.no_events_yet({}, { locale: $locale })}</p>
       {/if}
       {#each panel.audit as row (row.id)}
         <article class="record">
@@ -2033,14 +2370,15 @@
             {row.result} · {row.occurredAt}
           </p>
           <p>
-            alvo {row.targetKind}
+            {m.target({}, { locale: $locale })}
+            {row.targetKind}
             {row.targetId}
             {#if row.actorUserId !== undefined}
-              · ator {row.actorUserId}
+              · {m.actor({}, { locale: $locale })} {row.actorUserId}
             {/if}
           </p>
           {#if row.reason !== undefined}
-            <p>Motivo: {row.reason}</p>
+            <p>{m.reason({}, { locale: $locale })} {row.reason}</p>
           {/if}
         </article>
       {/each}
@@ -2049,7 +2387,7 @@
           type="button"
           disabled={busy}
           onclick={() => void loadMore('audit')}
-          >Carregar eventos anteriores</button
+          >{m.load_earlier_events({}, { locale: $locale })}</button
         >
       {/if}
     </section>

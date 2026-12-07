@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { untrack } from 'svelte';
   import { serializeIssueTextInput } from './issue-text';
   import type { TextDraft } from './issue-text-screen';
@@ -28,14 +30,19 @@
       error = '';
       await save();
     } catch {
-      error =
-        'Confira o título (1 a 240 caracteres) e a descrição (até 64 KiB UTF-8). Nenhum novo envio foi preparado.';
+      error = m.check_the_title_to_characters_and_description(
+        {},
+        { locale: $locale },
+      );
     }
   }
 </script>
 
 <form onsubmit={(event) => void submit(event)} data-issue-text-form>
-  <label for="edit-title">Título <span class="hint">(obrigatório)</span></label>
+  <label for="edit-title"
+    >{m.title({}, { locale: $locale })}
+    <span class="hint">{m.required_2({}, { locale: $locale })}</span></label
+  >
   <input
     id="edit-title"
     name="title"
@@ -47,7 +54,8 @@
     aria-describedby="edit-limits edit-error"
   />
   <label for="edit-description"
-    >Descrição <span class="hint">(opcional)</span></label
+    >{m.description({}, { locale: $locale })}
+    <span class="hint">{m.optional({}, { locale: $locale })}</span></label
   >
   <textarea
     id="edit-description"
@@ -59,11 +67,12 @@
     autocomplete="off"
     aria-describedby="edit-limits edit-error"></textarea>
   <p id="edit-limits" class="hint">
-    Até 240 caracteres no título e 64 KiB UTF-8 na descrição. Descrição vazia é
-    removida. Markdown permanece texto, sem prévia.
+    {m.the_title_can_contain_up_to_characters_2({}, { locale: $locale })}
   </p>
   <p id="edit-error" role="alert">{error}</p>
-  <button type="submit">Salvar texto</button>
+  <button class="action-primary" type="submit"
+    >{m.save_text({}, { locale: $locale })}</button
+  >
 </form>
 
 <style>
@@ -78,7 +87,7 @@
   textarea {
     box-sizing: border-box;
     width: 100%;
-    min-height: 44px;
+    min-height: var(--target);
     padding: 0.75rem;
     border: 1px solid var(--border);
     border-radius: 0.5rem;
@@ -91,12 +100,12 @@
   }
   input:focus-visible,
   textarea:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 3px;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
   button {
     justify-self: start;
-    min-height: 44px;
+    min-height: var(--target);
   }
   [role='alert'] {
     margin: 0;

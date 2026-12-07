@@ -1,5 +1,7 @@
 <script lang="ts">
   import { flushSync, onMount, tick } from 'svelte';
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import {
     SessionScreen,
     type SessionScreenState,
@@ -11,11 +13,13 @@
   const screen = new SessionScreen((state) => {
     view = state;
   });
-  const dates = new Intl.DateTimeFormat('pt-BR', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'UTC',
-  });
+  const dates = $derived(
+    new Intl.DateTimeFormat($locale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'UTC',
+    }),
+  );
 
   function date(value: string): string {
     return `${dates.format(new Date(value))} UTC`;
@@ -88,38 +92,57 @@
 </script>
 
 <main class="sessions" bind:this={container}>
-  <h1>Minhas sessões</h1>
-  <p class="intro">Revise seus acessos ativos e encerre os que não usa.</p>
+  <h1>{m.my_sessions({}, { locale: $locale })}</h1>
+  <p class="intro">
+    {m.review_your_active_sessions_and_end_any({}, { locale: $locale })}
+  </p>
 
   {#if view.type === 'idle' || view.type === 'loading'}
-    <p role="status">Carregando sessões…</p>
+    <p role="status">{m.loading_sessions({}, { locale: $locale })}</p>
   {:else if view.type === 'suspended'}
     <h2 tabindex="-1" data-view-heading>
-      Sessões ocultas até nova verificação
+      {m.sessions_hidden_until_access_is_checked_again({}, { locale: $locale })}
     </h2>
-    <p role="status">Ao retornar, seus acessos serão consultados novamente.</p>
+    <p role="status">
+      {m.your_sessions_will_be_checked_again_when({}, { locale: $locale })}
+    </p>
     <button onclick={() => void perform(() => screen.refresh())}
-      >Consultar sessões</button
+      >{m.check_sessions({}, { locale: $locale })}</button
     >
   {:else if view.type === 'ready'}
     {#if view.notice}<p role="status" class="success">{view.notice}</p>{/if}
-    <h2 tabindex="-1" data-view-heading>Sessões ativas nesta página</h2>
+    <h2 tabindex="-1" data-view-heading>
+      {m.active_sessions_on_this_page({}, { locale: $locale })}
+    </h2>
     <p class="hint">
-      Esta lista não registra dispositivo, IP ou localização. As datas estão em
-      UTC.
+      {m.this_list_does_not_track_devices_ip({}, { locale: $locale })}
     </p>
     {#if view.page.data.length === 0}
-      <p role="status">Nenhuma sessão ativa nesta página.</p>
+      <p role="status">
+        {m.no_active_sessions_on_this_page({}, { locale: $locale })}
+      </p>
     {:else}
-      <ul class="session-list" aria-label="Sessões ativas">
+      <ul
+        class="session-list"
+        aria-label={m.active_sessions({}, { locale: $locale })}
+      >
         {#each view.page.data as session (session.id)}
           <li data-session-id={session.id}>
             <div>
-              <h3>{session.is_current ? 'Sessão atual' : 'Outra sessão'}</h3>
-              <p class="reference">Referência {session.id.slice(-8)}</p>
+              <h3>
+                {session.is_current
+                  ? m.current_session({}, { locale: $locale })
+                  : m.other_session({}, { locale: $locale })}
+              </h3>
+              <p class="reference">
+                {m.reference(
+                  { value: session.id.slice(-8) },
+                  { locale: $locale },
+                )}
+              </p>
               <dl>
                 <div>
-                  <dt>Iniciada</dt>
+                  <dt>{m.started({}, { locale: $locale })}</dt>
                   <dd>
                     <time datetime={session.created_at}
                       >{date(session.created_at)}</time
@@ -127,7 +150,7 @@
                   </dd>
                 </div>
                 <div>
-                  <dt>Última atividade</dt>
+                  <dt>{m.last_activity({}, { locale: $locale })}</dt>
                   <dd>
                     <time datetime={session.last_activity_at}
                       >{date(session.last_activity_at)}</time
@@ -135,7 +158,7 @@
                   </dd>
                 </div>
                 <div>
-                  <dt>Expiração</dt>
+                  <dt>{m.expires_2({}, { locale: $locale })}</dt>
                   <dd>
                     <time datetime={session.expires_at}
                       >{date(session.expires_at)}</time
@@ -149,32 +172,39 @@
               id={`end-${session.id}`}
               onclick={() => void choose(session.id)}
               aria-label={session.is_current
-                ? 'Encerrar sessão atual'
-                : `Encerrar sessão ${session.id.slice(-8)}`}
-              >Encerrar sessão</button
+                ? m.end_current_session({}, { locale: $locale })
+                : m.end_session(
+                    { value: session.id.slice(-8) },
+                    { locale: $locale },
+                  )}>{m.end_session_2({}, { locale: $locale })}</button
             >
           </li>
         {/each}
       </ul>
     {/if}
-    <nav class="page-actions" aria-label="Paginação de sessões">
+    <nav
+      class="page-actions"
+      aria-label={m.session_pagination({}, { locale: $locale })}
+    >
       <button
         class="secondary"
         onclick={() => void perform(() => screen.refresh())}
-        >Voltar ao início</button
+        >{m.back_to_first_page({}, { locale: $locale })}</button
       >
       {#if view.page.has_more}<button
           onclick={() => void perform(() => screen.next())}
-          >Próxima página</button
+          >{m.next_page({}, { locale: $locale })}</button
         >{/if}
     </nav>
     <section class="global-action" aria-labelledby="end-all-title">
-      <h2 id="end-all-title">Encerrar todos os acessos</h2>
+      <h2 id="end-all-title">
+        {m.end_all_sessions({}, { locale: $locale })}
+      </h2>
       <p>
-        Encerra todas as suas sessões, incluindo a que você está usando agora.
+        {m.ends_all_your_sessions_including_the_one({}, { locale: $locale })}
       </p>
       <button class="secondary" id="end-all" onclick={() => void choose()}
-        >Encerrar todas as sessões</button
+        >{m.end_all_sessions_2({}, { locale: $locale })}</button
       >
     </section>
   {:else if view.type === 'confirm'}
@@ -182,94 +212,93 @@
     <section class="confirmation" aria-labelledby="confirmation-title">
       <h2 id="confirmation-title" tabindex="-1" data-view-heading>
         {target.type === 'all'
-          ? 'Encerrar todas as sessões?'
+          ? m.end_all_sessions_3({}, { locale: $locale })
           : target.session.is_current
-            ? 'Encerrar a sessão atual?'
-            : 'Encerrar esta sessão?'}
+            ? m.end_the_current_session({}, { locale: $locale })
+            : m.end_this_session({}, { locale: $locale })}
       </h2>
       {#if target.type === 'all'}
         <p>
-          Todos os seus acessos serão encerrados. Você também sairá desta
-          sessão.
+          {m.all_your_sessions_will_end_you_will({}, { locale: $locale })}
         </p>
       {:else}
+        {@const reference = target.session.id.slice(-8)}
+        {@const started = date(target.session.created_at)}
         <p>
-          Referência {target.session.id.slice(-8)}. Iniciada em {date(
-            target.session.created_at,
-          )}.
+          {m.reference_started_on({ reference, started }, { locale: $locale })}
         </p>
         <p>
           {target.session.is_current
-            ? 'Você sairá desta sessão ao confirmar.'
-            : 'As outras sessões continuarão ativas.'}
+            ? m.confirming_will_sign_you_out_of_this({}, { locale: $locale })
+            : m.your_other_sessions_will_remain_active({}, { locale: $locale })}
         </p>
       {/if}
       <div class="page-actions">
         <button class="secondary" onclick={() => void cancel(target)}
-          >Cancelar</button
+          >{m.cancel({}, { locale: $locale })}</button
         >
         <button
           class="danger"
           onclick={() => void perform(() => screen.submit())}
           >{target.type === 'all'
-            ? 'Confirmar encerramento de todas'
-            : 'Confirmar encerramento'}</button
+            ? m.confirm_ending_all_sessions({}, { locale: $locale })
+            : m.confirm_ending_this_session({}, { locale: $locale })}</button
         >
       </div>
     </section>
   {:else if view.type === 'submitting'}
-    <p role="status">Encerrando sessões… Aguarde a confirmação.</p>
+    <p role="status">
+      {m.ending_sessions_wait_for_confirmation({}, { locale: $locale })}
+    </p>
   {:else if view.type === 'signed-out'}
     <h2 tabindex="-1" data-view-heading>
       {view.reason === 'completed'
-        ? 'Encerramento concluído'
-        : 'Sua sessão não está ativa'}
+        ? m.session_ended({}, { locale: $locale })
+        : m.your_session_is_inactive({}, { locale: $locale })}
     </h2>
     <p role="status">
       {view.reason === 'completed'
-        ? 'Este acesso foi encerrado. A lista privada foi removida desta tela.'
-        : 'Não é possível mostrar os acessos sem uma sessão ativa.'}
+        ? m.this_session_has_ended_your_private_session({}, { locale: $locale })
+        : m.an_active_session_is_required_to_view({}, { locale: $locale })}
     </p>
-    <a href="/">Voltar à instalação</a>
+    <a href="/">{m.back_to_the_installation({}, { locale: $locale })}</a>
   {:else if view.type === 'unavailable'}
-    <h2 tabindex="-1" data-view-heading>Gestão de sessões não habilitada</h2>
+    <h2 tabindex="-1" data-view-heading>
+      {m.session_management_is_not_enabled({}, { locale: $locale })}
+    </h2>
     <p role="status">
-      Este recurso ainda não está habilitado nesta instalação.
+      {m.this_feature_is_not_enabled_on_this({}, { locale: $locale })}
     </p>
     <button
       class="secondary"
       onclick={() => void perform(() => screen.refresh())}
-      >Consultar novamente</button
+      >{m.check_again_2({}, { locale: $locale })}</button
     >
   {:else if view.type === 'mutation-uncertain'}
-    <h2 tabindex="-1" data-view-heading>Encerramento não confirmado</h2>
+    <h2 tabindex="-1" data-view-heading>
+      {m.session_termination_not_confirmed({}, { locale: $locale })}
+    </h2>
     <p role="alert">
-      Não foi possível confirmar o resultado. Consulte as sessões antes de
-      decidir se deve encerrá-las novamente.
+      {m.could_not_confirm_the_outcome_check_your({}, { locale: $locale })}
     </p>
     <button onclick={() => void perform(() => screen.refresh())}
-      >Consultar sessões</button
+      >{m.check_sessions({}, { locale: $locale })}</button
     >
   {:else}
     {#if view.notice}<p role="status" class="success">{view.notice}</p>{/if}
     <h2 tabindex="-1" data-view-heading>
-      Não foi possível carregar as sessões
+      {m.could_not_load_sessions({}, { locale: $locale })}
     </h2>
     <p role="alert">
-      Confira sua conexão e consulte novamente. Nenhum encerramento será
-      repetido automaticamente.
+      {m.check_your_connection_and_try_loading_your({}, { locale: $locale })}
     </p>
     <button onclick={() => void perform(() => screen.refresh())}
-      >Consultar novamente</button
+      >{m.check_again_2({}, { locale: $locale })}</button
     >
   {/if}
 </main>
 
 <style>
-  .sessions {
-    --danger: #a52b32;
-    --on-danger: #ffffff;
-  }
   h2:focus {
     outline: 2px solid var(--border);
     outline-offset: 6px;
@@ -348,17 +377,11 @@
     color: var(--primary);
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: var(--target);
   }
   a:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 4px;
-  }
-  @media (prefers-color-scheme: dark) {
-    .sessions {
-      --danger: #ffb4b7;
-      --on-danger: #3b1017;
-    }
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
   @media (max-width: 540px) {
     li {

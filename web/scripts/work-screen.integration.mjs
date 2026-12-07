@@ -51,6 +51,25 @@ export async function readWork(context, origin, fixture, artifacts) {
     }
   });
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${origin}/itens`);
+  await expect(page.getByRole('status')).toContainText(
+    'Nenhum item está atribuído a você.',
+  );
+
+  const guest = await context.browser().newContext({ ignoreHTTPSErrors: true });
+  try {
+    const guestPage = await guest.newPage();
+    await guestPage.goto(`${origin}/itens`);
+    await expect(guestPage.getByRole('status')).toHaveText(
+      'Entre na sua conta para acessar seus itens.',
+    );
+    await expect(
+      guestPage.getByRole('link', { name: 'Ir para a entrada' }),
+    ).toHaveAttribute('href', '/');
+  } finally {
+    await guest.close();
+  }
+
   await page.goto(`${origin}/convites`);
   const inviteEmail = fixture.applicant_email;
   await page.getByRole('button', { name: 'Consultar cadastros' }).click();
@@ -169,11 +188,11 @@ export async function readWork(context, origin, fixture, artifacts) {
     path: join(artifacts, `${fixture.kind}-board.png`),
     fullPage: true,
   });
-  const sourceColumn = page
-    .locator('[data-board-column]')
-    .filter({ has: page.getByRole('heading', { name: 'To do', exact: true }) });
+  const sourceColumn = page.locator('[data-board-column]').filter({
+    has: page.getByRole('heading', { name: 'A fazer', exact: true }),
+  });
   const targetColumn = page.locator('[data-board-column]').filter({
-    has: page.getByRole('heading', { name: 'In progress', exact: true }),
+    has: page.getByRole('heading', { name: 'Em progresso', exact: true }),
   });
   const targetStatusId = await targetColumn.getAttribute('data-board-column');
   const sourceStatusId = await sourceColumn.getAttribute('data-board-column');

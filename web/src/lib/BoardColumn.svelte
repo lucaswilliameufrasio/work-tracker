@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import type { BoardPage } from './board';
   import type { BoardCard } from './board';
   import type { ProjectStatus } from './project-catalogs';
@@ -23,15 +25,25 @@
 </script>
 
 <section class="column" data-board-column={status.id}>
-  <h2>{status.name}</h2>
-  <p class="count">
-    {page.total_count}
-    {page.total_count === '1'
-      ? 'issue fora da lixeira'
-      : 'issues fora da lixeira'}
-  </p>
-  {#if page.data.length === 0}<p>Nenhum card nesta página.</p>{/if}
-  <ul aria-label={`Cards de ${status.name}`}>
+  <header class="column-head">
+    <h2>
+      <span
+        class="status-pin"
+        data-category={status.category}
+        aria-hidden="true"
+      ></span>{status.name}
+    </h2>
+    <p class="count">
+      {BigInt(page.total_count).toLocaleString($locale)}
+      {page.total_count === '1'
+        ? m.issue_outside_the_trash({}, { locale: $locale })
+        : m.issues_outside_the_trash({}, { locale: $locale })}
+    </p>
+  </header>
+  {#if page.data.length === 0}<p class="empty">
+      {m.no_cards_on_this_page({}, { locale: $locale })}
+    </p>{/if}
+  <ul aria-label={m.cards_in({ name: status.name }, { locale: $locale })}>
     {#each page.data as issue (issue.id)}
       <li data-board-card={issue.id}>
         <a href={`/projects/${issue.project_id}/issues/${issue.issue_number}`}
@@ -43,7 +55,7 @@
               <li class="badge" data-color={color}>{name}</li>
             {/each}
             {#if issue.additional_labels}<li>
-                +{issue.additional_labels}
+                +{issue.additional_labels.toLocaleString($locale)}
               </li>{/if}
           </ul>
         {/if}
@@ -55,12 +67,13 @@
         {#if issue.due_date !== undefined || issue.is_overdue}<p class="hint">
             {issue.due_date === undefined
               ? ''
-              : `Prazo ${issue.due_date}`}{issue.is_overdue
-              ? ' · Atrasada'
-              : ''}
+              : m.due(
+                  { due_date: issue.due_date },
+                  { locale: $locale },
+                )}{issue.is_overdue ? m.overdue({}, { locale: $locale }) : ''}
           </p>{/if}
         {#if canMove && moveStatuses.length > 0}<details class="move-control">
-            <summary>Movimentar</summary>
+            <summary>{m.move_card({}, { locale: $locale })}</summary>
             <form
               onsubmit={(event) => {
                 event.preventDefault();
@@ -78,7 +91,9 @@
                 }
               }}
             >
-              <label for={`move-status-${issue.id}`}>Coluna de destino</label>
+              <label for={`move-status-${issue.id}`}
+                >{m.destination_column({}, { locale: $locale })}</label
+              >
               <select
                 id={`move-status-${issue.id}`}
                 name="target_status_id"
@@ -91,7 +106,7 @@
                   >{/each}
               </select>
               <button type="submit" disabled={moveBusy}
-                >Mover para o topo</button
+                >{m.move_to_top({}, { locale: $locale })}</button
               >
             </form>
           </details>{/if}
@@ -101,7 +116,7 @@
   {#if page.has_more}<a
       class="continue"
       href={`/projects/${status.project_id}/board/${status.id}?cursor=${page.next_cursor}${labelId ? `&label_id=${labelId}` : ''}`}
-      >Continuar nesta coluna</a
+      >{m.continue_in_this_column({}, { locale: $locale })}</a
     >{/if}
 </section>
 
@@ -112,8 +127,10 @@
     gap: 4px;
   }
   .badges li {
-    padding: 2px 6px;
     margin: 0;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.75rem;
   }
   .badge {
     color: #141920;
@@ -149,102 +166,180 @@
   }
   .column {
     min-width: 0;
-    border-top: 3px solid var(--primary);
-    padding: 20px 0;
+    padding: 4px;
+    border-radius: var(--radius-panel);
+    background: var(--surface-soft);
   }
+
+  .column-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    padding: 6px 6px 4px;
+  }
+
+  .status-pin {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    flex: none;
+    align-self: center;
+    border: 1.5px solid var(--muted);
+    border-radius: 50%;
+  }
+
+  .status-pin[data-category='active'] {
+    border-color: var(--progress);
+    background: linear-gradient(90deg, var(--progress) 50%, transparent 50%);
+  }
+
+  .status-pin[data-category='done'] {
+    border-color: var(--success);
+    background: var(--success);
+  }
+
   h2 {
-    font-size: 18px;
-    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
     overflow-wrap: anywhere;
   }
+
   .count {
+    margin: 0;
     color: var(--muted);
-    font-size: 14px;
-    margin: 0 0 16px;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
   }
+
+  .empty {
+    margin: 4px;
+    padding: 14px 10px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
   ul {
     list-style: none;
     padding: 0;
     margin: 0;
   }
-  li {
-    background: var(--surface);
+
+  li[data-board-card] {
+    margin: 4px;
     border: 1px solid var(--border);
-    border-radius: 6px;
-    margin: 10px 0;
+    border-radius: var(--radius-control);
+    background: var(--surface-raised);
+    transition: border-color 120ms ease;
   }
+
+  li[data-board-card]:hover,
+  li[data-board-card]:focus-within {
+    border-color: var(--control-border);
+  }
+
   a {
-    color: var(--primary);
     display: grid;
-    min-height: 44px;
-    gap: 8px;
-    padding: 14px;
+    gap: 3px;
+    min-height: var(--target);
+    padding: 9px 10px 6px;
+    color: var(--text);
     text-decoration: none;
     overflow-wrap: anywhere;
   }
+
   a:hover strong {
     text-decoration: underline;
+    text-decoration-color: var(--control-border);
   }
+
   a:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 4px;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
+
   a span {
-    font-size: 13px;
     color: var(--muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
   }
+
   strong {
-    font-size: 15px;
+    font-size: 0.8125rem;
     font-weight: 500;
-    line-height: 1.5;
+    line-height: 1.45;
   }
+
+  .badges {
+    padding: 0 10px 6px;
+  }
+
   .continue {
-    padding: 12px 0;
-    text-decoration: underline;
-    font-size: 14px;
+    display: flex;
+    min-height: var(--target);
+    padding: 8px 10px;
+    color: var(--primary);
+    font-size: 0.8125rem;
+    font-weight: 500;
   }
+
   .hint {
     margin: 0;
-    padding: 0 14px 12px;
+    padding: 0 10px 6px;
     color: var(--muted);
-    font-size: 14px;
+    font-size: 0.75rem;
   }
+
   .move-control {
-    padding: 0 14px 14px;
+    padding: 0 10px 4px;
   }
+
   .move-control summary {
-    min-height: 44px;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    color: var(--primary);
+    gap: 6px;
+    min-height: 28px;
+    color: var(--muted);
+    font-size: 0.75rem;
     cursor: pointer;
-    text-decoration: underline;
   }
+
+  .move-control summary::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-block-end: 1px solid currentColor;
+    border-inline-end: 1px solid currentColor;
+    transform: rotate(-45deg);
+  }
+
+  .move-control[open] summary::before {
+    transform: rotate(45deg);
+  }
+
+  .move-control summary:hover {
+    color: var(--text);
+  }
+
   .move-control form {
     display: grid;
-    gap: 8px;
+    gap: 6px;
+    padding-bottom: 6px;
   }
-  .move-control select,
-  .move-control button {
-    min-height: 44px;
+
+  .move-control label {
+    color: var(--muted);
+    font-size: 0.75rem;
   }
-  .move-control button {
-    color: var(--primary);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    cursor: pointer;
-    font: inherit;
-  }
-  .move-control button:focus-visible,
-  .move-control select:focus-visible,
+
   .move-control summary:focus-visible {
-    outline: 3px solid var(--primary);
-    outline-offset: 3px;
-  }
-  .move-control button:disabled,
-  .move-control select:disabled {
-    cursor: not-allowed;
-    opacity: 0.65;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 </style>

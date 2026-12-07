@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import type { InstallationStatus } from './entry';
   type Widget = {
     render: (
@@ -103,6 +105,5 @@
 
 <div bind:this={container}></div>
 {#if failed}<p role="alert">
-    Não foi possível carregar a verificação. Recarregue a página para tentar
-    novamente.
+    {m.could_not_load_verification_reload_the_page({}, { locale: $locale })}
   </p>{/if}
