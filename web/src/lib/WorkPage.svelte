@@ -13,7 +13,6 @@
   import CustomSearchFilter from './CustomSearchFilter.svelte';
   import SearchFacets from './SearchFacets.svelte';
   import AcrossProjectsSearch from './AcrossProjectsSearch.svelte';
-  import ActivityInbox from './ActivityInbox.svelte';
   import { IssueRequestError } from './issue-transport.ts';
   import {
     WorkScreen,
@@ -962,7 +961,6 @@
     {@const data = view.data}
     <div data-private-work>
       <div class="board-tools">
-        <ActivityInbox />
         {#if data.type === 'issues' || data.type === 'search'}
           {#key data.projectId}<IssueTrash project={data.projectId} />{/key}
           {#key data.projectId}<SavedViews project={data.projectId} />{/key}
@@ -1772,6 +1770,10 @@
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 6px;
+  }
+
+  .board-tools:not(:has(details)) {
+    display: none;
   }
 
   .board-tools {

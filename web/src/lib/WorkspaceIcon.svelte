@@ -25,6 +25,8 @@
     <path d="m4 7 8 6 8-6" />
   {:else if name === 'administration'}
     <path d="M5 6h14M5 12h14M5 18h14M9 4v4m6 2v4m-5 2v4" />
+  {:else if name === 'inbox'}
+    <path d="M4 13.5 6.5 5h11l2.5 8.5V19H4zM4 13.5h4.5l1.5 2.5h4l1.5-2.5H20" />
   {:else if name === 'sessions'}
     <rect x="3.5" y="4.5" width="17" height="12" rx="2" />
     <path d="M8 20h8m-4-3.5V20" />

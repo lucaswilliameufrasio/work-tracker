@@ -125,6 +125,11 @@ export async function readWork(context, origin, fixture, artifacts) {
   await expect(
     page.getByRole('checkbox', { name: 'Comentários', exact: true }),
   ).toBeDisabled();
+  // The inbox is a popover over the page; Escape closes it.
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('button', { name: /^Lida · Comentário · READ-3/ }),
+  ).toBeHidden();
   await expect(page.locator('[data-project-id]')).toHaveCount(1);
   await expect(
     page.getByText('Private outsider project', { exact: true }),
