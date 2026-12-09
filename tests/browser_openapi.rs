@@ -31,6 +31,13 @@ fn check_references(root: &Value, value: &Value) {
 fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_routes() {
     let document = browser_document();
     assert_eq!(document["openapi"], "3.1.0");
+    let description = document["info"]["description"].as_str().unwrap();
+    assert!(
+        description.contains(
+            "at most the configured number of in-flight requests per router instance (default eight, configurable from 1 to 64)"
+        ),
+        "the admission limit in the contract must describe the configuration, not a fixed eight"
+    );
     assert_eq!(
         document["components"]["securitySchemes"]["browserSession"]["in"],
         "cookie"
