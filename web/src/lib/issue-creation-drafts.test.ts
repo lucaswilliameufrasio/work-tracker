@@ -2,6 +2,8 @@ import { beforeEach, expect, it } from 'vitest';
 import {
   clearCreationDrafts,
   loadCreationDraft,
+  loadPendingCreation,
+  savePendingCreation,
   removeCreationDraft,
   saveCreationDraft,
 } from './issue-creation-drafts';
@@ -83,4 +85,23 @@ it('removes a confirmed draft, ignores corrupt records and survives missing stor
     saveCreationDraft(actor, project, { title: 'e', description: '' }),
   ).not.toThrow();
   expect(loadCreationDraft(actor, project)).toBeUndefined();
+});
+
+it('keeps a pending request beside its draft and ignores edits until it is settled', () => {
+  const key = '01a25917-654f-779d-8392-de06aaabdcdb';
+  savePendingCreation(actor, project, {
+    key,
+    input: { title: 'Enviada', description: 'Texto' },
+  });
+  saveCreationDraft(actor, project, { title: 'Editada', description: '' });
+  expect(loadCreationDraft(actor, project)).toEqual({
+    title: 'Enviada',
+    description: 'Texto',
+  });
+  expect(loadPendingCreation(actor, project)).toEqual({
+    key,
+    input: { title: 'Enviada', description: 'Texto' },
+  });
+  removeCreationDraft(actor, project);
+  expect(loadPendingCreation(actor, project)).toBeUndefined();
 });

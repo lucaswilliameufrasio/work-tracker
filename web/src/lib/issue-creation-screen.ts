@@ -6,7 +6,11 @@ import {
 } from './issue-creation.ts';
 import { uuid, IssueRequestError } from './issue-transport.ts';
 import { getProjectCapabilities } from './projects.ts';
-import { removeCreationDraft } from './issue-creation-drafts.ts';
+import {
+  loadPendingCreation,
+  removeCreationDraft,
+  savePendingCreation,
+} from './issue-creation-drafts.ts';
 import { getCurrentSession, SessionRequestError } from './sessions.ts';
 
 export type CreationState =
@@ -165,6 +169,18 @@ export class IssueCreationScreen {
         throw new AccessError('unavailable');
       }
       this.actor = uuid(actor);
+      // After a reload, an unconfirmed request comes back with its key, so
+      // re-sending it cannot create a second issue.
+      if (this.command === undefined && this.confirmed === undefined) {
+        const pending = loadPendingCreation(this.actor, this.project);
+        if (pending !== undefined) {
+          this.command = {
+            actor: this.actor,
+            key: pending.key,
+            input: pending.input,
+          };
+        }
+      }
       this.set(
         this.command !== undefined
           ? { type: 'uncertain' }
@@ -209,7 +225,25 @@ export class IssueCreationScreen {
       key,
       input: snapshot,
     };
+    if (this.project !== undefined) {
+      savePendingCreation(this.actor, this.project, { key, input: snapshot });
+    }
     await this.send();
+  }
+
+  /**
+   * Give up an unconfirmed request: forget its key and draft and start an
+   * empty form. Whether the issue exists is then for the list to tell.
+   */
+  discard(): void {
+    if (this.current.type !== 'uncertain' || this.command === undefined) {
+      return;
+    }
+    if (this.project !== undefined) {
+      removeCreationDraft(this.command.actor, this.project);
+    }
+    this.command = undefined;
+    this.set({ type: 'editing' });
   }
 
   async retry(): Promise<void> {

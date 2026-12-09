@@ -248,7 +248,7 @@
   "disabled": "disabled",
   "discard_draft_and_use_the_current_version": "Discard draft and use the current version",
   "disposable_domain_list": "Disposable domain list:",
-  "do_not_reload_or_leave_this_page": "Do not reload or leave this page before confirming: the request and its key are not kept after navigation. Check the issue list before creating another issue to avoid duplicates.",
+  "do_not_reload_or_leave_this_page": "The request is kept in this tab, even after a reload, until its outcome is confirmed. If you would rather give up, check the issue list first.",
   "do_not_use_real_data_in_this": "Do not use real data in this version.",
   "domain_action": "Domain action",
   "done": "Done",
@@ -755,7 +755,7 @@
   "the_issue_changed_the_data_has_been_2": "The issue changed. The data has been refreshed; review the selected priority before saving again.",
   "the_issue_changed_the_data_has_been_3": "The issue changed. The data has been refreshed; review the selected date before saving again.",
   "the_issue_has_changed": "The issue has changed",
-  "the_issue_may_have_been_created_or": "The issue may have been created, or the server may have rejected the request. The button below resends the same request with the same key to confirm the outcome.",
+  "the_issue_may_have_been_created_or": "The issue may have been created, or the server may have rejected the request. Resending uses the same request: if the issue already exists it only confirms it, without creating another.",
   "the_last_local_capture_failed_check_the": "The last local capture failed. Check the free space and the Puxiri logs.",
   "the_last_upload_failed": "· the last upload failed",
   "the_move_was_not_applied_check_your": "The move was not applied. Check your access and try again.",
@@ -902,5 +902,6 @@
   "issue_created_toast": "{issueKey} created",
   "refresh": "Refresh",
   "project_views": "Project views",
-  "card_actions": "Actions for {issueKey}"
+  "card_actions": "Actions for {issueKey}",
+  "discard_unconfirmed_request": "Give up this request"
 }

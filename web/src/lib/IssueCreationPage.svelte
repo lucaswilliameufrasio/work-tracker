@@ -162,6 +162,9 @@
       <button onclick={() => void retry()}
         >{m.resend_the_same_request({}, { locale: $locale })}</button
       >
+      <button onclick={() => screen.discard()}
+        >{m.discard_unconfirmed_request({}, { locale: $locale })}</button
+      >
     </section>
   {:else if view.type === 'confirmed'}
     <section data-private-creation>

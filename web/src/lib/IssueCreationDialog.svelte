@@ -42,9 +42,9 @@
     await screen.submit(input);
   }
   function close(): void {
-    // A request whose outcome is unknown stays on screen: closing would lose
-    // the only way to re-send the same command.
-    if (view.type === 'submitting' || view.type === 'uncertain') {
+    // While a request is in flight the dialog stays; an unconfirmed request
+    // is kept in the tab and comes back when the dialog opens again.
+    if (view.type === 'submitting') {
       return;
     }
     onClose();
@@ -110,7 +110,7 @@
       type="button"
       class="close"
       aria-label={m.close({}, { locale: $locale })}
-      disabled={view.type === 'submitting' || view.type === 'uncertain'}
+      disabled={view.type === 'submitting'}
       onclick={close}
       ><svg viewBox="0 0 16 16" aria-hidden="true"
         ><path d="M4 4l8 8M12 4l-8 8" /></svg
@@ -141,9 +141,17 @@
       <p role="status">
         {m.the_issue_may_have_been_created_or({}, { locale: $locale })}
       </p>
-      <button class="action-primary" onclick={() => void screen.retry()}
-        >{m.resend_the_same_request({}, { locale: $locale })}</button
-      >
+      <p class="hint">
+        {m.do_not_reload_or_leave_this_page({}, { locale: $locale })}
+      </p>
+      <div class="state-actions">
+        <button class="action-primary" onclick={() => void screen.retry()}
+          >{m.resend_the_same_request({}, { locale: $locale })}</button
+        >
+        <button onclick={() => screen.discard()}
+          >{m.discard_unconfirmed_request({}, { locale: $locale })}</button
+        >
+      </div>
     </section>
   {:else if view.type === 'read-only'}
     <section class="state">
@@ -264,6 +272,15 @@
   }
   .state p {
     margin: 0;
+  }
+  .state .hint {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+  .state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   @media (max-width: 640px) {
     .creation-dialog[open] {

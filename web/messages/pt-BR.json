@@ -248,7 +248,7 @@
   "disabled": "desativado",
   "discard_draft_and_use_the_current_version": "Descartar rascunho e usar versão atual",
   "disposable_domain_list": "Lista de domínios temporários:",
-  "do_not_reload_or_leave_this_page": "Não recarregue nem saia desta página antes de confirmar: a solicitação e sua chave não são guardadas após a navegação. Confira também a lista de issues para evitar duplicação manual.",
+  "do_not_reload_or_leave_this_page": "O pedido fica guardado nesta aba, mesmo se você recarregar, até o resultado ser confirmado. Se preferir desistir, confira antes a lista de issues.",
   "do_not_use_real_data_in_this": "Não use dados reais nesta versão.",
   "domain_action": "Ação no domínio",
   "done": "Concluído",
@@ -755,7 +755,7 @@
   "the_issue_changed_the_data_has_been_2": "A issue mudou. Os dados foram atualizados; revise a prioridade escolhida antes de salvar novamente.",
   "the_issue_changed_the_data_has_been_3": "A issue mudou. Os dados foram atualizados; revise a data escolhida antes de salvar novamente.",
   "the_issue_has_changed": "A issue mudou",
-  "the_issue_may_have_been_created_or": "A issue pode ter sido criada, ou o servidor pode ter recusado o envio. Não iniciaremos outra criação nem mudaremos a chave. O botão abaixo reenvia apenas a mesma solicitação para confirmar o resultado.",
+  "the_issue_may_have_been_created_or": "A issue pode ter sido criada, ou o servidor pode ter recusado o envio. Reenviar usa o mesmo pedido: se a issue já existe, ele só confirma, não cria outra.",
   "the_last_local_capture_failed_check_the": "A última captura local falhou. Confira o espaço livre e os logs do Puxiri.",
   "the_last_upload_failed": "· o último envio falhou",
   "the_move_was_not_applied_check_your": "O movimento não foi aplicado. Verifique o acesso e tente novamente.",
@@ -902,5 +902,6 @@
   "issue_created_toast": "{issueKey} criada",
   "refresh": "Atualizar",
   "project_views": "Visualizações do projeto",
-  "card_actions": "Ações de {issueKey}"
+  "card_actions": "Ações de {issueKey}",
+  "discard_unconfirmed_request": "Desistir deste pedido"
 }

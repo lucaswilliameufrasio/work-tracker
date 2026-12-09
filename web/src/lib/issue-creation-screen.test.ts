@@ -7,6 +7,26 @@ import {
 } from './issue-creation-screen';
 import { createIssue, type IssueCreationResult } from './issue-creation';
 import { parseProjectCapabilities } from './projects';
+import { clearCreationDrafts } from './issue-creation-drafts';
+
+class MemoryStorage {
+  private values = new Map<string, string>();
+  get length(): number {
+    return this.values.size;
+  }
+  key(index: number): string | null {
+    return [...this.values.keys()][index] ?? null;
+  }
+  getItem(name: string): string | null {
+    return this.values.get(name) ?? null;
+  }
+  setItem(name: string, value: string): void {
+    this.values.set(name, value);
+  }
+  removeItem(name: string): void {
+    this.values.delete(name);
+  }
+}
 
 const id = '019a0000-0000-7000-8000-000000000001';
 const other = '019a0000-0000-7000-8000-000000000002';
@@ -21,7 +41,10 @@ const result: IssueCreationResult = {
   },
   replayed: false,
 };
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  clearCreationDrafts();
+  vi.unstubAllGlobals();
+});
 
 function fixture() {
   const access = vi.fn<typeof creationAccess>().mockResolvedValue(id);
@@ -281,4 +304,40 @@ it('does not generate keys for invalid drafts or invalid routes and suppresses s
   expect(f.screen.state.type).toBe('suspended');
   f.screen.dispose();
   invalid.dispose();
+});
+
+it('brings an unconfirmed request back after a reload with the same key, and can give it up', async () => {
+  vi.stubGlobal('sessionStorage', new MemoryStorage());
+  const first = fixture();
+  first.send.mockRejectedValueOnce(new Error('network'));
+  await first.screen.start();
+  await first.screen.submit({ title: 'Same issue' });
+  expect(first.screen.state.type).toBe('uncertain');
+  first.screen.dispose();
+
+  // A new page in the same tab: no new key, the same request comes back.
+  const second = fixture();
+  await second.screen.start();
+  expect(second.screen.state.type).toBe('uncertain');
+  await second.screen.retry();
+  expect(second.send).toHaveBeenCalledTimes(1);
+  expect(second.send.mock.calls[0]?.[2]).toBe(key);
+  expect(second.send.mock.calls[0]?.[3]).toEqual({ title: 'Same issue' });
+  expect(second.makeKey).not.toHaveBeenCalled();
+  expect(second.screen.state.type).toBe('confirmed');
+
+  // Confirmed: nothing comes back on the next page.
+  const third = fixture();
+  await third.screen.start();
+  expect(third.screen.state.type).toBe('editing');
+
+  const fourth = fixture();
+  fourth.send.mockRejectedValueOnce(new Error('network'));
+  await fourth.screen.start();
+  await fourth.screen.submit({ title: 'Give up' });
+  fourth.screen.discard();
+  expect(fourth.screen.state.type).toBe('editing');
+  const fifth = fixture();
+  await fifth.screen.start();
+  expect(fifth.screen.state.type).toBe('editing');
 });

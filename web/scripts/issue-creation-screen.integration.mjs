@@ -12,6 +12,7 @@ export async function createWork(context, origin, fixture, artifacts) {
   let release;
   let entered;
   let waiting;
+  const postKeys = [];
   await page.route(
     `**/api/v1/projects/${fixture.project_id}/issues`,
     async (route) => {
@@ -19,6 +20,7 @@ export async function createWork(context, origin, fixture, artifacts) {
         return route.continue();
       }
       posts += 1;
+      postKeys.push(route.request().headers()['idempotency-key']);
       if (fault === 'none') {
         return route.continue();
       }
@@ -195,6 +197,13 @@ export async function createWork(context, origin, fixture, artifacts) {
   ).toBeVisible();
   assert.equal(posts, 2);
   await expect(page.locator('[data-issue-create-form]')).toHaveCount(0);
+  // A reload keeps the unconfirmed request and its key in the tab.
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { name: 'Resultado não confirmado' }),
+  ).toBeVisible();
+  await expect(page.locator('[data-issue-create-form]')).toHaveCount(0);
+  assert.equal(posts, 2);
   await page
     .getByRole('button', { name: 'Reenviar a mesma solicitação' })
     .click();
@@ -202,6 +211,7 @@ export async function createWork(context, origin, fixture, artifacts) {
     page.getByRole('heading', { name: 'Criação confirmada' }),
   ).toBeVisible();
   assert.equal(posts, 3);
+  assert.equal(postKeys[2], postKeys[1]);
   await page.goto(url);
   await expect(page.locator('[data-issue-create-form]')).toBeVisible();
   await page
