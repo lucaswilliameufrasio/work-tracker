@@ -156,8 +156,12 @@ export async function readWork(context, origin, fixture, artifacts) {
     'unassigned',
   );
   await page.getByRole('link', { name: 'Limpar busca e filtros' }).click();
-  await page.getByRole('link', { name: 'Ver board', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Visualizações do projeto' })
+    .getByRole('link', { name: 'Board', exact: true })
+    .click();
   await expect(page.locator('[data-board-column]')).toHaveCount(3);
+  await page.locator('summary', { hasText: 'Configurar projeto' }).click();
   await page.getByText('Labels do projeto', { exact: true }).click();
   const labelName = `Revisão ${fixture.kind}`;
   await page.getByLabel('Nome da label').fill(labelName);
@@ -177,6 +181,7 @@ export async function readWork(context, origin, fixture, artifacts) {
   await expect(
     page.locator('[data-board-card] .badge').filter({ hasText: labelName }),
   ).toBeVisible();
+  await page.locator('summary', { hasText: 'Configurar projeto' }).click();
   await page.getByText('Labels do projeto', { exact: true }).click();
   await page.getByRole('link', { name: 'Limpar filtro de label' }).click();
   await expect(page.locator('[data-board-card]')).toHaveCount(20);
@@ -238,7 +243,7 @@ export async function readWork(context, origin, fixture, artifacts) {
       replayHeaders.push(moveResponse.headers()['idempotency-replayed']);
     }
   });
-  await movingCard.getByText('Movimentar', { exact: true }).focus();
+  await movingCard.locator('summary').filter({ hasText: 'Movimentar' }).focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   const destination = movingCard.getByLabel('Coluna de destino');
@@ -298,7 +303,7 @@ export async function readWork(context, origin, fixture, artifacts) {
     .first()
     .getAttribute('data-board-card');
   assert.ok(restoreNeighborId);
-  await movedCard.getByText('Movimentar', { exact: true }).click();
+  await movedCard.locator('summary').filter({ hasText: 'Movimentar' }).click();
   await movedCard.getByLabel('Coluna de destino').selectOption(sourceStatusId);
   const commandCountBeforeRestore = moveCommands.length;
   await movedCard.getByRole('button', { name: 'Mover para o topo' }).click();

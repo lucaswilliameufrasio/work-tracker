@@ -94,38 +94,39 @@ desta paleta.
 
 ## Componentes
 
-| Componente             | Anatomia e estados                                                                                                                                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Barra lateral          | Marca; grupos **Trabalho** (Meus itens, Projetos) e **Instalação** (Convites, Gestão, Minhas sessões). Item atual: fundo de hover, peso 550 e ícone castanha. Abaixo de 740 px vira barra superior com botão **Menu** (`aria-expanded`).                                 |
-| Cabeçalho de página    | `.page-header` em todas as telas do espaço de trabalho: rótulo da página (`h1`), links de vista (atual com fundo), ação principal à direita. Fixo no topo no desktop.                                                                                                    |
-| Linha de ferramentas   | `details` compactos de 28 px; aberto, ocupa a largura toda abaixo da linha.                                                                                                                                                                                              |
-| Botões                 | Secundário: papel com linha; principal: castanha. Desabilitado com 60% de opacidade e cursor bloqueado.                                                                                                                                                                  |
-| Campo                  | Contorno `--control-border`, foco castanha de 2 px. Dica em 13 px casca, ligada por `aria-describedby`.                                                                                                                                                                  |
-| Card do quadro         | Chave, título 13 px/500, labels, dicas; "Movimentar" discreto no rodapé.                                                                                                                                                                                                 |
-| Coluna do quadro       | Faixa rebaixada sem borda; cabeçalho com marcador, nome e contagem; vazia com placeholder tracejado.                                                                                                                                                                     |
-| Linha de lista         | Chave tabular, título 500, metadados à direita; 44 px.                                                                                                                                                                                                                   |
-| Painel de propriedades | Pares rótulo/valor, depois responsável, prioridade, prazo e ferramentas da issue.                                                                                                                                                                                        |
-| Aviso e erro           | Caixa com borda tingida pelo papel (tucupi ou urucum); caixa de `role="alert"` vazia não desenha nada.                                                                                                                                                                   |
-| Notificações           | Item da barra lateral com contador castanha (99+ no máximo). Abre um painel sobreposto: título e ações, lista (não lidas em negrito), preferências de email no rodapé. Fecha com Esc ou clique fora; some ao esconder a página ou encerrar a sessão.                     |
-| Paleta de comandos     | `⌘ K`/`Ctrl K`, `?` ou **Ir para…** na barra lateral. `<dialog>` modal com busca sem acento, grupos (Navegação, Este projeto, Projetos), ↑ ↓ e Enter. Atalhos fora de campos: `G P` projetos, `G I` meus itens, `G B`/`G L` quadro e lista e `C` criar issue no projeto. |
-| Leitura do sistema     | Grade de métricas: rótulo casca em 13 px, valor 17 px/600 em unidades legíveis (kB, MB, GB; ms, s, min); valor exato em `title`.                                                                                                                                         |
-| Grupo da gestão        | Bloco com borda e título `h3`: estado primeiro, operações depois (Acesso e cadastro, Replicação).                                                                                                                                                                        |
-| Etapas do setup        | Lista ordenada com número, ✓ nas concluídas e `aria-current="step"`.                                                                                                                                                                                                     |
+| Componente             | Anatomia e estados                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Barra lateral          | Marca; grupos **Trabalho** (Meus itens, Projetos) e **Instalação** (Convites, Gestão, Minhas sessões). Item atual: fundo de hover, peso 550 e ícone castanha. Abaixo de 740 px vira barra superior com botão **Menu** (`aria-expanded`).                                                                                                                                                                                    |
+| Cabeçalho de página    | O `h1` é o objeto, não a rota: nome do projeto no quadro e na lista, `Projeto › CHAVE` na issue. Vistas do projeto (Board, Lista) como abas segmentadas ao lado do nome. À direita: atualizar (ícone), **Configurar projeto** e a ação principal. Fixo no topo no desktop; no celular, nome numa linha e abas e ações na seguinte.                                                                                          |
+| Linha de ferramentas   | `details` compactos de 28 px; aberto, ocupa a largura toda abaixo da linha. Configuração do projeto (tipos, status, campos, labels) não fica aqui: vai para o menu **Configurar projeto** (painel flutuante; no celular, painel inferior).                                                                                                                                                                                  |
+| Diálogo de criação     | `<dialog>` modal de 42 rem a 12 vh do topo: contexto `Projeto › Nova issue` e fechar; título 18 px/600 e descrição 15 px sem borda; linha de propriedades em chips; rodapé com a ação principal à direita. Esc e clique fora fecham, exceto com envio pendente ou incerto. No celular ocupa a tela, com o rodapé fixo embaixo. Ao confirmar: fecha, o quadro recarrega e um aviso `CHAVE criada · Abrir` fica 8 s no canto. |
+| Botões                 | Secundário: papel com linha; principal: castanha. Desabilitado com 60% de opacidade e cursor bloqueado.                                                                                                                                                                                                                                                                                                                     |
+| Campo                  | Contorno `--control-border`, foco castanha de 2 px. Dica em 13 px casca, ligada por `aria-describedby`.                                                                                                                                                                                                                                                                                                                     |
+| Card do quadro         | Chave 12 px tabular, título 14 px/500, linha de chips de 22 px (prioridade com barras, prazo com data curta e calendário, labels, campos). Sem chip quando a issue não tem a propriedade. **Movimentar** é o menu `⋯` no canto superior direito, visível no card apontado ou com foco; no toque, sempre.                                                                                                                    |
+| Coluna do quadro       | Largura fixa de 20 rem, sem caixa: os cards são a figura. Cabeçalho com marcador, nome e só o número (o texto "issues fora da lixeira" fica para leitor de tela). Vazia: uma linha casca, sem caixa tracejada.                                                                                                                                                                                                              |
+| Linha de lista         | Chave tabular, título 500, metadados à direita; 44 px.                                                                                                                                                                                                                                                                                                                                                                      |
+| Painel de propriedades | Pares rótulo/valor, depois responsável, prioridade, prazo e ferramentas da issue.                                                                                                                                                                                                                                                                                                                                           |
+| Aviso e erro           | Caixa com borda tingida pelo papel (tucupi ou urucum); caixa de `role="alert"` vazia não desenha nada.                                                                                                                                                                                                                                                                                                                      |
+| Notificações           | Item da barra lateral com contador castanha (99+ no máximo). Abre um painel sobreposto: título e ações, lista (não lidas em negrito), preferências de email no rodapé. Fecha com Esc ou clique fora; some ao esconder a página ou encerrar a sessão.                                                                                                                                                                        |
+| Paleta de comandos     | `⌘ K`/`Ctrl K`, `?` ou **Ir para…** na barra lateral. `<dialog>` modal com busca sem acento, grupos (Navegação, Este projeto, Projetos), ↑ ↓ e Enter. Atalhos fora de campos: `G P` projetos, `G I` meus itens, `G B`/`G L` quadro e lista e `C` criar issue no projeto.                                                                                                                                                    |
+| Leitura do sistema     | Grade de métricas: rótulo casca em 13 px, valor 17 px/600 em unidades legíveis (kB, MB, GB; ms, s, min); valor exato em `title`.                                                                                                                                                                                                                                                                                            |
+| Grupo da gestão        | Bloco com borda e título `h3`: estado primeiro, operações depois (Acesso e cadastro, Replicação).                                                                                                                                                                                                                                                                                                                           |
+| Etapas do setup        | Lista ordenada com número, ✓ nas concluídas e `aria-current="step"`.                                                                                                                                                                                                                                                                                                                                                        |
 
 ## Padrões de tela
 
-| Superfície                               | Primeiro olhar e ação                                                                            | Estados cobertos                                                                                             |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| Entrada fechada (sem `--browser-origin`) | Status do servidor e como habilitar a entrada                                                    | Pronto, não pronto, offline                                                                                  |
-| `/` com sessão                           | Redireciona para `/projects`                                                                     | —                                                                                                            |
-| Setup `/`                                | Etapa atual e **Continuar**                                                                      | Senha local pré-selecionada, Muira opcional com campos extras, recusa do servidor com orientação para voltar |
-| Login `/`                                | E-mail e senha; atalhos de convite e recuperação como links                                      | Confirmação, recuperação, cadastro, CAPTCHA, erros                                                           |
-| Rota antes do setup                      | **Ir para o setup**                                                                              | —                                                                                                            |
-| `/projects`                              | Linhas de projeto e **Criar projeto**                                                            | Vazio, arquivados, paginado                                                                                  |
-| Quadro                                   | Colunas e cards; **Criar issue**                                                                 | Coluna vazia, título longo, movimento pendente/conflito/erro                                                 |
-| Lista e busca                            | Filtros alinhados e linhas                                                                       | Sem resultado, facetas, próxima página                                                                       |
-| Issue                                    | Título, descrição, comentários, histórico; propriedades à direita (abaixo de 960 px, empilhadas) | Lixeira, só leitura, conflitos                                                                               |
-| `/gestao`, `/convites`, sessões          | Leitura do estado e operações pertinentes                                                        | Negado, vazio, falhas, confirmações                                                                          |
+| Superfície                               | Primeiro olhar e ação                                                                            | Estados cobertos                                                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Entrada fechada (sem `--browser-origin`) | Status do servidor e como habilitar a entrada                                                    | Pronto, não pronto, offline                                                                                                                |
+| `/` com sessão                           | Redireciona para `/projects`                                                                     | —                                                                                                                                          |
+| Setup `/`                                | Etapa atual e **Continuar**                                                                      | Senha local pré-selecionada, Muira opcional com campos extras, recusa do servidor com orientação para voltar                               |
+| Login `/`                                | E-mail e senha; atalhos de convite e recuperação como links                                      | Confirmação, recuperação, cadastro, CAPTCHA, erros                                                                                         |
+| Rota antes do setup                      | **Ir para o setup**                                                                              | —                                                                                                                                          |
+| `/projects`                              | Linhas de projeto e **Criar projeto**                                                            | Vazio, arquivados, paginado                                                                                                                |
+| Quadro                                   | Nome do projeto, colunas e cards; **Criar issue** (botão ou `C`) abre o diálogo sobre o quadro   | Coluna vazia, título longo, chips ausentes, movimento pendente/conflito/erro, criação confirmada/incerta/sem permissão/rascunho descartado |
+| Lista e busca                            | Filtros alinhados e linhas                                                                       | Sem resultado, facetas, próxima página                                                                                                     |
+| Issue                                    | Título, descrição, comentários, histórico; propriedades à direita (abaixo de 960 px, empilhadas) | Lixeira, só leitura, conflitos                                                                                                             |
+| `/gestao`, `/convites`, sessões          | Leitura do estado e operações pertinentes                                                        | Negado, vazio, falhas, confirmações                                                                                                        |
 
 ## Diretivas
 
@@ -137,17 +138,23 @@ desta paleta.
 4. MUST acompanhar cor de status com texto ou forma.
 5. MUST manter quadro e lista na largura da área; formulários e texto corrido
    em até 72 caracteres.
-6. MUST NOT colocar ferramentas de configuração acima do conteúdo como blocos
-   largos; use a linha de ferramentas.
-7. MUST manter foco visível de 2 px castanha e alvos de 44 px no toque.
-8. MUST preservar rótulos, nomes acessíveis e textos verificados pelos testes;
+6. MUST NOT colocar ferramentas de configuração acima do conteúdo; a
+   configuração do projeto fica no menu **Configurar projeto** do cabeçalho.
+7. MUST NOT mostrar texto de desenvolvimento ao usuário ("em desenvolvimento",
+   limites técnicos, identificadores internos); limites ficam na descrição
+   acessível do campo e na mensagem de erro.
+8. MUST manter foco visível de 2 px castanha e alvos de 44 px no toque.
+9. MUST preservar rótulos, nomes acessíveis e textos verificados pelos testes;
    mudanças de contrato vão para o ADR e para o teste correspondente.
 
 ## Antipadrões banidos
 
 - Destinos de navegação que só levam a "indisponível".
 - Formulário único para configurar tudo de uma vez.
-- Rótulo genérico de página maior que o conteúdo.
+- Rótulo genérico de página maior que o conteúdo ("Board do projeto",
+  "Leitura da issue").
+- Página inteira para uma tarefa curta que cabe num diálogo sobre o contexto.
+- Botão "Salvar" por propriedade (pendente: painel da issue).
 - Superfícies tingidas com a cor de ação; borda lateral colorida como enfeite.
 
 ## Checklist antes de entregar
@@ -161,16 +168,33 @@ desta paleta.
 
 ## Referências
 
-Consultadas em 6/12/2026: a página inicial do Linear, "How we redesigned the
-Linear UI", "Linear Method" e "Conceptual model" (casca em L, filtros no
-cabeçalho, propriedades em painel lateral, uso contido do acento, Inter);
-rustrak.dev e o README do Rustrak (agrupamento Triagem/Monitoramento na
-lateral, lista densa com contagens, primeiro boot que cria o admin). As
-capturas e a paleta do Rustrak não foram vistas. Nenhuma identidade, ícone ou
-texto desses produtos foi copiado.
+Quadro de referências (imagens consultadas em 9/12/2026; medidas com
+amostragem de pixels, salvo onde indicado "estimado"):
+
+| Referência                                          | Papel                              | O que foi transferido                                                                                                                                                                                                                         | O que não foi                                   |
+| --------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Linear, página inicial (captura da tela de issue)   | hierarquia do cabeçalho e da issue | cabeçalho com o objeto (`CHAVE Título`, 1/84); título 20 px/600 e descrição 15 px sem rótulos; atividade em linhas de 13 px casca; propriedades à direita                                                                                     | marca, ícones, roxo, textos                     |
+| Linear, docs "Creating issues" (diálogo de criação) | criação                            | diálogo ~610 px (estimado) com contexto `ENG › Template` em chip; título 18 px/600 e descrição sem borda; chips de propriedade de 28 px com borda; rodapé separado por linha com a ação à direita; superfície `#1c1d1f` sobre fundo `#101011` | "Create more", sugestões por IA, rascunho salvo |
+| Linear, docs (lista com seleção)                    | lista e abas                       | abas de vista segmentadas ao lado do nome do time; grupo com fundo `#181c1c` e contagem casca                                                                                                                                                 | seleção em lote (ainda não existe no Puxiri)    |
+| Rustrak, rustrak.dev (captura do painel)            | densidade e contenção              | superfícies neutras (`#161616` fundo, `#262626` cartão), acento só na ação; grupos Triagem/Monitoramento na lateral; contagem ao lado do nome                                                                                                 | verde-limão, gráficos, marca                    |
+
+O quadro do Linear na documentação é um desenho de marketing (barras cinza,
+sem texto): só serviu para confirmar colunas de largura fixa sem caixa e o `+`
+no cabeçalho da coluna. A criação por coluna não foi adotada porque a API de
+criação não recebe status.
+
+Camada de identidade (Semente), que nenhuma referência tem: a paleta
+castanha/casca/tucupi/urucum e o marcador de status que "germina" (vazio, meio
+cheio, cheio) em coluna, lista e issue.
+
+Consultas anteriores (6/12/2026): "How we redesigned the Linear UI", "Linear
+Method", "Conceptual model" e o README do Rustrak.
 
 ## Histórico
 
+- 2026-12-09 — Redesenho por referência (quadro e criação): cabeçalho com o
+  nome do projeto e abas, configuração num menu, card com chips, coluna sem
+  caixa e de largura fixa, criação em diálogo com aviso de conclusão.
 - 2026-12-09 — Coluna centralizada sob cabeçalho de largura total; filtros em
   barra compacta; painel de propriedades com controle e botão na mesma linha;
   convites, sessões e gestão em blocos com título; "Atualizar consulta" no

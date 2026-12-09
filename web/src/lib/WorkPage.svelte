@@ -13,6 +13,9 @@
   import CustomSearchFilter from './CustomSearchFilter.svelte';
   import SearchFacets from './SearchFacets.svelte';
   import AcrossProjectsSearch from './AcrossProjectsSearch.svelte';
+  import IssueCreationDialog from './IssueCreationDialog.svelte';
+  import { projectName } from './project-name.ts';
+  import type { IssueCreationReceipt } from './issue-creation.ts';
   import { IssueRequestError } from './issue-transport.ts';
   import {
     WorkScreen,
@@ -156,6 +159,29 @@
   const screen = new WorkScreen(route, (state) => {
     view = state;
   });
+  let creating = $state(false);
+  let created = $state<IssueCreationReceipt | undefined>(undefined);
+  let createdTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
+  let currentProjectName = $state<string | undefined>(undefined);
+  // The project name is private: it shows only beside data that is shown.
+  const shownProjectName = $derived(
+    view.type === 'ready' ? currentProjectName : undefined,
+  );
+  function openCreation(event?: globalThis.Event): void {
+    if (!('projectId' in route)) {
+      return;
+    }
+    event?.preventDefault();
+    created = undefined;
+    creating = true;
+  }
+  function issueCreated(receipt: IssueCreationReceipt): void {
+    creating = false;
+    created = receipt;
+    globalThis.clearTimeout(createdTimer);
+    createdTimer = globalThis.setTimeout(() => (created = undefined), 8000);
+    void refresh();
+  }
   const priorities = $derived({
     none: m.no_priority({}, { locale: $locale }),
     low: m.low({}, { locale: $locale }),
@@ -700,6 +726,30 @@
     }
   }
 
+  $effect(() => {
+    if (!('projectId' in route) || view.type !== 'ready') {
+      return;
+    }
+    const controller = new AbortController();
+    projectName(route.projectId, controller.signal)
+      .then((name) => (currentProjectName = name))
+      .catch(() => undefined);
+    return () => controller.abort();
+  });
+
+  onMount(() => {
+    const claimCreation = (event: globalThis.Event) => {
+      if ('projectId' in route && view.type === 'ready') {
+        openCreation(event);
+      }
+    };
+    globalThis.addEventListener('puxiri:create-issue', claimCreation);
+    return () => {
+      globalThis.removeEventListener('puxiri:create-issue', claimCreation);
+      globalThis.clearTimeout(createdTimer);
+    };
+  });
+
   onMount(() => {
     let stream: globalThis.EventSource | undefined;
     let pending = false;
@@ -844,45 +894,51 @@
       tabindex="-1"
       bind:this={heading}
     >
-      {route.type === 'board' || route.type === 'column'
-        ? m.project_board({}, { locale: $locale })
-        : route.type === 'projects'
-          ? m.my_projects({}, { locale: $locale })
-          : route.type === 'detail'
-            ? m.issue_details({}, { locale: $locale })
-            : route.type === 'search'
-              ? m.issue_search({}, { locale: $locale })
-              : m.project_issues({}, { locale: $locale })}
+      {#if 'projectId' in route && shownProjectName !== undefined}<span
+          class="crumb">{shownProjectName}</span
+        >{#if route.type === 'detail' && view.type === 'ready' && view.data.type === 'detail'}<span
+            class="crumb-sep"
+            aria-hidden="true">›</span
+          ><span class="crumb-current">{view.data.issue.issue_key}</span
+          >{:else if route.type === 'search'}<span
+            class="crumb-sep"
+            aria-hidden="true">›</span
+          ><span class="crumb-current"
+            >{m.issue_search({}, { locale: $locale })}</span
+          >{/if}
+      {:else}
+        {route.type === 'board' || route.type === 'column'
+          ? m.project_board({}, { locale: $locale })
+          : route.type === 'projects'
+            ? m.my_projects({}, { locale: $locale })
+            : route.type === 'detail'
+              ? m.issue_details({}, { locale: $locale })
+              : route.type === 'search'
+                ? m.issue_search({}, { locale: $locale })
+                : m.project_issues({}, { locale: $locale })}
+      {/if}
     </h1>
+    {#if 'projectId' in route && route.type !== 'detail'}<nav
+        class="view-tabs"
+        aria-label={m.project_views({}, { locale: $locale })}
+      >
+        <a
+          href={`/projects/${route.projectId}/board`}
+          aria-current={route.type === 'board' || route.type === 'column'
+            ? 'page'
+            : undefined}>{m.tab_board({}, { locale: $locale })}</a
+        >
+        <a
+          href={listLink(route.projectId)}
+          aria-current={route.type === 'issues' || route.type === 'search'
+            ? 'page'
+            : undefined}>{m.tab_list({}, { locale: $locale })}</a
+        >
+      </nav>{/if}
     <nav
       class="work-links"
       aria-label={m.work_navigation({}, { locale: $locale })}
     >
-      {#if route.type !== 'projects'}<a href="/projects"
-          >{m.my_projects({}, { locale: $locale })}</a
-        >{/if}
-      {#if view.type === 'ready'}<button
-          type="button"
-          class="header-refresh"
-          onclick={() => void refresh()}
-          >{m.refresh_results({}, { locale: $locale })}</button
-        >{/if}
-      {#if route.type === 'projects'}
-        <a class="action-primary" href="/projects/new"
-          >{m.create_project({}, { locale: $locale })}</a
-        >
-      {/if}
-      {#if 'projectId' in route}
-        <a
-          href={`/projects/${route.projectId}/board`}
-          aria-current={route.type === 'board' ? 'page' : undefined}
-          >{m.view_board({}, { locale: $locale })}</a
-        >
-        {#if route.type === 'board' || route.type === 'column'}<a
-            href={listLink(route.projectId)}
-            >{m.issue_list({}, { locale: $locale })}</a
-          >{/if}
-      {/if}
       {#if route.type === 'detail'}<a
           href={route.fromSearchQuery === undefined &&
           route.fromSearchPriority === undefined &&
@@ -912,16 +968,87 @@
           route.fromCustomField === undefined
             ? m.back_to_the_issue_list({}, { locale: $locale })
             : m.back_to_search_results({}, { locale: $locale })}</a
+        ><a href={`/projects/${route.projectId}/board`}
+          >{m.view_board({}, { locale: $locale })}</a
         >{/if}
+      {#if view.type === 'ready'}<button
+          type="button"
+          class="header-refresh"
+          title={m.refresh_results({}, { locale: $locale })}
+          onclick={() => void refresh()}
+          ><svg viewBox="0 0 16 16" aria-hidden="true"
+            ><path d="M13 3v3.5H9.5" /><path
+              d="M12.7 6.5A5 5 0 1 0 13 9"
+            /></svg
+          ><span class="visually-hidden"
+            >{m.refresh_results({}, { locale: $locale })}</span
+          ></button
+        >{/if}
+      {#if view.type === 'ready' && view.data.type === 'board'}
+        {@const board = view.data}
+        <details class="project-config">
+          <summary title={m.configure_project({}, { locale: $locale })}
+            ><svg viewBox="0 0 16 16" aria-hidden="true"
+              ><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7" /><circle
+                cx="10.5"
+                cy="4.5"
+                r="1.5"
+              /><circle cx="5.5" cy="11.5" r="1.5" /></svg
+            ><span class="config-label"
+              >{m.configure_project({}, { locale: $locale })}</span
+            ></summary
+          >
+          <div class="project-config-panel">
+            {#key board.projectId}<IssueTypes project={board.projectId} />{/key}
+            {#key board.projectId}<ProjectStatuses
+                project={board.projectId}
+              />{/key}
+            {#key board.projectId}<ProjectFields
+                project={board.projectId}
+              />{/key}
+            {#key board.projectId}<ProjectLabels
+                project={board.projectId}
+                filter={board.labelId}
+              />{/key}
+          </div>
+        </details>
+      {/if}
+      {#if route.type === 'projects'}
+        <a class="action-primary" href="/projects/new"
+          >{m.create_project({}, { locale: $locale })}</a
+        >
+      {/if}
       {#if 'projectId' in route}
         <a
           class="action-primary"
           href={`/projects/${route.projectId}/issues/new`}
-          >{m.create_issue({}, { locale: $locale })}</a
+          onclick={openCreation}
+          aria-keyshortcuts="c">{m.create_issue({}, { locale: $locale })}</a
         >
       {/if}
     </nav>
   </header>
+  {#if creating && 'projectId' in route}<IssueCreationDialog
+      project={route.projectId}
+      projectName={shownProjectName}
+      onClose={() => (creating = false)}
+      onCreated={issueCreated}
+    />{/if}
+  {#if created !== undefined}<div class="toast" role="status">
+      <span
+        >{m.issue_created_toast(
+          { issueKey: created.issue_key },
+          { locale: $locale },
+        )}</span
+      ><a
+        href={`/projects/${created.project_id}/issues/${created.issue_number}`}
+        >{m.open_issue({}, { locale: $locale })}</a
+      ><button
+        type="button"
+        aria-label={m.close({}, { locale: $locale })}
+        onclick={() => (created = undefined)}>×</button
+      >
+    </div>{/if}
   {#if route.type === 'search'}
     <details class="work-help">
       <summary>{m.about_issue_search({}, { locale: $locale })}</summary>
@@ -972,16 +1099,6 @@
         {#if data.type === 'issues' || data.type === 'search'}
           {#key data.projectId}<IssueTrash project={data.projectId} />{/key}
           {#key data.projectId}<SavedViews project={data.projectId} />{/key}
-        {:else if data.type === 'board'}
-          {#key data.projectId}<IssueTypes project={data.projectId} />{/key}
-          {#key data.projectId}<ProjectStatuses
-              project={data.projectId}
-            />{/key}
-          {#key data.projectId}<ProjectFields project={data.projectId} />{/key}
-          {#key data.projectId}<ProjectLabels
-              project={data.projectId}
-              filter={data.labelId}
-            />{/key}
         {/if}
       </div>
       {#if data.type === 'projects'}
@@ -1729,9 +1846,60 @@
   }
 
   .work-header h1 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
     margin: 0;
     font-size: 0.9375rem;
     letter-spacing: -0.005em;
+  }
+
+  .crumb {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .crumb-sep {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .crumb-current {
+    color: var(--muted);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Views of one project read as tabs beside its name. */
+  .view-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  .view-tabs a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 26px;
+    padding: 2px 10px;
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .view-tabs a:hover {
+    color: var(--text);
+  }
+
+  .view-tabs a[aria-current='page'] {
+    background: var(--surface-hover);
+    color: var(--text);
   }
 
   h1:focus {
@@ -1765,24 +1933,160 @@
     color: var(--muted);
   }
 
-  .work-links a:not(.action-primary):hover,
-  .work-links a[aria-current='page'] {
+  .work-links a:not(.action-primary):hover {
     color: var(--text);
     background: var(--surface-hover);
   }
 
-  /* Refresh sits next to the primary action, after the view links. */
+  /* Refresh, configuration and the primary action share the trailing edge. */
   .work-links .header-refresh {
     order: 1;
-    min-height: 28px;
-    margin-inline: auto 6px;
-    padding: 2px 10px;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    min-height: 30px;
+    margin-inline-start: auto;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
     color: var(--muted);
-    font-size: 0.8125rem;
   }
 
-  .work-links .header-refresh + .action-primary {
-    margin-inline-start: 0;
+  .work-links .header-refresh:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .header-refresh svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .project-config {
+    order: 1;
+    position: relative;
+  }
+
+  .project-config > summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 2px 10px;
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .project-config > summary svg {
+    width: 15px;
+    height: 15px;
+    margin-inline-end: 6px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+  }
+
+  .project-config > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .project-config > summary:hover,
+  .project-config[open] > summary {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .project-config > summary:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  .project-config-panel {
+    position: absolute;
+    inset-inline-end: 0;
+    top: calc(100% + 6px);
+    z-index: 5;
+    display: grid;
+    gap: 2px;
+    width: min(26rem, calc(100vw - 32px));
+    max-height: min(70vh, 36rem);
+    overflow: auto;
+    padding: 6px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-panel);
+    background: var(--surface-raised);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 30%);
+  }
+
+  .project-config-panel > :global(details > summary) {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: var(--radius-control);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
+  .project-config-panel > :global(details > summary:hover) {
+    background: var(--surface-hover);
+  }
+
+  .project-config-panel > :global(details[open]) {
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .project-config-panel > :global(details > :not(summary)) {
+    margin-inline: 10px;
+  }
+
+  .toast {
+    position: fixed;
+    inset-block-end: 20px;
+    inset-inline-end: 20px;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 8px 8px 14px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-panel);
+    background: var(--surface-raised);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 30%);
+    font-size: 0.875rem;
+  }
+
+  .toast a {
+    font-weight: 500;
+  }
+
+  .toast button {
+    width: 28px;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 1.1rem;
   }
 
   .projects-tools {
@@ -1800,8 +2104,13 @@
 
   .work-links .action-primary {
     order: 2;
-    margin-inline-start: auto;
+    min-height: 30px;
+    margin-inline-start: 6px;
     color: var(--on-primary);
+  }
+
+  .work-links:not(:has(.header-refresh)) .action-primary {
+    margin-inline-start: auto;
   }
 
   a {
@@ -1911,9 +2220,10 @@
   .board-grid {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(17rem, 1fr);
+    grid-auto-columns: 20rem;
+    justify-content: start;
     align-items: start;
-    gap: 12px;
+    gap: 16px;
     overflow-x: auto;
     padding-bottom: 8px;
   }
@@ -2288,6 +2598,34 @@
 
     .work-header h1 {
       flex-basis: 100%;
+    }
+
+    /* One row under the name: views on the left, actions on the right. */
+    .work-links {
+      flex: 1 1 auto;
+      flex-wrap: nowrap;
+    }
+
+    .config-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .project-config > summary svg {
+      margin-inline-end: 0;
+    }
+
+    /* On a phone the configuration opens as a sheet from the bottom edge. */
+    .project-config-panel {
+      position: fixed;
+      inset: auto 8px 8px;
+      top: auto;
+      width: auto;
+      max-height: 80dvh;
     }
 
     .issue-title {

@@ -250,9 +250,7 @@ test('issue detail sets and clears a civil due date with explicit commands', asy
   });
 
   await page.goto(`/projects/${projectId}/issues/1`);
-  await expect(
-    page.getByRole('heading', { name: 'Leitura da issue' }),
-  ).toBeVisible();
+  await expect(page.locator('[data-issue-detail]')).toBeVisible();
   const dateInput = page.getByLabel('Prazo · data civil');
   await expect(dateInput).toHaveValue('');
   await dateInput.fill('2026-01-02');

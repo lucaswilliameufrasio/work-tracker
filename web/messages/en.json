@@ -889,5 +889,18 @@
   "command_palette_help": "↑ ↓ to choose, Enter to open, Esc to close. Outside a field, ? opens this list, and so does {keys}.",
   "command_group_navigation": "Navigation",
   "command_group_project": "This project",
-  "new_invitation": "New invitation"
+  "new_invitation": "New invitation",
+  "close": "Close",
+  "start_again": "Start again",
+  "open_issue": "Open",
+  "configure_project": "Configure project",
+  "tab_board": "Board",
+  "tab_list": "List",
+  "issue_title_placeholder": "Issue title",
+  "description_placeholder": "Add a description…",
+  "draft_discarded_when_window_lost_focus": "The draft was discarded when the window lost focus.",
+  "issue_created_toast": "{issueKey} created",
+  "refresh": "Refresh",
+  "project_views": "Project views",
+  "card_actions": "Actions for {issueKey}"
 }

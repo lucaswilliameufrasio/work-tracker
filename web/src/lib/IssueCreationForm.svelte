@@ -34,8 +34,12 @@
   let {
     project,
     submit,
-  }: { project: string; submit: (input: IssueCreationInput) => Promise<void> } =
-    $props();
+    variant = 'page',
+  }: {
+    project: string;
+    submit: (input: IssueCreationInput) => Promise<void>;
+    variant?: 'page' | 'dialog';
+  } = $props();
   let title = $state('');
   let description = $state('');
   let error = $state('');
@@ -85,7 +89,11 @@
   }
 </script>
 
-<form onsubmit={(event) => void send(event)} data-issue-create-form>
+<form
+  onsubmit={(event) => void send(event)}
+  data-issue-create-form
+  class:dialog={variant === 'dialog'}
+>
   <label for="issue-title"
     >{m.title({}, { locale: $locale })}
     <span class="hint">{m.required_2({}, { locale: $locale })}</span></label
@@ -97,6 +105,9 @@
     required
     aria-describedby="creation-limits creation-error"
     autocomplete="off"
+    placeholder={variant === 'dialog'
+      ? m.issue_title_placeholder({}, { locale: $locale })
+      : undefined}
   />
   <label for="issue-description"
     >{m.description({}, { locale: $locale })}
@@ -106,27 +117,36 @@
     id="issue-description"
     name="description"
     bind:value={description}
-    rows="8"
+    rows={variant === 'dialog' ? 4 : 8}
     aria-describedby="creation-limits creation-error"
-    autocomplete="off"></textarea>
+    autocomplete="off"
+    placeholder={variant === 'dialog'
+      ? m.description_placeholder({}, { locale: $locale })
+      : undefined}></textarea>
   <p id="creation-limits" class="hint">
     {m.the_title_can_contain_up_to_characters({}, { locale: $locale })}
   </p>
   <p id="creation-error" role="alert">{error}</p>
-  <FieldInputs {fields} bind:values />
-  <label for="issue-type">{m.issue_type({}, { locale: $locale })}</label>
-  <select id="issue-type" bind:value={selectedType}>
-    <option value="">{m.project_default({}, { locale: $locale })}</option>
-    {#each types as type (type.id)}
-      <option value={type.id}>{type.name}</option>
-    {/each}
-  </select>
-  {#if typeCursor}<button type="button" disabled={moreBusy} onclick={moreTypes}
-      >{m.load_more_types({}, { locale: $locale })}</button
-    >{/if}
-  <button class="action-primary" type="submit"
-    >{m.create_issue({}, { locale: $locale })}</button
-  >
+  <div class="fields"><FieldInputs {fields} bind:values /></div>
+  <div class="properties">
+    <label for="issue-type">{m.issue_type({}, { locale: $locale })}</label>
+    <select id="issue-type" bind:value={selectedType}>
+      <option value="">{m.project_default({}, { locale: $locale })}</option>
+      {#each types as type (type.id)}
+        <option value={type.id}>{type.name}</option>
+      {/each}
+    </select>
+    {#if typeCursor}<button
+        type="button"
+        disabled={moreBusy}
+        onclick={moreTypes}>{m.load_more_types({}, { locale: $locale })}</button
+      >{/if}
+  </div>
+  <div class="actions">
+    <button class="action-primary" type="submit"
+      >{m.create_issue({}, { locale: $locale })}</button
+    >
+  </div>
 </form>
 
 <style>
@@ -156,5 +176,125 @@
   }
   [role='alert'] {
     margin: 0;
+  }
+  [role='alert']:empty {
+    display: none;
+  }
+  .properties {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .fields {
+    display: contents;
+  }
+  .dialog .fields:not(:empty) {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0 20px 8px;
+  }
+
+  /* Dialog: the title and description are the figure. Labels stay for
+     assistive technology; the properties become one row of compact
+     controls above a footer that holds the primary action. */
+  .dialog {
+    gap: 0;
+  }
+  .dialog > label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .dialog #issue-title,
+  .dialog #issue-description {
+    padding: 0 20px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .dialog #issue-title {
+    min-height: 0;
+    padding-block: 4px 8px;
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+  .dialog #issue-description {
+    padding-block: 4px 12px;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    resize: none;
+  }
+  .dialog #issue-title:focus-visible,
+  .dialog #issue-description:focus-visible {
+    outline: none;
+  }
+  /* The limits stay in the fields' description for assistive technology;
+     the server's message says the same when a limit is crossed. */
+  .dialog #creation-limits {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .dialog [role='alert'] {
+    padding: 0 20px 8px;
+    color: var(--danger);
+    font-size: 0.8125rem;
+  }
+  .dialog .properties {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 20px 14px;
+  }
+  .dialog .properties label {
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+  .dialog .properties select,
+  .dialog .properties button {
+    width: auto;
+    min-height: 28px;
+    padding-block: 2px;
+    border-color: var(--border);
+    border-radius: 6px;
+    background-color: transparent;
+    font-size: 0.8125rem;
+  }
+  .dialog .properties select:hover {
+    background-color: var(--surface-hover);
+  }
+  @media (max-width: 640px) {
+    .dialog {
+      display: flex;
+      flex-direction: column;
+    }
+    .dialog #issue-description {
+      flex: 1;
+    }
+    .dialog .actions {
+      position: sticky;
+      inset-block-end: 0;
+      background: var(--surface-raised);
+    }
+    .dialog .actions button {
+      flex: 1;
+    }
+  }
+  .dialog .actions {
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+  }
+  .dialog .actions button {
+    justify-self: auto;
+    min-height: 32px;
   }
 </style>

@@ -84,6 +84,18 @@
   const visible = $derived(filterCommands(commands, query));
 
   function go(href: string) {
+    // A page that can create in place (the work page's dialog) claims the
+    // request; any other page navigates to the creation page.
+    if (href.endsWith('/issues/new')) {
+      const claim = new globalThis.CustomEvent('puxiri:create-issue', {
+        cancelable: true,
+        detail: { href },
+      });
+      if (!globalThis.dispatchEvent(claim)) {
+        dialog?.close();
+        return;
+      }
+    }
     globalThis.location.assign(href);
   }
 

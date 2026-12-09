@@ -889,5 +889,18 @@
   "command_palette_help": "↑ ↓ escolhe, Enter abre, Esc fecha. Fora de um campo: ? abre esta lista e {keys} também.",
   "command_group_navigation": "Navegação",
   "command_group_project": "Este projeto",
-  "new_invitation": "Novo convite"
+  "new_invitation": "Novo convite",
+  "close": "Fechar",
+  "start_again": "Começar de novo",
+  "open_issue": "Abrir",
+  "configure_project": "Configurar projeto",
+  "tab_board": "Board",
+  "tab_list": "Lista",
+  "issue_title_placeholder": "Título da issue",
+  "description_placeholder": "Adicione uma descrição…",
+  "draft_discarded_when_window_lost_focus": "O rascunho foi descartado quando a janela perdeu o foco.",
+  "issue_created_toast": "{issueKey} criada",
+  "refresh": "Atualizar",
+  "project_views": "Visualizações do projeto",
+  "card_actions": "Ações de {issueKey}"
 }

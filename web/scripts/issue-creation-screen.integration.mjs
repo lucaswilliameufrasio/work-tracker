@@ -44,6 +44,7 @@ export async function createWork(context, origin, fixture, artifacts) {
   const fieldName = `Esforço ${fixture.kind}`;
   await page.clock.install();
   await page.goto(`${origin}/projects/${fixture.project_id}/board`);
+  await page.locator('summary', { hasText: 'Configurar projeto' }).click();
   await page.getByText('Status do projeto', { exact: true }).click();
   await page.getByLabel('Nome do status').fill('Em revisão');
   await page.getByRole('button', { name: 'Criar status' }).click();
@@ -159,6 +160,7 @@ export async function createWork(context, origin, fixture, artifacts) {
     page.getByRole('link', { name: new RegExp('Created <script>') }),
   ).toHaveCount(0);
   await page.goto(`${origin}/projects/${fixture.project_id}/board`);
+  await page.locator('summary', { hasText: 'Configurar projeto' }).click();
   await page.getByText('Tipos de issue', { exact: true }).click();
   await page.getByRole('button', { name: 'Editar tipo Incidente' }).click();
   await page.getByLabel('Arquivar tipo').check();
