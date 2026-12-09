@@ -135,19 +135,12 @@
     gap: 0.75rem;
   }
   label {
-    font-weight: 600;
+    font-weight: 500;
   }
+  /* Base field style comes from style.css; only the width is local. */
   input,
   textarea {
-    box-sizing: border-box;
     width: 100%;
-    min-height: var(--target);
-    padding: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    background: var(--background);
-    color: var(--text);
-    font: inherit;
   }
   textarea {
     resize: vertical;

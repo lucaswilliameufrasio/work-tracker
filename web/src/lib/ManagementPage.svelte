@@ -2414,8 +2414,11 @@
       {#each panel.audit as row (row.id)}
         <article class="record">
           <h3>{row.eventKind}</h3>
-          <p>
-            {row.result} · {row.occurredAt}
+          <p class="record-meta">
+            {row.result} ·
+            <time datetime={row.occurredAt}
+              >{new Date(row.occurredAt).toLocaleString($locale)}</time
+            >
           </p>
           <p>
             {m.target({}, { locale: $locale })}

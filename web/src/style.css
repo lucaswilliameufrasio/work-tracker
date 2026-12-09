@@ -47,6 +47,7 @@
   --rail-width: 232px;
   --header-height: 48px;
   --reading-width: 72ch;
+  --column-width: 56rem;
   --work-width: 1440px;
 }
 
@@ -290,8 +291,28 @@ main.management {
   font-variant-numeric: tabular-nums;
 }
 
-main.management section {
-  margin-top: 32px;
+/* Every administration section is a titled block. */
+main.management > section {
+  margin-top: 16px;
+  padding: 0 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+main.management > section > h2 {
+  margin: 0 -16px 14px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9375rem;
+}
+
+main.management :is(.person, .record) p {
+  margin: 2px 0;
+}
+
+.record-meta {
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .system-readout {
@@ -325,18 +346,15 @@ main.management section {
   overflow-wrap: anywhere;
 }
 
-/* A titled block of related state and operations inside a section. */
+/* A titled group of related state and operations inside a section. */
 .admin-group {
   margin-top: 20px;
-  padding: 4px 16px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
 }
 
 main.management .admin-group > h3 {
-  margin: 0 -16px 8px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
+  margin: 0 0 8px;
   font-size: 0.875rem;
 }
 
@@ -399,8 +417,9 @@ code {
   background: var(--surface);
 }
 
-/* Pages with a header bar: the bar spans the workspace and the content
-   starts at the same left edge, instead of floating in the middle. */
+/* Pages with a header bar: the bar spans the workspace; the content sits in
+   a centred column (forms narrower than lists), as in Linear's issue and
+   settings pages. Board, list and administration keep the full width. */
 main.has-page-header {
   max-width: none;
   margin: 0;
@@ -408,7 +427,12 @@ main.has-page-header {
 }
 
 main.has-page-header:not(.management) > :not(.page-header) {
-  max-width: 52rem;
+  max-width: var(--column-width);
+  margin-inline: auto;
+}
+
+main.has-page-header.form-page {
+  --column-width: 42.5rem;
 }
 
 /* Skip-link target: focus lands here without drawing a ring round the page. */

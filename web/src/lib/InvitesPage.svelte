@@ -474,79 +474,88 @@
           >{/if}
       {/if}
     </section>
-    <form onsubmit={(event) => void submit(event)}>
-      <label>
-        {m.email_2({}, { locale: $locale })}
-        <input bind:value={email} type="email" autocomplete="off" required />
-      </label>
-      <label>
-        {m.role({}, { locale: $locale })}
-        <select
-          aria-label={m.role({}, { locale: $locale })}
-          value={role}
-          onchange={(e) => changeRole(e.currentTarget.value)}
-        >
-          <option value="member">{m.member_2({}, { locale: $locale })}</option>
-          <option value="guest">{m.guest_2({}, { locale: $locale })}</option>
-        </select>
-      </label>
-      <fieldset>
-        <legend>{m.invitation_projects({}, { locale: $locale })}</legend>
-        {#each projects as assignment, index (assignment.key)}
-          {@const position = (index + 1).toLocaleString($locale)}
-          <label
-            >{m.project_2({ position }, { locale: $locale })}<input
-              list="invitation-project-options"
-              bind:value={assignment.project_id}
-              required
-              autocomplete="off"
-              placeholder={m.select_a_project_or_enter_its_id(
-                {},
-                { locale: $locale },
-              )}
-            /></label
+    <section aria-labelledby="new-invitation-title">
+      <h2 id="new-invitation-title">
+        {m.new_invitation({}, { locale: $locale })}
+      </h2>
+      <form onsubmit={(event) => void submit(event)}>
+        <label>
+          {m.email_2({}, { locale: $locale })}
+          <input bind:value={email} type="email" autocomplete="off" required />
+        </label>
+        <label>
+          {m.role({}, { locale: $locale })}
+          <select
+            aria-label={m.role({}, { locale: $locale })}
+            value={role}
+            onchange={(e) => changeRole(e.currentTarget.value)}
           >
-          <label
-            >{m.role_in_project({ position }, { locale: $locale })}<select
-              aria-label={m.role_in_project({ position }, { locale: $locale })}
-              bind:value={assignment.role}
-              ><option value="viewer"
-                >{m.viewer_2({}, { locale: $locale })}</option
-              ><option value="member"
-                >{m.member_2({}, { locale: $locale })}</option
-              >{#if role !== 'guest'}<option value="manager"
-                  >{m.manager_2({}, { locale: $locale })}</option
-                >{/if}</select
-            ></label
+            <option value="member">{m.member_2({}, { locale: $locale })}</option
+            >
+            <option value="guest">{m.guest_2({}, { locale: $locale })}</option>
+          </select>
+        </label>
+        <fieldset>
+          <legend>{m.invitation_projects({}, { locale: $locale })}</legend>
+          {#each projects as assignment, index (assignment.key)}
+            {@const position = (index + 1).toLocaleString($locale)}
+            <label
+              >{m.project_2({ position }, { locale: $locale })}<input
+                list="invitation-project-options"
+                bind:value={assignment.project_id}
+                required
+                autocomplete="off"
+                placeholder={m.select_a_project_or_enter_its_id(
+                  {},
+                  { locale: $locale },
+                )}
+              /></label
+            >
+            <label
+              >{m.role_in_project({ position }, { locale: $locale })}<select
+                aria-label={m.role_in_project(
+                  { position },
+                  { locale: $locale },
+                )}
+                bind:value={assignment.role}
+                ><option value="viewer"
+                  >{m.viewer_2({}, { locale: $locale })}</option
+                ><option value="member"
+                  >{m.member_2({}, { locale: $locale })}</option
+                >{#if role !== 'guest'}<option value="manager"
+                    >{m.manager_2({}, { locale: $locale })}</option
+                  >{/if}</select
+              ></label
+            >
+            <button
+              type="button"
+              disabled={role === 'guest' && projects.length === 1}
+              onclick={() =>
+                (projects = projects.filter((p) => p.key !== assignment.key))}
+              >{m.remove_project({ position }, { locale: $locale })}</button
+            >
+          {/each}
+          <datalist id="invitation-project-options"
+            >{#each available as p (p.id)}<option value={p.id}
+                >{p.project_key} · {p.name}</option
+              >{/each}</datalist
           >
-          <button
-            type="button"
-            disabled={role === 'guest' && projects.length === 1}
-            onclick={() =>
-              (projects = projects.filter((p) => p.key !== assignment.key))}
-            >{m.remove_project({ position }, { locale: $locale })}</button
+          <button type="button" onclick={addProject}
+            >{m.add_project({}, { locale: $locale })}</button
           >
-        {/each}
-        <datalist id="invitation-project-options"
-          >{#each available as p (p.id)}<option value={p.id}
-              >{p.project_key} · {p.name}</option
-            >{/each}</datalist
+          {#if projectError}<p role="status">{projectError()}</p>{/if}
+          {#if cursor || projectError}<button
+              type="button"
+              disabled={loadingProjects}
+              onclick={loadProjects}
+              >{m.load_projects({}, { locale: $locale })}</button
+            >{/if}
+        </fieldset>
+        <button class="action-primary" type="submit"
+          >{m.issue_invitation({}, { locale: $locale })}</button
         >
-        <button type="button" onclick={addProject}
-          >{m.add_project({}, { locale: $locale })}</button
-        >
-        {#if projectError}<p role="status">{projectError()}</p>{/if}
-        {#if cursor || projectError}<button
-            type="button"
-            disabled={loadingProjects}
-            onclick={loadProjects}
-            >{m.load_projects({}, { locale: $locale })}</button
-          >{/if}
-      </fieldset>
-      <button class="action-primary" type="submit"
-        >{m.issue_invitation({}, { locale: $locale })}</button
-      >
-    </form>
+      </form>
+    </section>
   {/if}
 
   <section aria-labelledby="mcp-grant-title">
@@ -651,34 +660,61 @@
 </main>
 
 <style>
-  main > :is(section, form) {
-    margin-block-start: 24px;
-    border-block-start: 1px solid var(--border);
-    padding-block-start: 16px;
+  /* Each concern is a titled block; forms keep a readable width inside. */
+  main > section {
+    margin-block-start: 16px;
+    padding: 4px 16px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+  }
+
+  main > section > :global(h2) {
+    margin: 0 -16px 12px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.9375rem;
   }
 
   form {
     display: grid;
-    gap: 16px;
+    gap: 14px;
     max-width: 32rem;
   }
 
+  form > button,
+  fieldset > button {
+    justify-self: start;
+  }
+
   fieldset {
+    display: grid;
+    gap: 10px;
     min-width: 0;
     margin: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
-    padding: 10px;
+    padding: 10px 12px 12px;
   }
+
+  legend {
+    padding-inline: 4px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
   label {
     display: grid;
+    gap: 6px;
+    font-weight: 500;
+  }
+
+  label:has(> input[type='checkbox']) {
+    display: flex;
+    align-items: center;
     gap: 8px;
+    font-weight: 400;
   }
-  input,
-  select,
-  button {
-    min-height: var(--target);
-  }
+
   code {
     overflow-wrap: anywhere;
   }

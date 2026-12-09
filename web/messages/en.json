@@ -888,5 +888,6 @@
   "command_palette_empty": "No matching command.",
   "command_palette_help": "↑ ↓ to choose, Enter to open, Esc to close. Outside a field, ? opens this list, and so does {keys}.",
   "command_group_navigation": "Navigation",
-  "command_group_project": "This project"
+  "command_group_project": "This project",
+  "new_invitation": "New invitation"
 }

@@ -342,4 +342,14 @@
     outline: 2px solid var(--primary);
     outline-offset: 2px;
   }
+
+  /* With a mouse, the move control appears on the card being pointed at or
+     focused, so a full column does not repeat it on every card. */
+  @media (hover: hover) and (pointer: fine) {
+    [data-board-card]:not(:hover, :focus-within)
+      .move-control:not([open])
+      > summary {
+      opacity: 0;
+    }
+  }
 </style>

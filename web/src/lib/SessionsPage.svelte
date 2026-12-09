@@ -363,14 +363,23 @@
     color: var(--on-danger);
     background: var(--danger);
   }
+  /* Ending every session is destructive: a tinted block, not a bigger title. */
   .global-action {
-    margin-top: 48px;
-    padding-top: 24px;
-    border-top: 1px solid var(--border);
+    margin-top: 32px;
+    padding: 14px 16px 16px;
+    border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));
+    border-radius: var(--radius-panel);
   }
   .global-action h2,
   .confirmation h2 {
-    font-size: 1.25rem;
+    font-size: 1rem;
+  }
+  .global-action h2 {
+    margin-top: 0;
+  }
+  .global-action button {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
   }
   .success {
     color: var(--primary);

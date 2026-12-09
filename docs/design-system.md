@@ -76,6 +76,10 @@ desta paleta.
   12–13 px; título de página no cabeçalho 15 px/600; título de tela de entrada
   24 px/600; título da issue 26 px (22 px no celular). Números comparáveis com
   algarismos tabulares. Texto corrido até 72 caracteres.
+- Largura: cabeçalho de página sempre na largura toda da área. Quadro, lista,
+  busca e gestão usam a largura toda; issue (68rem), convites, sessões e meus
+  itens (56rem) e formulários de criação e edição (42,5rem) ficam numa coluna
+  centralizada, nunca colados à esquerda nem num cabeçalho estreito.
 - Ritmo de 4 px. Controles com 32 px no desktop e 44 px no toque e abaixo de
   740 px. Barra lateral de 232 px; cabeçalho de 48 px.
 - Raio 6 px em controles e cards, 10 px em painéis e na área de trabalho.
@@ -167,6 +171,10 @@ texto desses produtos foi copiado.
 
 ## Histórico
 
+- 2026-12-09 — Coluna centralizada sob cabeçalho de largura total; filtros em
+  barra compacta; painel de propriedades com controle e botão na mesma linha;
+  convites, sessões e gestão em blocos com título; "Atualizar consulta" no
+  cabeçalho; "Movimentar" aparece no card sob o mouse ou com foco.
 - 2026-12-07 — Cabeçalho global, notificações na barra lateral, paleta de
   comandos e atalhos, gestão em grupos com unidades legíveis, `/` com sessão
   vai para `/projects`, senha local pré-selecionada no setup.

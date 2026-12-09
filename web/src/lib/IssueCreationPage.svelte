@@ -76,7 +76,7 @@
   });
 </script>
 
-<main class="creation has-page-header">
+<main class="creation has-page-header form-page">
   <header class="page-header">
     <h1 tabindex="-1" bind:this={heading}>
       {m.create_issue({}, { locale: $locale })}

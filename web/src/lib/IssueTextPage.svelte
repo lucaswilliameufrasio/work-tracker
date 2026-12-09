@@ -84,7 +84,7 @@
   });
 </script>
 
-<main class="editor has-page-header">
+<main class="editor has-page-header form-page">
   <header class="page-header">
     <h1 tabindex="-1" bind:this={heading}>
       {m.edit_issue_text({}, { locale: $locale })}

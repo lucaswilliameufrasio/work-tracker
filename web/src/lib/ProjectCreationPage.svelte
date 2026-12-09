@@ -98,7 +98,7 @@
   }
 </script>
 
-<main class="has-page-header">
+<main class="has-page-header form-page">
   <header class="page-header">
     <h1>{m.create_project({}, { locale: $locale })}</h1>
   </header>
@@ -162,7 +162,6 @@
   form {
     display: grid;
     gap: 16px;
-    max-width: 32rem;
     margin-top: 8px;
   }
   label {

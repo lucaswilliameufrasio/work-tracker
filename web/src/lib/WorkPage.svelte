@@ -836,7 +836,7 @@
   });
 </script>
 
-<main class="work" class:wide={route.type !== 'detail'}>
+<main class="work" class:detail={route.type === 'detail'}>
   <header class="work-header">
     <h1
       id="work-title"
@@ -858,7 +858,15 @@
       class="work-links"
       aria-label={m.work_navigation({}, { locale: $locale })}
     >
-      <a href="/projects">{m.my_projects({}, { locale: $locale })}</a>
+      {#if route.type !== 'projects'}<a href="/projects"
+          >{m.my_projects({}, { locale: $locale })}</a
+        >{/if}
+      {#if view.type === 'ready'}<button
+          type="button"
+          class="header-refresh"
+          onclick={() => void refresh()}
+          >{m.refresh_results({}, { locale: $locale })}</button
+        >{/if}
       {#if route.type === 'projects'}
         <a class="action-primary" href="/projects/new"
           >{m.create_project({}, { locale: $locale })}</a
@@ -977,19 +985,21 @@
         {/if}
       </div>
       {#if data.type === 'projects'}
-        <AcrossProjectsSearch />
-        <p class="hint">
+        <div class="projects-tools">
+          <AcrossProjectsSearch />
+          <a
+            class="archive-toggle"
+            href={route.type === 'projects' && route.includeArchived
+              ? '/projects'
+              : '/projects?include_archived=true'}
+            >{route.type === 'projects' && route.includeArchived
+              ? m.hide_archived_projects({}, { locale: $locale })
+              : m.include_archived_projects({}, { locale: $locale })}</a
+          >
+        </div>
+        <p class="hint projects-hint">
           {m.only_projects_you_belong_to_are_shown({}, { locale: $locale })}
         </p>
-        <a
-          class="archive-toggle"
-          href={route.type === 'projects' && route.includeArchived
-            ? '/projects'
-            : '/projects?include_archived=true'}
-          >{route.type === 'projects' && route.includeArchived
-            ? m.hide_archived_projects({}, { locale: $locale })
-            : m.include_archived_projects({}, { locale: $locale })}</a
-        >
         {#if data.page.data.length === 0}<p role="status">
             {m.no_accessible_projects_on_this_page({}, { locale: $locale })}
           </p>{/if}
@@ -1030,78 +1040,89 @@
               project={data.projectId}
               filter={data.type === 'search' ? data.customField : undefined}
             />{/key}
-          <label for="issue-search"
-            >{m.search_by_title_description_or_exact_key(
-              {},
-              { locale: $locale },
-            )}</label
-          >
-          <div>
-            <input
-              id="issue-search"
-              type="search"
-              name={searchDraft === '' ? undefined : 'q'}
-              maxlength="256"
-              bind:value={searchDraft}
-              placeholder={m.e_g_deadline_review_or_dev(
+          <div class="filter filter-search">
+            <label for="issue-search"
+              >{m.search_by_title_description_or_exact_key(
                 {},
                 { locale: $locale },
-              )}
-            />
-            <button type="submit">{m.search({}, { locale: $locale })}</button>
+              )}</label
+            >
+            <div>
+              <input
+                id="issue-search"
+                type="search"
+                name={searchDraft === '' ? undefined : 'q'}
+                maxlength="256"
+                bind:value={searchDraft}
+                placeholder={m.e_g_deadline_review_or_dev(
+                  {},
+                  { locale: $locale },
+                )}
+              />
+              <button type="submit">{m.search({}, { locale: $locale })}</button>
+            </div>
           </div>
-          <label for="issue-search-priority"
-            >{m.filter_by_priority({}, { locale: $locale })}</label
-          >
-          <select
-            id="issue-search-priority"
-            name={selectedSearchPriority === '' ? undefined : 'priority'}
-            bind:value={selectedSearchPriority}
-          >
-            <option value="">{m.all_priorities({}, { locale: $locale })}</option
+          <div class="filter">
+            <label for="issue-search-priority"
+              >{m.filter_by_priority({}, { locale: $locale })}</label
             >
-            <option value="none"
-              >{m.no_priority({}, { locale: $locale })}</option
+            <select
+              id="issue-search-priority"
+              name={selectedSearchPriority === '' ? undefined : 'priority'}
+              bind:value={selectedSearchPriority}
             >
-            <option value="low">{m.low({}, { locale: $locale })}</option>
-            <option value="medium">{m.medium({}, { locale: $locale })}</option>
-            <option value="high">{m.high({}, { locale: $locale })}</option>
-            <option value="urgent">{m.urgent({}, { locale: $locale })}</option>
-          </select>
-          <label for="deadline-mode"
-            >{m.due_date_criteria({}, { locale: $locale })}</label
-          >
-          <select id="deadline-mode" bind:value={deadlineMode}>
-            <option value="exact"
-              >{m.exact_date({}, { locale: $locale })}</option
+              <option value=""
+                >{m.all_priorities({}, { locale: $locale })}</option
+              >
+              <option value="none"
+                >{m.no_priority({}, { locale: $locale })}</option
+              >
+              <option value="low">{m.low({}, { locale: $locale })}</option>
+              <option value="medium">{m.medium({}, { locale: $locale })}</option
+              >
+              <option value="high">{m.high({}, { locale: $locale })}</option>
+              <option value="urgent">{m.urgent({}, { locale: $locale })}</option
+              >
+            </select>
+          </div>
+          <div class="filter">
+            <label for="deadline-mode"
+              >{m.due_date_criteria({}, { locale: $locale })}</label
             >
-            <option value="range"
-              >{m.date_range({}, { locale: $locale })}</option
-            >
-            <option value="overdue"
-              >{m.overdue_only({}, { locale: $locale })}</option
-            >
-            <option value="missing"
-              >{m.no_due_date({}, { locale: $locale })}</option
-            >
-          </select>
+            <select id="deadline-mode" bind:value={deadlineMode}>
+              <option value="exact"
+                >{m.exact_date({}, { locale: $locale })}</option
+              >
+              <option value="range"
+                >{m.date_range({}, { locale: $locale })}</option
+              >
+              <option value="overdue"
+                >{m.overdue_only({}, { locale: $locale })}</option
+              >
+              <option value="missing"
+                >{m.no_due_date({}, { locale: $locale })}</option
+              >
+            </select>
+          </div>
           <input
             type="hidden"
             name={deadlineFilter ? 'due_date' : undefined}
             value={deadlineFilter}
           />
           {#if deadlineMode === 'exact' || deadlineMode === 'range'}
-            <label for="issue-search-due-date"
-              >{deadlineMode === 'range'
-                ? m.start_date({}, { locale: $locale })
-                : m.filter_by_exact_due_date({}, { locale: $locale })}</label
-            >
-            <input
-              id="issue-search-due-date"
-              type="date"
-              required={deadlineMode === 'range'}
-              bind:value={selectedSearchDueDate}
-            />
+            <div class="filter">
+              <label for="issue-search-due-date"
+                >{deadlineMode === 'range'
+                  ? m.start_date({}, { locale: $locale })
+                  : m.filter_by_exact_due_date({}, { locale: $locale })}</label
+              >
+              <input
+                id="issue-search-due-date"
+                type="date"
+                required={deadlineMode === 'range'}
+                bind:value={selectedSearchDueDate}
+              />
+            </div>
           {/if}
           {#if deadlineMode === 'range'}
             <label
@@ -1114,77 +1135,91 @@
               /></label
             >
           {/if}
-          <label for="issue-search-type"
-            >{m.filter_by_type({}, { locale: $locale })}</label
-          >
-          <select
-            id="issue-search-type"
-            name={selectedSearchIssueType === '' ? undefined : 'issue_type_id'}
-            bind:value={selectedSearchIssueType}
-          >
-            <option value="">{m.all_types({}, { locale: $locale })}</option>
-            {#each data.issueTypes as issueType (issueType.id)}
-              <option value={issueType.id}>
-                {issueType.archived_at === undefined
-                  ? issueType.name
-                  : m.archived_4({ name: issueType.name }, { locale: $locale })}
-              </option>
-            {/each}
-          </select>
+          <div class="filter">
+            <label for="issue-search-type"
+              >{m.filter_by_type({}, { locale: $locale })}</label
+            >
+            <select
+              id="issue-search-type"
+              name={selectedSearchIssueType === ''
+                ? undefined
+                : 'issue_type_id'}
+              bind:value={selectedSearchIssueType}
+            >
+              <option value="">{m.all_types({}, { locale: $locale })}</option>
+              {#each data.issueTypes as issueType (issueType.id)}
+                <option value={issueType.id}>
+                  {issueType.archived_at === undefined
+                    ? issueType.name
+                    : m.archived_4(
+                        { name: issueType.name },
+                        { locale: $locale },
+                      )}
+                </option>
+              {/each}
+            </select>
+          </div>
           {#if data.issueTypesIncomplete}<p class="hint">
               {m.the_dropdown_shows_the_first_active_types(
                 {},
                 { locale: $locale },
               )}
             </p>{/if}
-          <label for="issue-search-status"
-            >{m.filter_by_status({}, { locale: $locale })}</label
-          >
-          <select
-            id="issue-search-status"
-            name={selectedSearchStatus === '' ? undefined : 'status_id'}
-            bind:value={selectedSearchStatus}
-          >
-            <option value="">{m.all_statuses({}, { locale: $locale })}</option>
-            {#each data.statuses as status (status.id)}
-              <option value={status.id}>
-                {status.archived_at === undefined
-                  ? status.name
-                  : m.archived_4({ name: status.name }, { locale: $locale })}
-              </option>
-            {/each}
-          </select>
+          <div class="filter">
+            <label for="issue-search-status"
+              >{m.filter_by_status({}, { locale: $locale })}</label
+            >
+            <select
+              id="issue-search-status"
+              name={selectedSearchStatus === '' ? undefined : 'status_id'}
+              bind:value={selectedSearchStatus}
+            >
+              <option value="">{m.all_statuses({}, { locale: $locale })}</option
+              >
+              {#each data.statuses as status (status.id)}
+                <option value={status.id}>
+                  {status.archived_at === undefined
+                    ? status.name
+                    : m.archived_4({ name: status.name }, { locale: $locale })}
+                </option>
+              {/each}
+            </select>
+          </div>
           {#if data.statusesIncomplete}<p class="hint">
               {m.the_dropdown_shows_the_first_active_statuses(
                 {},
                 { locale: $locale },
               )}
             </p>{/if}
-          <label for="issue-search-assignee"
-            >{m.filter_by_assignee({}, { locale: $locale })}</label
-          >
-          <select
-            id="issue-search-assignee"
-            name={selectedSearchAssignee === ''
-              ? undefined
-              : 'assignee_user_id'}
-            bind:value={selectedSearchAssignee}
-          >
-            <option value="">{m.all_assignees({}, { locale: $locale })}</option>
-            <option value="unassigned"
-              >{m.unassigned_2({}, { locale: $locale })}</option
+          <div class="filter">
+            <label for="issue-search-assignee"
+              >{m.filter_by_assignee({}, { locale: $locale })}</label
             >
-            {#each data.assignees as assignee (assignee.user_id)}
-              <option value={assignee.user_id}>
-                {assignee.eligible
-                  ? assignee.display_name
-                  : m.ineligible(
-                      { display_name: assignee.display_name },
-                      { locale: $locale },
-                    )}
-              </option>
-            {/each}
-          </select>
+            <select
+              id="issue-search-assignee"
+              name={selectedSearchAssignee === ''
+                ? undefined
+                : 'assignee_user_id'}
+              bind:value={selectedSearchAssignee}
+            >
+              <option value=""
+                >{m.all_assignees({}, { locale: $locale })}</option
+              >
+              <option value="unassigned"
+                >{m.unassigned_2({}, { locale: $locale })}</option
+              >
+              {#each data.assignees as assignee (assignee.user_id)}
+                <option value={assignee.user_id}>
+                  {assignee.eligible
+                    ? assignee.display_name
+                    : m.ineligible(
+                        { display_name: assignee.display_name },
+                        { locale: $locale },
+                      )}
+                </option>
+              {/each}
+            </select>
+          </div>
           {#if data.assigneesIncomplete}<p class="hint">
               {m.the_dropdown_shows_eligible_assignees_among_the(
                 {},
@@ -1661,20 +1696,20 @@
         </article>
       {/if}
     </div>
-    <button onclick={() => void refresh()}
-      >{m.refresh_results({}, { locale: $locale })}</button
-    >
   {/if}
 </main>
 
 <style>
   .work {
-    max-width: 68rem;
+    max-width: none;
+    margin: 0;
     padding-top: 0;
   }
 
-  .work.wide {
-    max-width: none;
+  /* The issue page reads in a centred column under the full-width header. */
+  .work.detail > :not(.work-header) {
+    max-width: 68rem;
+    margin-inline: auto;
   }
 
   /* Header bar: page name, view links and the one primary action. */
@@ -1736,7 +1771,35 @@
     background: var(--surface-hover);
   }
 
+  /* Refresh sits next to the primary action, after the view links. */
+  .work-links .header-refresh {
+    order: 1;
+    min-height: 28px;
+    margin-inline: auto 6px;
+    padding: 2px 10px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
+  .work-links .header-refresh + .action-primary {
+    margin-inline-start: 0;
+  }
+
+  .projects-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+
+  .projects-hint {
+    margin: 6px 0 16px;
+    font-size: 0.75rem;
+  }
+
   .work-links .action-primary {
+    order: 2;
     margin-inline-start: auto;
     color: var(--on-primary);
   }
@@ -1755,11 +1818,25 @@
     color: var(--muted);
   }
 
+  .projects-tools > :global(section) {
+    flex: 1 1 24rem;
+  }
+
   .archive-toggle {
     display: inline-flex;
     align-items: center;
     min-height: var(--target);
+    padding: 4px 10px;
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    font-size: 0.8125rem;
     font-weight: 500;
+    text-decoration: none;
+  }
+
+  .archive-toggle:hover {
+    color: var(--text);
+    background: var(--surface-hover);
   }
 
   /* Project configuration sits in one toolbar row; an opened panel takes the
@@ -1922,14 +1999,14 @@
   }
 
   /* Filters: labels and controls aligned in two columns. */
+  /* Filters: one compact bar, each label above its control. */
   .search-form {
     display: grid;
-    grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
-    align-items: center;
-    gap: 8px 16px;
-    max-width: 46rem;
-    margin: 0 0 20px;
-    padding: 14px 16px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+    align-items: end;
+    gap: 10px 12px;
+    margin: 0 0 16px;
+    padding: 12px 14px;
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     background: var(--surface-soft);
@@ -1945,13 +2022,23 @@
     grid-column: 1 / -1;
   }
 
+  .filter,
+  .search-form > label {
+    display: grid;
+    gap: 4px;
+  }
+
+  .filter-search {
+    grid-column: span 2;
+  }
+
   .search-form label {
     color: var(--muted);
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 500;
   }
 
-  .search-form > div {
+  .filter-search > div {
     display: flex;
     gap: 6px;
   }
@@ -1959,32 +2046,27 @@
   .search-form input,
   .search-form select {
     width: 100%;
-    flex: 1;
+    min-height: 30px;
+    padding-block: 3px;
   }
 
   .search-form a {
     display: inline-flex;
     align-items: center;
-    min-height: var(--target);
     width: fit-content;
     font-weight: 500;
   }
 
   @media (max-width: 560px) {
-    .search-form {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 4px;
-    }
-
-    .search-form label {
-      margin-top: 6px;
+    .filter-search {
+      grid-column: 1 / -1;
     }
   }
 
   /* Issue: content column and a properties panel. */
   .issue-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem);
     align-items: start;
     gap: 40px;
   }
@@ -2066,25 +2148,68 @@
     border-top: 1px solid var(--border);
   }
 
-  .issue-side section {
-    margin-top: 12px;
-    padding-top: 12px;
+  /* Properties: each block is a small label, the current value and one
+     row with the control and its save button. */
+  .issue-side :global(section) {
+    margin: 14px 0 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
   }
 
-  .issue-side h3 {
+  .issue-side :global(h3) {
+    margin: 0 0 6px;
     color: var(--muted);
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 500;
   }
 
-  .issue-side form {
+  .issue-side :global(section > p) {
+    margin: 0 0 8px;
+  }
+
+  .issue-side :global(form) {
     display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    justify-items: stretch;
     gap: 6px;
   }
 
+  .issue-side :global(form > :is(input, p, div)) {
+    grid-column: 1 / -1;
+  }
+
+  /* The block's heading already names the field; keep the label for
+     assistive technology only. */
+  .issue-side :global(form > label) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .issue-side :global(:is(select, input)) {
+    width: 100%;
+    min-height: 30px;
+    padding-block: 3px;
+  }
+
+  .issue-side :global(button) {
+    min-height: 30px;
+    padding: 3px 10px;
+    font-size: 0.8125rem;
+  }
+
+  .issue-side :global(.hint) {
+    margin: 0;
+    font-size: 0.75rem;
+  }
+
   .issue-side .issue-tools {
-    margin-top: 12px;
-    padding-top: 12px;
+    margin-top: 14px;
+    padding-top: 14px;
     border-top: 1px solid var(--border);
   }
 
@@ -2092,23 +2217,17 @@
     display: inline-flex;
     align-items: center;
     min-height: 28px;
+    padding: 2px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    color: var(--text);
     font-size: 0.8125rem;
     font-weight: 500;
+    text-decoration: none;
   }
 
-  .due-date-form {
-    display: grid;
-    gap: 8px;
-  }
-
-  .due-date-form label,
-  .issue-side form label {
-    font-size: 0.8125rem;
-    font-weight: 500;
-  }
-
-  .due-date-form input {
-    width: 100%;
+  .issue-side .issue-tools > a:hover {
+    background: var(--surface-hover);
   }
 
   .form-actions {

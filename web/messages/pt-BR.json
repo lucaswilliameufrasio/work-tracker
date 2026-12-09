@@ -888,5 +888,6 @@
   "command_palette_empty": "Nenhum comando encontrado.",
   "command_palette_help": "↑ ↓ escolhe, Enter abre, Esc fecha. Fora de um campo: ? abre esta lista e {keys} também.",
   "command_group_navigation": "Navegação",
-  "command_group_project": "Este projeto"
+  "command_group_project": "Este projeto",
+  "new_invitation": "Novo convite"
 }

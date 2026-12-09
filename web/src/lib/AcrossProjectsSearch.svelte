@@ -116,7 +116,9 @@
 
   label {
     grid-column: 1 / -1;
-    font-weight: 550;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 500;
   }
 
   @media (max-width: 480px) {
