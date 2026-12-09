@@ -9,25 +9,27 @@
   background: var(--background);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
-  /* Fibra: fundo do app e da barra lateral. */
-  --background: #f5f3ef;
+  /* Grafite neutro nas superfícies (referências: Linear, Rustrak e quadros
+     do Dribbble, saturação de 0 a 5%); a identidade fica no acento castanha
+     e nos marcadores de status. Fundo do app e da barra lateral. */
+  --background: #f7f7f8;
   /* Papel: área de trabalho. */
   --surface: #fff;
   /* Controles e cards sobre a área. */
   --surface-raised: #fff;
   /* Faixas rebaixadas: colunas do quadro, grupos. */
-  --surface-soft: #f8f6f2;
-  --surface-hover: #efebe5;
-  --text: #221d18;
+  --surface-soft: #fafafa;
+  --surface-hover: #f0f0f2;
+  --text: #18181b;
   /* Casca: texto secundário. */
-  --muted: #665d54;
+  --muted: #5f5f68;
   /* Linha: divisórias, sem papel de contraste. */
-  --border: #e4ded5;
-  --control-border: #8f857a;
+  --border: #e4e4e7;
+  --control-border: #8a8a93;
   /* Castanha: ação, foco e seleção. */
-  --primary: #8c4a22;
-  --primary-hover: #6e3816;
-  --primary-soft: #f4e6da;
+  --primary: #a8501c;
+  --primary-hover: #8c4216;
+  --primary-soft: #f7e9df;
   --on-primary: #fff;
   /* Folha: concluído e marca. */
   --success: #2f6b34;
@@ -54,19 +56,19 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --background: #161310;
-    --surface: #1e1a16;
-    --surface-raised: #25201b;
-    --surface-soft: #1a1613;
-    --surface-hover: #2d2620;
-    --text: #f2ece4;
-    --muted: #aba093;
-    --border: #342d26;
-    --control-border: #857a6e;
-    --primary: #e8a476;
-    --primary-hover: #f3bd97;
-    --primary-soft: #3a2a1e;
-    --on-primary: #2a1609;
+    --background: #0f0f10;
+    --surface: #151517;
+    --surface-raised: #1c1c1f;
+    --surface-soft: #121214;
+    --surface-hover: #232327;
+    --text: #ededef;
+    --muted: #9b9ba3;
+    --border: #26262a;
+    --control-border: #6b6b74;
+    --primary: #e8894a;
+    --primary-hover: #f19c63;
+    --primary-soft: #2e2016;
+    --on-primary: #1a0d04;
     --success: #8cc98a;
     --brand-leaf: #8cc98a;
     --warning: #e6b65c;

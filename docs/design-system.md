@@ -41,34 +41,36 @@ o que já funciona: antes do setup ou sem sessão, não há barra lateral.
 
 ## Tokens de cor
 
-| Token                       | Papel                                      | Claro     | Escuro    |
-| --------------------------- | ------------------------------------------ | --------- | --------- |
-| `--background`              | Fibra: fundo e barra lateral               | `#f5f3ef` | `#161310` |
-| `--surface`                 | Papel: área de trabalho                    | `#fff`    | `#1e1a16` |
-| `--surface-raised`          | Controles e cards                          | `#fff`    | `#25201b` |
-| `--surface-soft`            | Faixas rebaixadas (colunas, filtros)       | `#f8f6f2` | `#1a1613` |
-| `--surface-hover`           | Hover e item atual da navegação            | `#efebe5` | `#2d2620` |
-| `--text`                    | Texto                                      | `#221d18` | `#f2ece4` |
-| `--muted`                   | Casca: texto secundário                    | `#665d54` | `#aba093` |
-| `--border`                  | Linha: divisórias (sem papel de contraste) | `#e4ded5` | `#342d26` |
-| `--control-border`          | Contorno de campo                          | `#8f857a` | `#857a6e` |
-| `--primary`                 | Castanha: ação, foco, seleção              | `#8c4a22` | `#e8a476` |
-| `--primary-hover`           | Ação em hover                              | `#6e3816` | `#f3bd97` |
-| `--primary-soft`            | Seleção                                    | `#f4e6da` | `#3a2a1e` |
-| `--on-primary`              | Texto sobre ação                           | `#fff`    | `#2a1609` |
-| `--progress`, `--info`      | Açaí: em progresso, informação             | `#5b3f8c` | `#b9a3e0` |
-| `--success`, `--brand-leaf` | Folha: concluído e marca                   | `#2f6b34` | `#8cc98a` |
-| `--warning`                 | Tucupi: alerta                             | `#8a5a00` | `#e6b65c` |
-| `--danger`                  | Urucum: erro, urgência                     | `#b42318` | `#f19a8f` |
-| `--on-danger`               | Texto sobre erro                           | `#fff`    | `#2a0d0a` |
+Superfícies em grafite neutro (saturação 0–5%) e cor só onde marca algo:
+ação, foco, seleção e status. Pesquisa de 9/12/2026 em "Referências".
 
-Contrastes WCAG calculados (claro / escuro): texto sobre papel 16,7 / 14,7;
-texto sobre fibra 15,1 / 15,8; casca sobre papel 6,4 / 6,7 e sobre fibra
-5,8 / 7,2; castanha sobre papel 6,7 / 8,2; texto sobre ação 6,7 / 8,2;
-castanha sobre seleção 5,5 / 6,5; contorno de campo 3,6 / 4,1; açaí 8,3 / 7,7;
-folha 6,4 / 8,9; tucupi 5,9 / 9,2; urucum 6,6 / 8,0; texto sobre urucum
-6,6 / 8,4. Cores de label escolhidas pelas pessoas são dados e ficam fora
-desta paleta.
+| Token                       | Papel                               | Claro     | Escuro    |
+| --------------------------- | ----------------------------------- | --------- | --------- |
+| `--background`              | Grafite: fundo e barra lateral      | `#f7f7f8` | `#0f0f10` |
+| `--surface`                 | Área de trabalho                    | `#fff`    | `#151517` |
+| `--surface-raised`          | Controles, cards e diálogos         | `#fff`    | `#1c1c1f` |
+| `--surface-soft`            | Faixas rebaixadas (filtros)         | `#fafafa` | `#121214` |
+| `--surface-hover`           | Hover e item atual da navegação     | `#f0f0f2` | `#232327` |
+| `--text`                    | Texto                               | `#18181b` | `#ededef` |
+| `--muted`                   | Texto secundário                    | `#5f5f68` | `#9b9ba3` |
+| `--border`                  | Divisórias (sem papel de contraste) | `#e4e4e7` | `#26262a` |
+| `--control-border`          | Contorno de campo                   | `#8a8a93` | `#6b6b74` |
+| `--primary`                 | Castanha: ação, foco, seleção       | `#a8501c` | `#e8894a` |
+| `--primary-hover`           | Ação em hover                       | `#8c4216` | `#f19c63` |
+| `--primary-soft`            | Seleção                             | `#f7e9df` | `#2e2016` |
+| `--on-primary`              | Texto sobre ação                    | `#fff`    | `#1a0d04` |
+| `--progress`, `--info`      | Açaí: em progresso, informação      | `#5b3f8c` | `#b9a3e0` |
+| `--success`, `--brand-leaf` | Folha: concluído e marca            | `#2f6b34` | `#8cc98a` |
+| `--warning`                 | Tucupi: alerta                      | `#8a5a00` | `#e6b65c` |
+| `--danger`                  | Urucum: erro, urgência              | `#b42318` | `#f19a8f` |
+| `--on-danger`               | Texto sobre erro                    | `#fff`    | `#2a0d0a` |
+
+Contrastes WCAG calculados (claro / escuro): texto sobre área 17,7 / 15,6;
+texto sobre fundo 16,5 / 16,4; texto secundário sobre área 6,3 / 6,6 e sobre
+fundo 5,9 / 6,9; castanha sobre área 5,5 / 7,0; texto sobre ação
+5,5 / 7,3; castanha sobre seleção 4,6 / 6,1; contorno de campo 3,4 / 3,5;
+açaí 8,3 / 8,1; folha 6,4 / 9,4; tucupi 5,9 / 9,7; urucum 6,6 / 8,5. Cores de
+label escolhidas pelas pessoas são dados e ficam fora desta paleta.
 
 ## Tipografia, espaço e forma
 
@@ -187,11 +189,27 @@ Camada de identidade (Semente), que nenhuma referência tem: a paleta
 castanha/casca/tucupi/urucum e o marcador de status que "germina" (vazio, meio
 cheio, cheio) em coluna, lista e issue.
 
+Paleta (9/12/2026). A versão anterior tingia toda a superfície de marrom
+(matiz 30°, saturação 15% em 96% da tela) e foi rejeitada pelo dono. Paletas
+dominantes medidas (quantização de pixels): Linear (lista) `#101011`, 3% de
+saturação; Rustrak `#161616`, 0%; Dribbble "Dark Mode Kanban Board"
+(MadeinFigma) `#141318`/`#3d3c41`, 3–11%; "Dark Mode Kanban Dashboard" (shot 25606179) `#18191b`, 5%; "Issue Tracker Web App" (Paulina Maguda) `#111216`;
+única referência tingida, "AI Dashboard Sidebar" (shot 26648282), toda em
+vinho e laranja, lê como conceito temático. Três opções foram renderizadas no
+mesmo quadro e diálogo, claro e escuro: A grafite neutro + castanha
+(escolhida), B grafite levemente quente + castanha (quase igual a A, mantinha
+o tom sépia) e C grafite + verde (descartada: a ação ficaria com a cor de
+concluído e de sucesso). Pinterest não carregou, a busca do Figma Community
+devolveu 403 e o Behance veio vazio para navegador automatizado; ficaram de
+fora.
+
 Consultas anteriores (6/12/2026): "How we redesigned the Linear UI", "Linear
 Method", "Conceptual model" e o README do Rustrak.
 
 ## Histórico
 
+- 2026-12-09 — Paleta: superfícies em grafite neutro, castanha mais viva
+  (`#e8894a` no escuro, `#a8501c` no claro) só em ação, foco e seleção.
 - 2026-12-09 — Redesenho por referência (quadro e criação): cabeçalho com o
   nome do projeto e abas, configuração num menu, card com chips, coluna sem
   caixa e de largura fixa, criação em diálogo com aviso de conclusão.
