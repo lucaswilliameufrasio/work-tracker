@@ -140,7 +140,11 @@
       <p class="hint">
         {m.the_draft_exists_only_on_this_page({}, { locale: $locale })}
       </p>
-      {#if project}<IssueCreationForm {project} {submit} />{/if}
+      {#if project}<IssueCreationForm
+          {project}
+          {submit}
+          actor={screen.actorId}
+        />{/if}
     </section>
   {:else if view.type === 'submitting'}
     <p role="status">

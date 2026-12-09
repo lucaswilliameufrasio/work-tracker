@@ -6,6 +6,7 @@ import {
 } from './issue-creation.ts';
 import { uuid, IssueRequestError } from './issue-transport.ts';
 import { getProjectCapabilities } from './projects.ts';
+import { removeCreationDraft } from './issue-creation-drafts.ts';
 import { getCurrentSession, SessionRequestError } from './sessions.ts';
 
 export type CreationState =
@@ -95,6 +96,11 @@ export class IssueCreationScreen {
 
   get state(): CreationState {
     return this.current;
+  }
+
+  /** The verified actor while editing, for scoping the draft. */
+  get actorId(): string | undefined {
+    return this.actor;
   }
 
   private set(state: CreationState): void {
@@ -244,6 +250,7 @@ export class IssueCreationScreen {
       }
       this.confirmed = result.receipt;
       this.command = undefined;
+      removeCreationDraft(command.actor, this.project);
       this.set({ type: 'confirmed', receipt: result.receipt });
     } catch {
       if (generation === this.generation && !this.lifetime.signal.aborted) {

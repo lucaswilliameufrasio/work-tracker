@@ -84,7 +84,15 @@ export async function createWork(context, origin, fixture, artifacts) {
   await page.evaluate(() =>
     globalThis.dispatchEvent(new globalThis.Event('focus')),
   );
-  await expect(page.getByLabel('Título', { exact: false })).toHaveValue('');
+  // The private DOM leaves on blur; the draft returns after the access check.
+  await expect(page.getByLabel('Título', { exact: false })).toHaveValue(
+    'Unsaved private draft',
+  );
+  await page.reload();
+  await expect(page.getByLabel('Título', { exact: false })).toHaveValue(
+    'Unsaved private draft',
+  );
+  assert.equal(posts, 0);
   await page.getByLabel('Título', { exact: false }).fill('   ');
   await page.getByRole('button', { name: 'Criar issue', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Confira o título');
@@ -170,6 +178,8 @@ export async function createWork(context, origin, fixture, artifacts) {
   await expect(page.locator('[data-issue-detail]')).toContainText('Incidente');
   await page.goto(url);
   await expect(page.locator('[data-issue-create-form]')).toBeVisible();
+  // A confirmed creation removes its draft.
+  await expect(page.getByLabel('Título', { exact: false })).toHaveValue('');
   const typeSelector = page.getByLabel('Tipo de issue', { exact: true });
   await expect(typeSelector.locator('option').nth(1)).toBeAttached();
   await expect(

@@ -8,6 +8,10 @@
   import { onMount } from 'svelte';
   import { loadFields, type Field, type Values } from './custom-fields';
   import FieldInputs from './FieldInputs.svelte';
+  import {
+    loadCreationDraft,
+    saveCreationDraft,
+  } from './issue-creation-drafts';
   import { getIssueTypePage, type ProjectIssueType } from './project-catalogs';
   let types = $state<ProjectIssueType[]>([]);
   let selectedType = $state('');
@@ -24,6 +28,14 @@
         typeRequest.signal,
       );
       types = [...types, ...page.data];
+      const draftType = restored?.issue_type_id;
+      if (
+        selectedType === '' &&
+        draftType !== undefined &&
+        types.some((type) => type.id === draftType)
+      ) {
+        selectedType = draftType;
+      }
       typeCursor = page.next_cursor;
     } catch {
       error = m.could_not_load_issue_types({}, { locale: $locale });
@@ -35,13 +47,27 @@
     project,
     submit,
     variant = 'page',
+    actor,
   }: {
     project: string;
     submit: (input: IssueCreationInput) => Promise<void>;
     variant?: 'page' | 'dialog';
+    actor?: string;
   } = $props();
-  let title = $state('');
-  let description = $state('');
+  // svelte-ignore state_referenced_locally (The form is mounted for one actor and project.)
+  const restored =
+    actor === undefined ? undefined : loadCreationDraft(actor, project);
+  let title = $state(restored?.title ?? '');
+  let description = $state(restored?.description ?? '');
+  $effect(() => {
+    if (actor !== undefined) {
+      saveCreationDraft(actor, project, {
+        title,
+        description,
+        ...(selectedType === '' ? {} : { issue_type_id: selectedType }),
+      });
+    }
+  });
   let error = $state('');
   let fields = $state<Field[]>([]);
   let values = $state<Values>({});

@@ -52,8 +52,9 @@
 
   onMount(() => {
     dialog?.showModal();
-    // Drafts are discarded when the window loses focus
-    // (docs/issue-creation-screen-design.md); the dialog follows the page.
+    // Private content leaves the screen when the window loses focus; the draft
+    // stays in this tab and returns after access is checked again
+    // (docs/issue-creation-screen-design.md).
     const conceal = () => flushSync(() => screen.suspend());
     const restore = () => {
       if (document.visibilityState === 'visible') {
@@ -119,7 +120,12 @@
 
   {#if view.type === 'editing'}
     <section data-private-creation>
-      <IssueCreationForm {project} {submit} variant="dialog" />
+      <IssueCreationForm
+        {project}
+        {submit}
+        variant="dialog"
+        actor={screen.actorId}
+      />
     </section>
   {:else if view.type === 'idle' || view.type === 'checking'}
     <p class="state" role="status">
