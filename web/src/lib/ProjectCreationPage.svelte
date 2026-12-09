@@ -132,7 +132,11 @@
           minlength="2"
           maxlength="6"
           autocapitalize="characters"
-          bind:value={projectKey}
+          autocomplete="off"
+          spellcheck="false"
+          bind:value={
+            () => projectKey, (value) => (projectKey = value.toUpperCase())
+          }
         />
       </label>
       <label>
@@ -155,25 +159,19 @@
 </main>
 
 <style>
+  form {
+    display: grid;
+    gap: 16px;
+    max-width: 32rem;
+    margin-top: 8px;
+  }
   label {
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: 6px;
-    font-size: 14px;
-    font-weight: 600;
-    margin-top: 16px;
+    font-weight: 500;
   }
-  input {
-    font: inherit;
-    min-height: var(--target);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px 12px;
-    background: var(--surface);
-    color: var(--text);
-  }
-  input:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
+  button {
+    justify-self: start;
+    margin-top: 4px;
   }
 </style>

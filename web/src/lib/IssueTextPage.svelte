@@ -260,7 +260,6 @@
 
 <style>
   .editor {
-    max-width: 52rem;
     width: 100%;
     min-width: 0;
     text-align: left;

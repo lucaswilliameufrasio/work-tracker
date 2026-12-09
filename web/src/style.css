@@ -399,8 +399,21 @@ code {
   background: var(--surface);
 }
 
+/* Pages with a header bar: the bar spans the workspace and the content
+   starts at the same left edge, instead of floating in the middle. */
 main.has-page-header {
+  max-width: none;
+  margin: 0;
   padding-top: 0;
+}
+
+main.has-page-header:not(.management) > :not(.page-header) {
+  max-width: 52rem;
+}
+
+/* Skip-link target: focus lands here without drawing a ring round the page. */
+#workspace:focus {
+  outline: none;
 }
 
 .page-header h1 {
