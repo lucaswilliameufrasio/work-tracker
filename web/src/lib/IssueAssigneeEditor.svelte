@@ -404,46 +404,41 @@
   });
 </script>
 
-<section aria-labelledby="assignee-title" data-assignee-editor={issue.id}>
-  <h3 id="assignee-title">{m.assignee({}, { locale: $locale })}</h3>
-  {#if issue.assignee_user_id === undefined}<p data-current-assignee="none">
-      {m.unassigned({}, { locale: $locale })}
-    </p>
-  {:else if currentMemberState.type === 'loading'}<p role="status">
-      {m.loading_assignee({}, { locale: $locale })}
-    </p>
-  {:else if currentMemberState.type === 'loaded'}<p
-      data-current-assignee={currentMemberState.member.user_id}
+<div class="prop" data-assignee-editor={issue.id}>
+  <span class="prop-label" id={`assignee-title-${issue.id}`}
+    >{m.assignee({}, { locale: $locale })}</span
+  >
+  {#if canEdit && issue.trashed_at === undefined}<span
+      class="prop-control assignee-control"
     >
-      <PersonAvatar
-        userId={currentMemberState.member.user_id}
-        name={currentMemberState.member.display_name}
-      />
-      {currentMemberState.member.display_name} · {roleLabel(
-        currentMemberState.member.role,
-      )}{currentMemberState.member.can_be_assigned
-        ? ''
-        : m.current_assignee_is_ineligible({}, { locale: $locale })}
-    </p>
-  {:else}<p data-current-assignee={issue.assignee_user_id}>
-      {m.current_assignee_has_no_visible_profile(
-        { assignee_user_id: issue.assignee_user_id },
-        { locale: $locale },
-      )}
-    </p>{/if}
-
-  {#if canEdit && issue.trashed_at === undefined}<form
-      onsubmit={(event) => {
-        event.preventDefault();
-        saveAssignment();
-      }}
-    >
-      <label for={`issue-assignee-${issue.id}`}
+      {#if issue.assignee_user_id === undefined}<span
+          class="assignee-chip empty"
+          data-current-assignee="none"
+          ><span class="visually-hidden"
+            >{m.unassigned({}, { locale: $locale })}</span
+          ></span
+        >
+      {:else if currentMemberState.type === 'loaded'}<span
+          class="assignee-chip"
+          data-current-assignee={currentMemberState.member.user_id}
+          ><PersonAvatar
+            userId={currentMemberState.member.user_id}
+            name={currentMemberState.member.display_name}
+          /><span class="visually-hidden"
+            >{currentMemberState.member.display_name}</span
+          ></span
+        >
+      {:else}<span
+          class="assignee-chip empty"
+          data-current-assignee={issue.assignee_user_id}
+        ></span>{/if}
+      <label class="visually-hidden" for={`issue-assignee-${issue.id}`}
         >{m.assign_to({}, { locale: $locale })}</label
       >
       <select
         id={`issue-assignee-${issue.id}`}
         bind:value={selectedAssignee}
+        onchange={() => saveAssignment()}
         disabled={assigneeState.type === 'pending' ||
           assigneeState.type === 'uncertain'}
       >
@@ -464,84 +459,109 @@
             >{m.current_assignee_unavailable({}, { locale: $locale })}</option
           >{/if}
       </select>
-      {#if rosterState.type === 'loading'}<p role="status">
-          {m.loading_project_members({}, { locale: $locale })}
-        </p>
-      {:else if rosterState.type === 'error'}<div role="alert">
-          <p>
-            {m.could_not_load_project_members({}, { locale: $locale })}
-          </p>
-          <button type="button" onclick={() => void loadRoster()}
-            >{m.try_loading_again({}, { locale: $locale })}</button
-          >
-        </div>
-      {:else if rosterState.type === 'ready' || rosterState.type === 'loading-more'}
-        {@const rosterPage = rosterState.page}
-        {#if rosterPage.hasMore}<button
-            type="button"
-            disabled={rosterState.type === 'loading-more'}
-            onclick={() => void loadMoreMembers()}
-            >{rosterState.type === 'loading-more'
-              ? m.loading_more_people({}, { locale: $locale })
-              : m.load_more_people({}, { locale: $locale })}</button
-          >{/if}{/if}
-      <button
-        type="submit"
-        disabled={assigneeState.type === 'pending' ||
-          assigneeState.type === 'uncertain'}
-        >{m.save_assignee({}, { locale: $locale })}</button
-      >
-    </form>{/if}
-  {#if assigneeState.type === 'pending'}<p role="status">
-      {m.saving_assignee({}, { locale: $locale })}
-    </p>{/if}
-  {#if assigneeState.type === 'uncertain'}<div role="alert">
+    </span>
+  {:else if issue.assignee_user_id === undefined}<span
+      class="prop-value muted"
+      data-current-assignee="none"
+      >{m.unassigned_2({}, { locale: $locale })}</span
+    >
+  {:else if currentMemberState.type === 'loading'}<span
+      class="prop-value muted"
+      role="status">{m.loading_assignee({}, { locale: $locale })}</span
+    >
+  {:else if currentMemberState.type === 'loaded'}<span
+      class="prop-value"
+      data-current-assignee={currentMemberState.member.user_id}
+      ><PersonAvatar
+        userId={currentMemberState.member.user_id}
+        name={currentMemberState.member.display_name}
+      />{currentMemberState.member.display_name}{currentMemberState.member
+        .can_be_assigned
+        ? ''
+        : m.current_assignee_is_ineligible({}, { locale: $locale })}</span
+    >
+  {:else}<span class="prop-value" data-current-assignee={issue.assignee_user_id}
+      >{m.current_assignee_has_no_visible_profile(
+        { assignee_user_id: issue.assignee_user_id },
+        { locale: $locale },
+      )}</span
+    >{/if}
+</div>
+{#if canEdit && issue.trashed_at === undefined}
+  {#if rosterState.type === 'loading'}<p class="prop-note" role="status">
+      {m.loading_project_members({}, { locale: $locale })}
+    </p>
+  {:else if rosterState.type === 'error'}<div class="prop-note" role="alert">
       <p>
-        {m.could_not_confirm_the_assignment_do_not({}, { locale: $locale })}
+        {m.could_not_load_project_members({}, { locale: $locale })}
       </p>
-      <button onclick={replayAssignment}
-        >{m.retry_the_same_command_with_the_same(
-          {},
-          { locale: $locale },
-        )}</button
+      <button type="button" onclick={() => void loadRoster()}
+        >{m.try_loading_again({}, { locale: $locale })}</button
       >
-    </div>{/if}
-  {#if assigneeState.type === 'conflict'}<p role="alert">
-      {m.the_issue_changed_the_data_has_been({}, { locale: $locale })}
-    </p>{/if}
-  {#if assigneeState.type === 'error'}<p role="alert">
-      {m.the_assignment_was_not_changed_choose_an({}, { locale: $locale })}
-    </p>{/if}
-  {#if assigneeState.type === 'confirmed'}<p role="status">
-      {assigneeState.assigneeUserId === null
-        ? m.assignee_removed({}, { locale: $locale })
-        : m.assignee_updated({}, { locale: $locale })}
-    </p>{/if}
-</section>
+    </div>
+  {:else if rosterState.type === 'ready' || rosterState.type === 'loading-more'}
+    {#if rosterState.page.hasMore}<p class="prop-note">
+        <button
+          type="button"
+          class="link-button"
+          disabled={rosterState.type === 'loading-more'}
+          onclick={() => void loadMoreMembers()}
+          >{rosterState.type === 'loading-more'
+            ? m.loading_more_people({}, { locale: $locale })
+            : m.load_more_people({}, { locale: $locale })}</button
+        >
+      </p>{/if}{/if}
+{/if}
+{#if assigneeState.type === 'pending'}<p class="prop-note" role="status">
+    {m.saving_assignee({}, { locale: $locale })}
+  </p>{/if}
+{#if assigneeState.type === 'uncertain'}<div class="prop-note" role="alert">
+    <p>
+      {m.could_not_confirm_the_assignment_do_not({}, { locale: $locale })}
+    </p>
+    <button onclick={replayAssignment}
+      >{m.retry_the_same_command_with_the_same({}, { locale: $locale })}</button
+    >
+  </div>{/if}
+{#if assigneeState.type === 'conflict'}<p class="prop-note" role="alert">
+    {m.the_issue_changed_the_data_has_been({}, { locale: $locale })}
+  </p>{/if}
+{#if assigneeState.type === 'error'}<p class="prop-note" role="alert">
+    {m.the_assignment_was_not_changed_choose_an({}, { locale: $locale })}
+  </p>{/if}
+{#if assigneeState.type === 'confirmed'}<p class="prop-note" role="status">
+    {assigneeState.assigneeUserId === null
+      ? m.assignee_removed({}, { locale: $locale })
+      : m.assignee_updated({}, { locale: $locale })}
+  </p>{/if}
 
 <style>
-  section {
-    margin: 24px 0;
-    border-top: 1px solid var(--border, #b9c1ca);
-    padding-top: 16px;
+  .assignee-chip {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
   }
-  form {
-    display: grid;
-    justify-items: start;
-    gap: 10px;
+
+  .assignee-chip :global(.avatar) {
+    inline-size: 20px;
+    block-size: 20px;
+    margin: 0;
+    font-size: 0.625rem;
   }
-  label {
-    font-weight: 650;
+
+  .assignee-chip.empty {
+    inline-size: 20px;
+    block-size: 20px;
+    border: 1.5px dashed var(--control-border);
+    border-radius: 50%;
   }
-  select,
-  button {
-    min-height: var(--target);
-    font: inherit;
-  }
-  select {
-    max-width: 100%;
-  }
-  button {
-    padding: 8px 14px;
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 </style>

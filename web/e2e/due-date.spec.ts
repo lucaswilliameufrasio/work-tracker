@@ -254,12 +254,12 @@ test('issue detail sets and clears a civil due date with explicit commands', asy
   const dateInput = page.getByLabel('Prazo · data civil');
   await expect(dateInput).toHaveValue('');
   await dateInput.fill('2026-01-02');
-  await page.getByRole('button', { name: 'Salvar prazo' }).click();
   await expect(page.getByText(/A issue mudou\./)).toBeVisible();
   await expect(dateInput).toHaveValue('2026-01-02');
   await expect(page.getByText('Prazo: Sem prazo → 2025-12-31')).toBeVisible();
   expect(mutationCount).toBe(1);
-  await page.getByRole('button', { name: 'Salvar prazo' }).click();
+  // The field saves on change: entering the date again resends it.
+  await dateInput.fill('2026-01-02');
   await expect(
     page.getByRole('button', {
       name: 'Repetir o mesmo comando com a mesma chave',

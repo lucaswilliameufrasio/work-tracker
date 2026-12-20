@@ -32,6 +32,8 @@
   import type { BoardCard } from './board.ts';
   import IssueAssigneeEditor from './IssueAssigneeEditor.svelte';
   import IssueComments from './IssueComments.svelte';
+  import PersonAvatar from './PersonAvatar.svelte';
+  import { getProjectMember } from './project-members.ts';
   import { onSessionEnded } from './session-lifecycle.ts';
   import {
     IssuePriorityIdentityChanged,
@@ -213,6 +215,61 @@
     }),
   );
   const date = (value: string) => `${dateFormat.format(new Date(value))} UTC`;
+
+  const issueEditable = $derived(
+    view.type === 'ready' &&
+      view.data.type === 'detail' &&
+      view.data.canUpdateIssueFields &&
+      view.data.issue.trashed_at === undefined,
+  );
+
+  // Names for the activity lines, read once per person from the roster.
+  let people = $state<Record<string, string | null>>({});
+  let peopleRequested: Record<string, true> = {};
+  let peopleOperation = new AbortController();
+  function personName(userId: string): string {
+    const name = people[userId];
+    if (name === undefined) {
+      return m.someone({}, { locale: $locale });
+    }
+    if (name === null) {
+      return m.person_without_visible_profile({}, { locale: $locale });
+    }
+    return name;
+  }
+  function forgetPeople(): void {
+    peopleOperation.abort();
+    peopleOperation = new AbortController();
+    peopleRequested = {};
+    people = {};
+  }
+  $effect(() => {
+    if (view.type !== 'ready' || view.data.type !== 'detail') {
+      return;
+    }
+    const projectId = view.data.issue.project_id;
+    const actorId = view.data.actorId;
+    const signal = peopleOperation.signal;
+    for (const event of view.data.history.data) {
+      const userId = event.actor_user_id;
+      if (peopleRequested[userId]) {
+        continue;
+      }
+      peopleRequested[userId] = true;
+      getProjectMember(projectId, userId, actorId, signal).then(
+        (member) => {
+          if (!signal.aborted) {
+            people[userId] = member.display_name;
+          }
+        },
+        () => {
+          if (!signal.aborted) {
+            people[userId] = null;
+          }
+        },
+      );
+    }
+  });
 
   $effect(() => {
     if (view.type === 'ready' && view.data.type === 'detail') {
@@ -811,6 +868,7 @@
         : undefined;
     const unsubscribeSession = onSessionEnded(() => {
       disconnect();
+      forgetPeople();
       assigneeNotice = undefined;
       moveGeneration += 1;
       moveOperation.abort();
@@ -1049,14 +1107,6 @@
         onclick={() => (created = undefined)}>×</button
       >
     </div>{/if}
-  {#if route.type === 'search'}
-    <details class="work-help">
-      <summary>{m.about_issue_search({}, { locale: $locale })}</summary>
-      <p class="hint">
-        {m.this_view_is_in_development_search_the({}, { locale: $locale })}
-      </p>
-    </details>
-  {/if}
   {#if view.type === 'idle' || view.type === 'loading'}
     <p role="status">
       {m.checking_access_and_loading_data({}, { locale: $locale })}
@@ -1114,9 +1164,6 @@
               : m.include_archived_projects({}, { locale: $locale })}</a
           >
         </div>
-        <p class="hint projects-hint">
-          {m.only_projects_you_belong_to_are_shown({}, { locale: $locale })}
-        </p>
         {#if data.page.data.length === 0}<p role="status">
             {m.no_accessible_projects_on_this_page({}, { locale: $locale })}
           </p>{/if}
@@ -1372,15 +1419,20 @@
                   >{issue.title}</strong
                 ></a
               >
-              <p class="hint">
-                {priorities[issue.priority]}{issue.due_date === undefined
-                  ? ''
-                  : m.due_2(
-                      { due_date: issue.due_date },
-                      { locale: $locale },
-                    )}{issue.is_overdue
-                  ? m.overdue({}, { locale: $locale })
-                  : ''}
+              <p class="row-meta">
+                {#if issue.priority !== 'none'}<span
+                    class="chip"
+                    data-priority={issue.priority}
+                    >{priorities[issue.priority]}</span
+                  >{/if}
+                {#if issue.due_date !== undefined}<span
+                    class="chip"
+                    class:overdue={issue.is_overdue}
+                    >{m.due_date({}, { locale: $locale })}
+                    {issue.due_date}{issue.is_overdue
+                      ? m.overdue({}, { locale: $locale })
+                      : ''}</span
+                  >{/if}
               </p>
             </li>
           {/each}
@@ -1454,12 +1506,6 @@
               onMove={(issue, statusId) => moveToColumn(data, issue, statusId)}
             />{/each}
         </div>
-        <details class="work-help">
-          <summary>{m.about_the_board({}, { locale: $locale })}</summary>
-          <p class="hint">
-            {m.columns_on_this_board_page_are_shown({}, { locale: $locale })}
-          </p>
-        </details>
         {#if data.nextStatusCursor !== undefined && route.type === 'board'}<a
             class="next-page"
             href={`/projects/${route.projectId}/board?status_cursor=${data.nextStatusCursor}${data.labelId ? `&label_id=${data.labelId}` : ''}`}
@@ -1495,15 +1541,9 @@
               class="issue-description"
               aria-labelledby="description-title"
             >
-              <h3 id="description-title">
-                {m.description_markdown_source({}, { locale: $locale })}
+              <h3 id="description-title" class="visually-hidden">
+                {m.description({}, { locale: $locale })}
               </h3>
-              <p class="hint">
-                {m.original_text_with_links_and_images_left(
-                  {},
-                  { locale: $locale },
-                )}
-              </p>
               <pre>{issue.description ??
                   m.no_description({}, { locale: $locale })}</pre>
             </section>
@@ -1511,11 +1551,11 @@
               projectId={issue.project_id}
               issueNumber={issue.issue_number}
             />
-            <section aria-labelledby="history-title">
+            <section class="activity" aria-labelledby="history-title">
               <h3 id="history-title">
-                {m.history_on_this_page({}, { locale: $locale })}
+                {m.activity({}, { locale: $locale })}
               </h3>
-              {#if data.history.data.length === 0}<p role="status">
+              {#if data.history.data.length === 0}<p role="status" class="hint">
                   {m.no_events_on_this_page({}, { locale: $locale })}
                 </p>{/if}
               <ul
@@ -1523,34 +1563,38 @@
                 aria-label={m.issue_history({}, { locale: $locale })}
               >
                 {#each data.history.data as event (event.id)}<li>
-                    <strong>{eventLabels[event.event_kind]}</strong><time
-                      datetime={event.occurred_at}
+                    <PersonAvatar
+                      userId={event.actor_user_id}
+                      name={personName(event.actor_user_id)}
+                    /><span class="journal-text"
+                      ><strong>{personName(event.actor_user_id)}</strong>
+                      <span>{eventLabels[event.event_kind]}</span>
+                      {#if event.change !== undefined}<span
+                          class="journal-change"
+                        >
+                          {#if event.change.field === 'priority'}{m.priority_2(
+                              {},
+                              { locale: $locale },
+                            )}
+                            {priorities[event.change.before]} →
+                            {priorities[event.change.after]}
+                          {:else if event.change.field === 'due_date'}
+                            {m.due_date_2({}, { locale: $locale })}
+                            {event.change.before ??
+                              m.no_due_date({}, { locale: $locale })} →
+                            {event.change.after ??
+                              m.no_due_date({}, { locale: $locale })}
+                          {:else}
+                            {m.assignee_2({}, { locale: $locale })}
+                            {event.change.before ??
+                              m.unassigned_2({}, { locale: $locale })} →
+                            {event.change.after ??
+                              m.unassigned_2({}, { locale: $locale })}
+                          {/if}
+                        </span>{/if}</span
+                    ><time datetime={event.occurred_at}
                       >{date(event.occurred_at)}</time
-                    ><span class="hint"
-                      >{m.author_reference({}, { locale: $locale })}
-                      {event.actor_user_id}</span
                     >
-                    {#if event.change !== undefined}<span>
-                        {#if event.change.field === 'priority'}{m.priority_2(
-                            {},
-                            { locale: $locale },
-                          )}
-                          {priorities[event.change.before]} →
-                          {priorities[event.change.after]}
-                        {:else if event.change.field === 'due_date'}
-                          {m.due_date_2({}, { locale: $locale })}
-                          {event.change.before ??
-                            m.no_due_date({}, { locale: $locale })} →
-                          {event.change.after ??
-                            m.no_due_date({}, { locale: $locale })}
-                        {:else}
-                          {m.assignee_2({}, { locale: $locale })}
-                          {event.change.before ??
-                            m.unassigned_2({}, { locale: $locale })} →
-                          {event.change.after ??
-                            m.unassigned_2({}, { locale: $locale })}
-                        {/if}
-                      </span>{/if}
                   </li>{/each}
               </ul>
               {#if data.history.has_more}<a
@@ -1567,87 +1611,28 @@
             class="issue-side"
             aria-label={m.issue_details({}, { locale: $locale })}
           >
-            <dl>
-              <div>
-                <dt>{m.priority({}, { locale: $locale })}</dt>
-                <dd>{priorities[issue.priority]}</dd>
-              </div>
-              <div>
-                <dt>Status</dt>
-                <dd>
-                  {data.status.name}
-                </dd>
-              </div>
-              <div>
-                <dt>{m.type({}, { locale: $locale })}</dt>
-                <dd>
-                  {data.issueType.name}
-                </dd>
-              </div>
-              {#if issue.due_date !== undefined}<div>
-                  <dt>{m.due_date({}, { locale: $locale })}</dt>
-                  <dd>
-                    {issue.due_date}{issue.is_overdue
-                      ? m.overdue({}, { locale: $locale })
-                      : ''}
-                  </dd>
-                </div>{/if}
-              <div>
-                <dt>{m.version_2({}, { locale: $locale })}</dt>
-                <dd>{issue.version}</dd>
-              </div>
-              <div>
-                <dt>{m.updated({}, { locale: $locale })}</dt>
-                <dd>
-                  <time datetime={issue.updated_at}
-                    >{date(issue.updated_at)}</time
-                  >
-                </dd>
-              </div>
-            </dl>
-            <IssueAssigneeEditor
-              projectId={issue.project_id}
-              actorId={data.actorId}
-              {issue}
-              canEdit={data.canUpdateIssueFields}
-              onRefresh={async () => {
-                await refresh(true);
-              }}
-              onNotice={(notice) => {
-                assigneeNotice = notice;
-              }}
-            />
-            {#if assigneeNotice?.issueId === issue.id}
-              {#if assigneeNotice.type === 'confirmed'}<p role="status">
-                  {assigneeNotice.assigneeUserId === null
-                    ? m.assignee_removed({}, { locale: $locale })
-                    : m.assignee_updated({}, { locale: $locale })}
-                </p>
-              {:else}<p role="alert">
-                  {m.the_issue_changed_the_data_has_been(
-                    {},
-                    { locale: $locale },
-                  )}
-                </p>{/if}
-            {/if}
-            {#if data.canUpdateIssueFields && issue.trashed_at === undefined}<section
-                aria-labelledby="priority-update-title"
-              >
-                <h3 id="priority-update-title">
-                  {m.change_priority({}, { locale: $locale })}
-                </h3>
-                <form
-                  onsubmit={(event) => {
-                    event.preventDefault();
-                    savePriority();
-                  }}
+            <div class="props">
+              <div class="prop">
+                <span class="prop-label">Status</span>
+                <span class="prop-value"
+                  ><span
+                    class="status-pin"
+                    data-category={data.status.category}
+                    aria-hidden="true"
+                  ></span>{data.status.name}</span
                 >
-                  <label for="issue-priority"
+              </div>
+              <div class="prop">
+                {#if issueEditable}<label
+                    class="prop-label"
+                    for="issue-priority"
                     >{m.priority({}, { locale: $locale })}</label
                   >
                   <select
                     id="issue-priority"
+                    class="prop-control"
                     bind:value={selectedPriority}
+                    onchange={() => savePriority()}
                     disabled={priorityState.type === 'pending' ||
                       priorityState.type === 'uncertain'}
                   >
@@ -1666,129 +1651,177 @@
                       >{m.urgent({}, { locale: $locale })}</option
                     >
                   </select>
-                  <button
-                    type="submit"
-                    disabled={priorityState.type === 'pending' ||
-                      priorityState.type === 'uncertain'}
-                    >{m.save_priority({}, { locale: $locale })}</button
-                  >
-                </form>
-                {#if priorityState.type === 'pending'}<p role="status">
-                    {m.saving_priority({}, { locale: $locale })}
-                  </p>{/if}
-                {#if priorityState.type === 'uncertain'}<div role="alert">
-                    <p>
-                      {m.could_not_confirm_the_change_do_not(
-                        {},
-                        { locale: $locale },
-                      )}
-                    </p>
-                    <button onclick={replayPriority}
-                      >{m.retry_the_same_command_with_the_same(
-                        {},
-                        { locale: $locale },
-                      )}</button
-                    >
-                  </div>{/if}
-                {#if priorityState.type === 'conflict'}<p role="alert">
-                    {m.the_issue_changed_the_data_has_been_2(
-                      {},
-                      { locale: $locale },
-                    )}
-                  </p>{/if}
-                {#if priorityState.type === 'error'}<p role="alert">
-                    {m.the_priority_was_not_changed_check_your(
-                      {},
-                      { locale: $locale },
-                    )}
-                  </p>{/if}
-                {#if priorityState.type === 'confirmed'}<p role="status">
-                    {m.priority_changed_to(
-                      { value: priorities[priorityState.priority] },
-                      { locale: $locale },
-                    )}
-                  </p>{/if}
-              </section>{/if}
-            {#if data.canUpdateIssueFields && issue.trashed_at === undefined}<section
-                aria-labelledby="due-date-update-title"
-              >
-                <h3 id="due-date-update-title">
-                  {m.change_due_date({}, { locale: $locale })}
-                </h3>
-                <form
-                  class="due-date-form"
-                  onsubmit={(event) => {
-                    event.preventDefault();
-                    saveDueDate();
-                  }}
+                {:else}<span class="prop-label"
+                    >{m.priority({}, { locale: $locale })}</span
+                  ><span class="prop-value">{priorities[issue.priority]}</span
+                  >{/if}
+              </div>
+              <IssueAssigneeEditor
+                projectId={issue.project_id}
+                actorId={data.actorId}
+                {issue}
+                canEdit={data.canUpdateIssueFields}
+                onRefresh={async () => {
+                  await refresh(true);
+                }}
+                onNotice={(notice) => {
+                  assigneeNotice = notice;
+                }}
+              />
+              <div class="prop">
+                <span class="prop-label"
+                  >{m.due_date({}, { locale: $locale })}</span
                 >
-                  <label for="issue-due-date"
-                    >{m.due_date_calendar_date({}, { locale: $locale })}</label
-                  >
-                  <input
-                    id="issue-due-date"
-                    type="date"
-                    bind:value={selectedDueDate}
-                    disabled={dueDateState.type === 'pending' ||
-                      dueDateState.type === 'uncertain'}
-                  />
-                  <p class="hint">
-                    {m.the_due_date_stays_on_this_date({}, { locale: $locale })}
-                  </p>
-                  <div class="form-actions">
-                    <button
-                      type="submit"
-                      disabled={dueDateState.type === 'pending' ||
-                        dueDateState.type === 'uncertain'}
-                      >{m.save_due_date({}, { locale: $locale })}</button
-                    >
-                    <button
-                      type="button"
-                      disabled={dueDateState.type === 'pending' ||
-                        dueDateState.type === 'uncertain'}
-                      onclick={() => saveDueDate(null)}
-                      >{m.clear_due_date({}, { locale: $locale })}</button
-                    >
-                  </div>
-                </form>
-                {#if dueDateState.type === 'pending'}<p role="status">
-                    {m.saving_due_date({}, { locale: $locale })}
-                  </p>{/if}
-                {#if dueDateState.type === 'uncertain'}<div role="alert">
-                    <p>
-                      {m.could_not_confirm_the_due_date_do(
+                {#if issueEditable}<span class="prop-control due-control">
+                    <label class="visually-hidden" for="issue-due-date"
+                      >{m.due_date_calendar_date(
                         {},
+                        { locale: $locale },
+                      )}</label
+                    >
+                    <input
+                      id="issue-due-date"
+                      type="date"
+                      bind:value={selectedDueDate}
+                      onchange={() => saveDueDate()}
+                      disabled={dueDateState.type === 'pending' ||
+                        dueDateState.type === 'uncertain'}
+                    />
+                    {#if issue.due_date !== undefined}<button
+                        type="button"
+                        class="icon-button"
+                        disabled={dueDateState.type === 'pending' ||
+                          dueDateState.type === 'uncertain'}
+                        onclick={() => saveDueDate(null)}
+                        ><svg
+                          viewBox="0 0 16 16"
+                          width="14"
+                          height="14"
+                          aria-hidden="true"
+                          ><path
+                            d="M4 4l8 8M12 4l-8 8"
+                            stroke="currentColor"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                          /></svg
+                        ><span class="visually-hidden"
+                          >{m.clear_due_date({}, { locale: $locale })}</span
+                        ></button
+                      >{/if}
+                  </span>
+                {:else}<span class="prop-value"
+                    >{issue.due_date ??
+                      m.no_due_date({}, { locale: $locale })}</span
+                  >{/if}
+              </div>
+              {#if issue.due_date !== undefined && issue.is_overdue}<p
+                  class="prop-note overdue"
+                >
+                  {issue.due_date}{m.overdue({}, { locale: $locale })}
+                </p>{/if}
+              <div class="prop">
+                <span class="prop-label">{m.type({}, { locale: $locale })}</span
+                >
+                <span class="prop-value">{data.issueType.name}</span>
+              </div>
+              <div class="prop">
+                <span class="prop-label"
+                  >{m.updated({}, { locale: $locale })}</span
+                >
+                <span class="prop-value muted"
+                  ><time datetime={issue.updated_at}
+                    >{date(issue.updated_at)}</time
+                  ></span
+                >
+              </div>
+            </div>
+            <div class="prop-feedback">
+              {#if assigneeNotice?.issueId === issue.id}
+                {#if assigneeNotice.type === 'confirmed'}<p role="status">
+                    {assigneeNotice.assigneeUserId === null
+                      ? m.assignee_removed({}, { locale: $locale })
+                      : m.assignee_updated({}, { locale: $locale })}
+                  </p>
+                {:else}<p role="alert">
+                    {m.the_issue_changed_the_data_has_been(
+                      {},
+                      { locale: $locale },
+                    )}
+                  </p>{/if}
+              {/if}
+              {#if priorityState.type === 'pending'}<p role="status">
+                  {m.saving_priority({}, { locale: $locale })}
+                </p>{/if}
+              {#if priorityState.type === 'uncertain'}<div role="alert">
+                  <p>
+                    {m.could_not_confirm_the_change_do_not(
+                      {},
+                      { locale: $locale },
+                    )}
+                  </p>
+                  <button onclick={replayPriority}
+                    >{m.retry_the_same_command_with_the_same(
+                      {},
+                      { locale: $locale },
+                    )}</button
+                  >
+                </div>{/if}
+              {#if priorityState.type === 'conflict'}<p role="alert">
+                  {m.the_issue_changed_the_data_has_been_2(
+                    {},
+                    { locale: $locale },
+                  )}
+                </p>{/if}
+              {#if priorityState.type === 'error'}<p role="alert">
+                  {m.the_priority_was_not_changed_check_your(
+                    {},
+                    { locale: $locale },
+                  )}
+                </p>{/if}
+              {#if priorityState.type === 'confirmed'}<p role="status">
+                  {m.priority_changed_to(
+                    { value: priorities[priorityState.priority] },
+                    { locale: $locale },
+                  )}
+                </p>{/if}
+              {#if dueDateState.type === 'pending'}<p role="status">
+                  {m.saving_due_date({}, { locale: $locale })}
+                </p>{/if}
+              {#if dueDateState.type === 'uncertain'}<div role="alert">
+                  <p>
+                    {m.could_not_confirm_the_due_date_do(
+                      {},
+                      { locale: $locale },
+                    )}
+                  </p>
+                  <button onclick={replayDueDate}
+                    >{m.retry_the_same_command_with_the_same(
+                      {},
+                      { locale: $locale },
+                    )}</button
+                  >
+                </div>{/if}
+              {#if dueDateState.type === 'conflict'}<p role="alert">
+                  {m.the_issue_changed_the_data_has_been_3(
+                    {},
+                    { locale: $locale },
+                  )}
+                </p>{/if}
+              {#if dueDateState.type === 'error'}<p role="alert">
+                  {m.the_due_date_was_not_changed_check(
+                    {},
+                    { locale: $locale },
+                  )}
+                </p>{/if}
+              {#if dueDateState.type === 'confirmed'}<p role="status">
+                  {dueDateState.dueDate === null
+                    ? m.due_date_cleared({}, { locale: $locale })
+                    : m.due_date_set_to(
+                        { dueDate: dueDateState.dueDate },
                         { locale: $locale },
                       )}
-                    </p>
-                    <button onclick={replayDueDate}
-                      >{m.retry_the_same_command_with_the_same(
-                        {},
-                        { locale: $locale },
-                      )}</button
-                    >
-                  </div>{/if}
-                {#if dueDateState.type === 'conflict'}<p role="alert">
-                    {m.the_issue_changed_the_data_has_been_3(
-                      {},
-                      { locale: $locale },
-                    )}
-                  </p>{/if}
-                {#if dueDateState.type === 'error'}<p role="alert">
-                    {m.the_due_date_was_not_changed_check(
-                      {},
-                      { locale: $locale },
-                    )}
-                  </p>{/if}
-                {#if dueDateState.type === 'confirmed'}<p role="status">
-                    {dueDateState.dueDate === null
-                      ? m.due_date_cleared({}, { locale: $locale })
-                      : m.due_date_set_to(
-                          { dueDate: dueDateState.dueDate },
-                          { locale: $locale },
-                        )}
-                  </p>{/if}
-              </section>{/if}
+                </p>{/if}
+            </div>
             <div class="issue-tools">
               {#key issue.id}<IssueTrash
                   project={issue.project_id}
@@ -2097,11 +2130,6 @@
     gap: 8px 16px;
   }
 
-  .projects-hint {
-    margin: 6px 0 16px;
-    font-size: 0.75rem;
-  }
-
   .work-links .action-primary {
     order: 2;
     min-height: 30px;
@@ -2120,11 +2148,6 @@
   a:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
-  }
-
-  .work-help {
-    margin-top: 16px;
-    color: var(--muted);
   }
 
   .projects-tools > :global(section) {
@@ -2308,44 +2331,61 @@
     font-weight: 500;
   }
 
-  /* Filters: labels and controls aligned in two columns. */
-  /* Filters: one compact bar, each label above its control. */
+  /* Filters: one slim bar. The search field grows; each filter is a compact
+     select whose first option already names it, so labels stay for assistive
+     technology only. */
   .search-form {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
-    align-items: end;
-    gap: 10px 12px;
-    margin: 0 0 16px;
-    padding: 12px 14px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-panel);
-    background: var(--surface-soft);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 12px;
   }
 
   .search-form > :global(*) {
     min-width: 0;
   }
 
-  .search-form > :global(details),
   .search-form > p,
   .search-form > a {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
   }
 
-  .filter,
-  .search-form > label {
-    display: grid;
-    gap: 4px;
+  .search-form > :global(details) {
+    order: 1;
+  }
+
+  .search-form > :global(details > summary) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 2px 10px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+
+  .search-form > :global(details[open]) {
+    flex-basis: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+  }
+
+  .filter label,
+  .filter-search label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .filter-search {
-    grid-column: span 2;
-  }
-
-  .search-form label {
-    color: var(--muted);
-    font-size: 0.75rem;
-    font-weight: 500;
+    flex: 1 1 18rem;
   }
 
   .filter-search > div {
@@ -2355,9 +2395,21 @@
 
   .search-form input,
   .search-form select {
-    width: 100%;
     min-height: 30px;
     padding-block: 3px;
+    font-size: 0.8125rem;
+  }
+
+  .filter-search input {
+    flex: 1;
+    width: 100%;
+  }
+
+  .filter:not(.filter-search) select,
+  .filter:not(.filter-search) input {
+    max-width: 13rem;
+    border-color: var(--border);
+    background-color: var(--surface);
   }
 
   .search-form a {
@@ -2367,10 +2419,35 @@
     font-weight: 500;
   }
 
-  @media (max-width: 560px) {
-    .filter-search {
-      grid-column: 1 / -1;
-    }
+  /* Row meta: only the values that are set. */
+  .row-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chip[data-priority='urgent'],
+  .chip.overdue {
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+    color: var(--danger);
+  }
+
+  .chip[data-priority='high'] {
+    color: var(--text);
   }
 
   /* Issue: content column and a properties panel. */
@@ -2423,98 +2500,158 @@
     font-weight: 500;
   }
 
-  .issue-description .hint {
-    margin-top: 0;
-  }
-
-  dl {
-    display: grid;
-    gap: 2px;
-    margin: 0 0 8px;
-  }
-
-  dl > div {
-    display: grid;
-    grid-template-columns: 6.5rem 1fr;
-    align-items: baseline;
-    gap: 8px;
-    padding: 5px 0;
-  }
-
-  dt {
-    color: var(--muted);
-    font-size: 0.8125rem;
-  }
-
-  dd {
-    margin: 0;
-    font-weight: 500;
-    overflow-wrap: anywhere;
-  }
-
   section {
     margin-top: 28px;
     padding-top: 18px;
     border-top: 1px solid var(--border);
   }
 
-  /* Properties: each block is a small label, the current value and one
-     row with the control and its save button. */
-  .issue-side :global(section) {
-    margin: 14px 0 0;
-    padding-top: 14px;
-    border-top: 1px solid var(--border);
+  /* Properties: one row per field, label on the left and the value or its
+     control on the right. Controls save on change. */
+  .props {
+    display: grid;
+    gap: 2px;
   }
 
-  .issue-side :global(h3) {
-    margin: 0 0 6px;
+  .issue-side :global(.prop) {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+  }
+
+  .issue-side :global(.prop-label) {
     color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+
+  .issue-side :global(.prop-value) {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .issue-side :global(.prop-value.muted) {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .issue-side :global(.prop-value .avatar) {
+    inline-size: 20px;
+    block-size: 20px;
+    margin: 0;
+    font-size: 0.625rem;
+  }
+
+  .issue-side :global(.prop-control) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .issue-side :global(.prop select),
+  .issue-side :global(.prop input) {
+    width: 100%;
+    min-width: 0;
+    min-height: 30px;
+    padding: 3px 6px;
+    border-color: transparent;
+    background-color: transparent;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  .issue-side :global(.prop select:hover),
+  .issue-side :global(.prop input:hover) {
+    background-color: var(--surface-hover);
+  }
+
+  .issue-side :global(.prop select:focus-visible),
+  .issue-side :global(.prop input:focus-visible) {
+    border-color: var(--control-border);
+  }
+
+  .issue-side :global(.prop-note),
+  .prop-feedback :global(p) {
+    margin: 2px 0 4px calc(6.5rem + 8px);
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+
+  .prop-feedback :global(div) {
+    margin: 4px 0;
+  }
+
+  .prop-feedback :global([role='alert']),
+  .issue-side :global(.prop-note[role='alert']) {
+    color: var(--danger);
+  }
+
+  .prop-feedback :global(button),
+  .issue-side :global(.prop-note button) {
+    min-height: 28px;
+    padding: 2px 10px;
+    font-size: 0.8125rem;
+  }
+
+  .prop-note.overdue {
+    color: var(--danger);
+  }
+
+  .issue-side :global(.link-button) {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--primary);
     font-size: 0.75rem;
     font-weight: 500;
   }
 
-  .issue-side :global(section > p) {
-    margin: 0 0 8px;
+  .icon-button {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: 28px;
+    block-size: 28px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--muted);
   }
 
-  .issue-side :global(form) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    justify-items: stretch;
-    gap: 6px;
+  .icon-button:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--text);
   }
 
-  .issue-side :global(form > :is(input, p, div)) {
-    grid-column: 1 / -1;
+  .status-pin {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    flex: none;
+    border: 1.5px solid var(--muted);
+    border-radius: 50%;
   }
 
-  /* The block's heading already names the field; keep the label for
-     assistive technology only. */
-  .issue-side :global(form > label) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  .status-pin[data-category='active'] {
+    border-color: var(--progress);
+    background: linear-gradient(90deg, var(--progress) 50%, transparent 50%);
   }
 
-  .issue-side :global(:is(select, input)) {
-    width: 100%;
-    min-height: 30px;
-    padding-block: 3px;
-  }
-
-  .issue-side :global(button) {
-    min-height: 30px;
-    padding: 3px 10px;
-    font-size: 0.8125rem;
-  }
-
-  .issue-side :global(.hint) {
-    margin: 0;
-    font-size: 0.75rem;
+  .status-pin[data-category='done'] {
+    border-color: var(--success);
+    background: var(--success);
   }
 
   .issue-side .issue-tools {
@@ -2540,10 +2677,29 @@
     background: var(--surface-hover);
   }
 
-  .form-actions {
-    display: flex;
-    flex-wrap: wrap;
+  /* Panels opened from the issue tools keep their own forms readable. */
+  .issue-side .issue-tools :global(form) {
+    display: grid;
     gap: 6px;
+  }
+
+  .issue-side .issue-tools :global(:is(select, input)) {
+    width: 100%;
+    min-height: 30px;
+    padding-block: 3px;
+  }
+
+  .issue-side .issue-tools :global(button) {
+    min-height: 30px;
+    padding: 3px 10px;
+    font-size: 0.8125rem;
+  }
+
+  .issue-side .issue-tools :global(h3) {
+    margin: 0 0 6px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 500;
   }
 
   h3 {
@@ -2560,19 +2716,55 @@
     overflow-wrap: anywhere;
   }
 
+  .activity {
+    max-width: var(--reading-width);
+  }
+
+  .activity h3 {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .journal {
+    margin: 8px 0;
+  }
+
   .journal li {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 10px;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--border);
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    color: var(--muted);
     font-size: 0.8125rem;
     overflow-wrap: anywhere;
   }
 
+  .journal li :global(.avatar) {
+    inline-size: 18px;
+    block-size: 18px;
+    margin: 0;
+    flex: none;
+    font-size: 0.5625rem;
+  }
+
+  .journal-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .journal-text strong {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .journal-change {
+    color: var(--text);
+  }
+
   .journal time {
+    flex: none;
     color: var(--muted);
+    font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
   }
 
@@ -2644,11 +2836,6 @@
 
   @media (max-width: 480px) {
     .work-index li > a:first-child {
-      grid-template-columns: 1fr;
-      gap: 2px;
-    }
-
-    dl > div {
       grid-template-columns: 1fr;
       gap: 2px;
     }

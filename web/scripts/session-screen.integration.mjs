@@ -139,6 +139,10 @@ try {
           .getByRole('paragraph')
           .filter({ hasText: 'Limite de requisições simultâneas da API:' }),
       ).toHaveText(/^Limite de requisições simultâneas da API:\s+12$/);
+      await page.screenshot({
+        path: join(configuration.artifacts, 'gestao.png'),
+        fullPage: true,
+      });
       const metrics = page.locator('details').filter({
         has: page.getByText('Requisições por rota da API', { exact: true }),
       });

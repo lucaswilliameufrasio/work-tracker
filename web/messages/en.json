@@ -903,5 +903,9 @@
   "refresh": "Refresh",
   "project_views": "Project views",
   "card_actions": "Actions for {issueKey}",
-  "discard_unconfirmed_request": "Give up this request"
+  "discard_unconfirmed_request": "Give up this request",
+  "activity": "Activity",
+  "someone": "Someone",
+  "person_without_visible_profile": "Person without a visible profile",
+  "leave_a_comment": "Leave a comment…"
 }

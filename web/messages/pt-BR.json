@@ -903,5 +903,9 @@
   "refresh": "Atualizar",
   "project_views": "Visualizações do projeto",
   "card_actions": "Ações de {issueKey}",
-  "discard_unconfirmed_request": "Desistir deste pedido"
+  "discard_unconfirmed_request": "Desistir deste pedido",
+  "activity": "Atividade",
+  "someone": "Alguém",
+  "person_without_visible_profile": "Pessoa sem perfil visível",
+  "leave_a_comment": "Deixe um comentário…"
 }

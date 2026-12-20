@@ -107,7 +107,7 @@ label escolhidas pelas pessoas são dados e ficam fora desta paleta.
 | Card do quadro         | Chave 12 px tabular, título 14 px/500, linha de chips de 22 px (prioridade com barras, prazo com data curta e calendário, labels, campos). Sem chip quando a issue não tem a propriedade. **Movimentar** é o menu `⋯` no canto superior direito, visível no card apontado ou com foco; no toque, sempre.                                                                                                                    |
 | Coluna do quadro       | Largura fixa de 20 rem, sem caixa: os cards são a figura. Cabeçalho com marcador, nome e só o número (o texto "issues fora da lixeira" fica para leitor de tela). Vazia: uma linha casca, sem caixa tracejada.                                                                                                                                                                                                              |
 | Linha de lista         | Chave tabular, título 500, metadados à direita; 44 px.                                                                                                                                                                                                                                                                                                                                                                      |
-| Painel de propriedades | Pares rótulo/valor, depois responsável, prioridade, prazo e ferramentas da issue.                                                                                                                                                                                                                                                                                                                                           |
+| Painel de propriedades | Uma linha por campo: rótulo à esquerda, valor ou controle à direita. Status, prioridade, responsável (avatar e seletor), prazo (data e botão de limpar), tipo e atualização. Os controles salvam ao mudar; aviso de salvando, conflito ou erro aparece logo abaixo. Ferramentas da issue depois de um divisor.                                                                                                              |
 | Aviso e erro           | Caixa com borda tingida pelo papel (tucupi ou urucum); caixa de `role="alert"` vazia não desenha nada.                                                                                                                                                                                                                                                                                                                      |
 | Notificações           | Item da barra lateral com contador castanha (99+ no máximo). Abre um painel sobreposto: título e ações, lista (não lidas em negrito), preferências de email no rodapé. Fecha com Esc ou clique fora; some ao esconder a página ou encerrar a sessão.                                                                                                                                                                        |
 | Paleta de comandos     | `⌘ K`/`Ctrl K`, `?` ou **Ir para…** na barra lateral. `<dialog>` modal com busca sem acento, grupos (Navegação, Este projeto, Projetos), ↑ ↓ e Enter. Atalhos fora de campos: `G P` projetos, `G I` meus itens, `G B`/`G L` quadro e lista e `C` criar issue no projeto.                                                                                                                                                    |
@@ -208,6 +208,13 @@ Method", "Conceptual model" e o README do Rustrak.
 
 ## Histórico
 
+- 2026-12-20 — Telas restantes no padrão aprovado: na issue, propriedades
+  salvam ao mudar (sem botões "Salvar"), atividade em linhas compactas com
+  avatar e nome (sem UUID), comentários sem texto técnico, edição recolhida em
+  "Editar" e caixa de comentário compacta; lista com barra de filtros enxuta e
+  chips só para valores definidos; gestão com checkboxes em linha, grade de
+  métricas sem célula vazia e "Requisições por rota da API" como bloco; ajudas
+  "Sobre o quadro" e "Sobre a busca de issues" removidas.
 - 2026-12-09 — Paleta: superfícies em grafite neutro, castanha mais viva
   (`#e8894a` no escuro, `#a8501c` no claro) só em ação, foco e seleção.
 - 2026-12-09 — Redesenho por referência (quadro e criação): cabeçalho com o

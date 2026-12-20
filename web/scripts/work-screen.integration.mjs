@@ -55,6 +55,10 @@ export async function readWork(context, origin, fixture, artifacts) {
   await expect(page.getByRole('status')).toContainText(
     'Nenhum item está atribuído a você.',
   );
+  await page.screenshot({
+    path: join(artifacts, `${fixture.kind}-items.png`),
+    fullPage: true,
+  });
 
   const guest = await context.browser().newContext({ ignoreHTTPSErrors: true });
   try {
@@ -111,6 +115,11 @@ export async function readWork(context, origin, fixture, artifacts) {
   await expect(invite).toContainText('Cancelado');
   const response = await page.goto(`${origin}/projects`);
   assert.equal(response.headers()['cache-control'], 'no-store');
+  await expect(page.locator('[data-project-id]').first()).toBeVisible();
+  await page.screenshot({
+    path: join(artifacts, `${fixture.kind}-projects.png`),
+    fullPage: true,
+  });
   await page.locator('summary').filter({ hasText: 'Notificações' }).click();
   await page.getByRole('button', { name: /Comentário · READ-3/ }).click();
   await expect(page.locator('[data-issue-detail] h2')).toHaveText(
@@ -333,6 +342,10 @@ export async function readWork(context, origin, fixture, artifacts) {
   ).toBeVisible();
   await page.goto(`${origin}/projects/${fixture.project_id}/issues`);
   await expect(page.locator('[data-issue-id]')).toHaveCount(20);
+  await page.screenshot({
+    path: join(artifacts, `${fixture.kind}-list.png`),
+    fullPage: true,
+  });
   await expect(
     page.getByText('Synthetic work issue 2', { exact: true }),
   ).toHaveCount(0);
@@ -350,11 +363,13 @@ export async function readWork(context, origin, fixture, artifacts) {
   ).toBeVisible();
   await expect(
     page
-      .locator('dd')
+      .locator('.prop-value')
       .filter({ hasText: /^Referenced status beyond page100$/ }),
   ).toHaveCount(1);
   await expect(
-    page.locator('dd').filter({ hasText: /^Referenced type beyond page100$/ }),
+    page
+      .locator('.prop-value')
+      .filter({ hasText: /^Referenced type beyond page100$/ }),
   ).toHaveCount(1);
   await expect(page.locator('pre')).toContainText('<script>throw new Error');
   await expect(page.locator('pre')).toContainText(

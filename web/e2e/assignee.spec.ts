@@ -226,7 +226,6 @@ test('issue detail assigns an eligible member and clears assignment explicitly',
   await expect(picker.locator(`option[value="${viewerId}"]`)).toHaveCount(0);
 
   await picker.selectOption(memberId);
-  await page.getByRole('button', { name: 'Salvar responsável' }).click();
   await expect(
     page.getByText('Responsável atualizado.', { exact: true }),
   ).toBeVisible();
@@ -241,7 +240,6 @@ test('issue detail assigns an eligible member and clears assignment explicitly',
   ).toBeVisible();
 
   await picker.selectOption('');
-  await page.getByRole('button', { name: 'Salvar responsável' }).click();
   await expect(
     page.getByText('Responsável removido.', { exact: true }),
   ).toBeVisible();

@@ -308,6 +308,37 @@ main.management > section > h2 {
   font-size: 0.9375rem;
 }
 
+/* A collapsed block reads like the other sections: its summary is the
+   section title. */
+main.management > details {
+  margin-top: 16px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+main.management > details > summary {
+  margin: 0 -16px;
+  padding: 10px 16px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+main.management > details[open] {
+  padding-bottom: 16px;
+}
+
+main.management > details[open] > summary {
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+main.management > details > p {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
 main.management :is(.person, .record) p {
   margin: 2px 0;
 }
@@ -325,6 +356,13 @@ main.management :is(.person, .record) p {
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   background: var(--border);
+}
+
+/* Fill the rest of the last row so no empty cell shows the grid colour. */
+.system-readout::after {
+  content: '';
+  grid-column: auto / -1;
+  background: var(--surface);
 }
 
 .system-readout .metric {
@@ -381,6 +419,35 @@ main.management label {
 
 main.management form {
   max-width: 38rem;
+}
+
+/* A checkbox sits before its own label text on one line. */
+main.management label:has(> input:is([type='checkbox'], [type='radio'])) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  font-weight: 400;
+}
+
+main.management input:is([type='checkbox'], [type='radio']) {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+}
+
+main.management fieldset {
+  max-width: 38rem;
+  margin: 8px 0;
+  padding: 8px 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+}
+
+main.management legend {
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 main.management :is(.person, .record) {
