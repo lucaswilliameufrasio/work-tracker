@@ -1,0 +1,254 @@
+import { expect, test, type Page, type Route } from '@playwright/test';
+
+const projectId = '019a0000-0000-7000-8000-000000000001';
+const statusId = '019a0000-0000-7000-8000-000000000002';
+const issueTypeId = '019a0000-0000-7000-8000-000000000003';
+const actorId = '019a0000-0000-7000-8000-000000000004';
+const now = '2026-10-24T10:00:00.000000000Z';
+
+function issueId(number: number): string {
+  return `019a0000-0000-7000-8000-${String(number).padStart(12, '0')}`;
+}
+
+function issue(number: number): Record<string, unknown> {
+  return {
+    id: issueId(number),
+    project_id: projectId,
+    issue_number: String(number),
+    issue_key: `DEV-${number}`,
+    issue_type_id: issueTypeId,
+    status_id: statusId,
+    title: `Assigned item ${number}`,
+    assignee_user_id: actorId,
+    creator_user_id: actorId,
+    priority: 'medium',
+    is_overdue: false,
+    version: '1',
+    created_at: now,
+    updated_at: now,
+  };
+}
+
+function boundary(number: number): string {
+  return btoa(`${number}/${issueId(number)}`)
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replaceAll('=', '');
+}
+
+const firstPage = {
+  data: Array.from({ length: 50 }, (_, index) => issue(index + 1)),
+  has_more: true,
+  next_cursor: boundary(50),
+};
+
+function apiError(code: string): Record<string, unknown> {
+  return {
+    code,
+    message: 'Request failed',
+    request_id: '019a0000-0000-7000-8000-000000000999',
+    field_errors: {},
+    retryable: false,
+  };
+}
+
+// The second page repeats item 50 to prove the screen does not show it twice.
+const lastPage = { data: [issue(50), issue(51)], has_more: false };
+
+async function mockApi(
+  page: Page,
+  myIssues: (route: Route, cursor: string | null) => Promise<void>,
+): Promise<string[]> {
+  const requests: string[] = [];
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/v1/me/issues') {
+      expect(url.searchParams.get('page_size')).toBe('50');
+      const cursor = url.searchParams.get('cursor');
+      requests.push(cursor ?? '');
+      await myIssues(route, cursor);
+      return;
+    }
+    if (url.pathname === '/api/v1/auth/session') {
+      await route.fulfill({
+        json: {
+          user_id: actorId,
+          session_id: actorId,
+          csrf_token: 'A'.repeat(43),
+        },
+      });
+      return;
+    }
+    await route.fulfill({ status: 404, json: { code: 'not_found' } });
+  });
+  return requests;
+}
+
+function itemLinks(page: Page) {
+  return page.locator('main ul > li > a');
+}
+
+test('loads the next page at the end of the list without repeating items', async ({
+  page,
+}) => {
+  const requests = await mockApi(page, async (route, cursor) => {
+    if (cursor === null) {
+      await route.fulfill({ json: firstPage });
+      return;
+    }
+    expect(cursor).toBe(boundary(50));
+    await route.fulfill({ json: lastPage });
+  });
+
+  await page.goto('/itens');
+  await expect(itemLinks(page)).toHaveCount(50);
+  const loadMore = page.getByRole('button', { name: 'Carregar mais itens' });
+  await loadMore.focus();
+  await page.keyboard.press('Enter');
+
+  await expect(itemLinks(page)).toHaveCount(51);
+  await expect(itemLinks(page)).toHaveText(
+    Array.from({ length: 51 }, (_, index) => `DEV-${index + 1}`),
+  );
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
+    'Itens carregados: 1.',
+  );
+  await expect(loadMore).toHaveCount(0);
+  // The button left the page, so focus moves to the first new item.
+  await expect(page.getByRole('link', { name: 'DEV-51' })).toBeFocused();
+  expect(requests).toEqual(['', boundary(50)]);
+});
+
+test('ignores a repeated click while the next page is loading', async ({
+  page,
+}) => {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const requests = await mockApi(page, async (route, cursor) => {
+    if (cursor === null) {
+      await route.fulfill({ json: firstPage });
+      return;
+    }
+    await held;
+    await route.fulfill({ json: lastPage });
+  });
+
+  await page.goto('/itens');
+  const loadMore = page.getByRole('button', { name: 'Carregar mais itens' });
+  await loadMore.click();
+  const loading = page.getByRole('button', { name: 'Carregando mais itens…' });
+  await expect(loading).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(
+    'Carregando mais itens…',
+  );
+  // Playwright waits for aria-disabled buttons to become enabled; force the
+  // click so it lands while the request is still in flight, as a person would.
+  await loading.click({ force: true });
+  await page.keyboard.press('Enter');
+  await expect(loading).toBeFocused();
+  expect(requests).toEqual(['', boundary(50)]);
+
+  release();
+  await expect(itemLinks(page)).toHaveCount(51);
+  expect(requests).toEqual(['', boundary(50)]);
+});
+
+test('keeps the shown items when loading more fails and retries', async ({
+  page,
+}) => {
+  let failures = 1;
+  const requests = await mockApi(page, async (route, cursor) => {
+    if (cursor === null) {
+      await route.fulfill({ json: firstPage });
+      return;
+    }
+    if (failures > 0) {
+      failures -= 1;
+      await route.fulfill({ status: 500, json: apiError('internal') });
+      return;
+    }
+    await route.fulfill({ json: lastPage });
+  });
+
+  await page.goto('/itens');
+  await page.getByRole('button', { name: 'Carregar mais itens' }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(
+    'Não foi possível carregar mais itens. Os itens já mostrados continuam aqui.',
+  );
+  await expect(itemLinks(page)).toHaveCount(50);
+
+  const retry = page.getByRole('button', { name: 'Tentar de novo' });
+  await expect(retry).toBeFocused();
+  await retry.click();
+  await expect(itemLinks(page)).toHaveCount(51);
+  await expect(page.getByRole('link', { name: 'DEV-51' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+  expect(requests).toEqual(['', boundary(50), boundary(50)]);
+});
+
+test('shows the sign-in message when the session expires while loading more', async ({
+  page,
+}) => {
+  await mockApi(page, async (route, cursor) => {
+    if (cursor === null) {
+      await route.fulfill({ json: firstPage });
+      return;
+    }
+    await route.fulfill({ status: 401, json: apiError('unauthenticated') });
+  });
+
+  await page.goto('/itens');
+  await page.getByRole('button', { name: 'Carregar mais itens' }).click();
+  await expect(
+    page.getByText('Entre na sua conta para acessar seus itens.'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Ir para a entrada' }),
+  ).toBeVisible();
+});
+
+test('shows no load-more button on the last page', async ({ page }) => {
+  const requests = await mockApi(page, async (route) => {
+    await route.fulfill({
+      json: { data: [issue(1), issue(2)], has_more: false },
+    });
+  });
+
+  await page.goto('/itens');
+  await expect(itemLinks(page)).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /Carregar mais/ })).toHaveCount(
+    0,
+  );
+  expect(requests).toEqual(['']);
+});
+
+test('keeps the load-more button in the list column on wide screens', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page, async (route, cursor) => {
+    if (cursor === null) {
+      await route.fulfill({ json: firstPage });
+      return;
+    }
+    await route.fulfill({ status: 500, json: apiError('internal') });
+  });
+
+  await page.goto('/itens');
+  const list = page.getByRole('main').getByRole('list');
+  const loadMore = page.getByRole('button', { name: 'Carregar mais itens' });
+  await expect(loadMore).toBeVisible();
+  const listX = (await list.boundingBox())?.x;
+  expect(listX).toBeGreaterThan(0);
+  expect((await loadMore.boundingBox())?.x).toBe(listX);
+
+  await loadMore.click();
+  const retry = page.getByRole('button', { name: 'Tentar de novo' });
+  await expect(retry).toBeVisible();
+  expect((await retry.boundingBox())?.x).toBe(listX);
+  expect(
+    (await page.getByRole('main').getByRole('alert').boundingBox())?.x,
+  ).toBe(listX);
+});

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { listAssignedIssues } from './my-items.ts';
   import { IssueRequestError } from './issue-transport.ts';
   import type { IssueSummary } from './issues.ts';
@@ -10,11 +10,22 @@
 
   type View =
     | { type: 'loading' }
-    | { type: 'ready'; items: IssueSummary[] }
+    | {
+        type: 'ready' | 'loading-more' | 'more-failed';
+        items: IssueSummary[];
+        nextCursor?: string;
+      }
     | { type: 'signed-out' }
     | { type: 'unavailable' };
 
+  type Announcement =
+    | { type: 'none' }
+    | { type: 'loading-more' }
+    | { type: 'loaded'; count: number };
+
   let view = $state<View>({ type: 'loading' });
+  let announcement = $state<Announcement>({ type: 'none' });
+  let list = $state<globalThis.HTMLUListElement>();
   const controller = new AbortController();
 
   onMount(() => {
@@ -29,7 +40,13 @@
     try {
       const page = await listAssignedIssues(controller.signal);
       if (!controller.signal.aborted) {
-        view = { type: 'ready', items: page.data };
+        view = {
+          type: 'ready',
+          items: page.data,
+          ...(page.next_cursor === undefined
+            ? {}
+            : { nextCursor: page.next_cursor }),
+        };
       }
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -38,6 +55,57 @@
             ? { type: 'signed-out' }
             : { type: 'unavailable' };
       }
+    }
+  }
+
+  async function loadMore(): Promise<void> {
+    // A click or Enter while a page is in flight must not send another request.
+    if (
+      (view.type !== 'ready' && view.type !== 'more-failed') ||
+      view.nextCursor === undefined
+    ) {
+      return;
+    }
+    const previousItems = view.items;
+    const cursor = view.nextCursor;
+    view = { type: 'loading-more', items: previousItems, nextCursor: cursor };
+    announcement = { type: 'loading-more' };
+    try {
+      const page = await listAssignedIssues(controller.signal, cursor);
+      if (controller.signal.aborted) {
+        return;
+      }
+      const shownIds = new Set(previousItems.map((issue) => issue.id));
+      const added = page.data.filter(
+        (issue, index) =>
+          !shownIds.has(issue.id) &&
+          page.data.findIndex((other) => other.id === issue.id) === index,
+      );
+      view = {
+        type: 'ready',
+        items: [...previousItems, ...added],
+        ...(page.next_cursor === undefined
+          ? {}
+          : { nextCursor: page.next_cursor }),
+      };
+      announcement = { type: 'loaded', count: added.length };
+      if (page.next_cursor === undefined) {
+        // The button is about to disappear; keep keyboard focus in the list.
+        await tick();
+        const firstNew = list?.children[previousItems.length]?.querySelector(
+          'a',
+        ) as globalThis.HTMLAnchorElement | null | undefined;
+        (firstNew ?? list)?.focus();
+      }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      announcement = { type: 'none' };
+      view =
+        error instanceof IssueRequestError && error.status === 401
+          ? { type: 'signed-out' }
+          : { type: 'more-failed', items: previousItems, nextCursor: cursor };
     }
   }
 </script>
@@ -75,7 +143,7 @@
       {m.no_items_are_assigned_to_you({}, { locale: $locale })}
     </p>
   {:else}
-    <ul>
+    <ul bind:this={list} tabindex="-1">
       {#each view.items as issue (issue.id)}
         <li>
           <a
@@ -96,6 +164,37 @@
         </li>
       {/each}
     </ul>
+    {#if view.type === 'more-failed'}
+      <p role="alert">
+        {m.could_not_load_more_items({}, { locale: $locale })}
+      </p>
+    {/if}
+    {#if view.nextCursor !== undefined}
+      <!-- A block wrapper so the page column centres it like the list. -->
+      <div class="load-more-row">
+        <button
+          type="button"
+          class="load-more"
+          aria-disabled={view.type === 'loading-more' ? 'true' : undefined}
+          onclick={() => void loadMore()}
+          >{view.type === 'loading-more'
+            ? m.loading_more_items({}, { locale: $locale })
+            : view.type === 'more-failed'
+              ? m.try_again_2({}, { locale: $locale })
+              : m.load_more_items({}, { locale: $locale })}</button
+        >
+      </div>
+    {/if}
+    <p class="visually-hidden" role="status">
+      {announcement.type === 'loading-more'
+        ? m.loading_more_items({}, { locale: $locale })
+        : announcement.type === 'loaded'
+          ? m.more_items_loaded(
+              { count: announcement.count },
+              { locale: $locale },
+            )
+          : ''}
+    </p>
   {/if}
 </main>
 
@@ -115,5 +214,23 @@
   }
   li a {
     color: var(--primary);
+  }
+  .load-more-row {
+    margin-block: 4px 16px;
+  }
+  .load-more[aria-disabled='true'],
+  .load-more[aria-disabled='true']:hover {
+    border-color: var(--border);
+    background: var(--surface-raised);
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 </style>
