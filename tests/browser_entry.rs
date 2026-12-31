@@ -212,6 +212,7 @@ async fn muira_callback_issues_a_session_only_for_a_member_and_decrypts_the_clie
         .await
         .unwrap();
     assert_eq!(callback.status(), StatusCode::SEE_OTHER);
+    // Finishing setup lands on the project list, where the first project is created.
     assert_eq!(
         callback.headers()[header::LOCATION],
         "https://tracker.example.test/projects"
@@ -278,6 +279,46 @@ async fn muira_callback_issues_a_session_only_for_a_member_and_decrypts_the_clie
         .await
         .unwrap();
     assert_eq!(users, 1);
+
+    // Signing in again after setup opens the person's own work, not the project list.
+    *exchange.identity.lock().expect("identity") = identity("owner-subject", "ada@example.test");
+    let owner_login = app
+        .clone()
+        .oneshot(post_json("/api/v1/auth/muira/login", json!({})))
+        .await
+        .unwrap();
+    assert_eq!(owner_login.status(), StatusCode::OK);
+    let owner_login_body = body(owner_login).await;
+    let owner_state = query_value(
+        owner_login_body["authorization_url"].as_str().unwrap(),
+        "state",
+    );
+    let signed_in = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/v1/auth/muira/callback?code=third-code&state={owner_state}"
+                ))
+                .header(header::HOST, "tracker.example.test")
+                .header("sec-fetch-site", "cross-site")
+                .header(header::COOKIE, format!("__Host-puxiri_muira={owner_state}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(signed_in.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        signed_in.headers()[header::LOCATION],
+        "https://tracker.example.test/itens"
+    );
+    assert_eq!(
+        cookie_value(&cookies(&signed_in), "__Host-puxiri_session")
+            .unwrap()
+            .len(),
+        43
+    );
 
     let csrf = app
         .clone()
