@@ -13,7 +13,7 @@ use puxiri::{
     },
     db::Database,
     http::{self, browser_session::BrowserSessionSecurity},
-    issues::{IssueStore, NewIssue, session::SessionIssueReader},
+    issues::{IssueStore, IssueSummary, NewIssue, session::SessionIssueReader},
     projects::ProjectStore,
 };
 use serde_json::Value;
@@ -68,6 +68,28 @@ async fn stamp(database: &Database, issue_id: &str, due: Option<&str>, updated_a
         .execute(database.pool())
         .await
         .unwrap();
+}
+
+async fn move_to_category(database: &Database, issue_id: &str, category: &str) {
+    let changed = sqlx::query(
+        "UPDATE issues SET status_id = ( \
+             SELECT statuses.id FROM statuses \
+             WHERE statuses.project_id = issues.project_id \
+               AND statuses.category = ? \
+               AND statuses.archived_at IS NULL \
+             ORDER BY statuses.position, statuses.id LIMIT 1 \
+         ) WHERE id = ?",
+    )
+    .bind(category)
+    .bind(issue_id)
+    .execute(database.pool())
+    .await
+    .unwrap();
+    assert_eq!(changed.rows_affected(), 1);
+}
+
+fn ids(page: &[IssueSummary]) -> Vec<&str> {
+    page.iter().map(|issue| issue.id.as_str()).collect()
 }
 
 struct Fixture {
@@ -253,6 +275,123 @@ async fn assigned_items_follow_due_date_and_skip_inaccessible_work() {
     assert!(!titles.contains(&owned_by_other.as_str()));
     assert!(!titles.contains(&created_only.as_str()));
     assert!(!titles.contains(&hidden.id.as_str()));
+}
+
+#[tokio::test]
+async fn assigned_items_leave_out_done_and_canceled_work() {
+    let fixture = Fixture::new().await;
+    let same_day_older = fixture
+        .issue(&fixture.owner, Some(&fixture.member), "mesmo dia antigo")
+        .await;
+    let same_day_newer = fixture
+        .issue(&fixture.owner, Some(&fixture.member), "mesmo dia novo")
+        .await;
+    let later = fixture
+        .issue(&fixture.owner, Some(&fixture.member), "depois")
+        .await;
+    let done = fixture
+        .issue(&fixture.owner, Some(&fixture.member), "concluída")
+        .await;
+    let canceled = fixture
+        .issue(&fixture.owner, Some(&fixture.member), "cancelada")
+        .await;
+    stamp(
+        &fixture.database,
+        &same_day_older,
+        Some("2026-11-10"),
+        "2026-11-02T00:00:00.000000000Z",
+    )
+    .await;
+    stamp(
+        &fixture.database,
+        &same_day_newer,
+        Some("2026-11-10"),
+        "2026-11-03T00:00:00.000000000Z",
+    )
+    .await;
+    stamp(
+        &fixture.database,
+        &later,
+        Some("2026-12-01"),
+        "2026-11-03T00:00:00.000000000Z",
+    )
+    .await;
+    stamp(
+        &fixture.database,
+        &done,
+        Some("2026-01-01"),
+        "2026-11-05T00:00:00.000000000Z",
+    )
+    .await;
+    stamp(
+        &fixture.database,
+        &canceled,
+        Some("2026-01-01"),
+        "2026-11-05T00:00:00.000000000Z",
+    )
+    .await;
+    move_to_category(&fixture.database, &later, "active").await;
+    move_to_category(&fixture.database, &done, "done").await;
+    move_to_category(&fixture.database, &canceled, "canceled").await;
+    let sessions = SessionStore::new(fixture.database.pool().clone(), policy());
+    let session = sessions.issue(&fixture.member, Utc::now()).await.unwrap();
+    let reader = SessionIssueReader::new(fixture.database.pool().clone(), policy());
+
+    let first = reader
+        .list_assigned_issues(&session.token, None, 2, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(
+        ids(&first.items),
+        vec![same_day_newer.as_str(), same_day_older.as_str()]
+    );
+    let cursor = first.next_cursor.unwrap().encode();
+    let second = reader
+        .list_assigned_issues(&session.token, Some(&cursor), 2, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(ids(&second.items), vec![later.as_str()]);
+    assert!(second.next_cursor.is_none());
+
+    move_to_category(&fixture.database, &done, "backlog").await;
+    move_to_category(&fixture.database, &canceled, "active").await;
+    let reopened = reader
+        .list_assigned_issues(&session.token, None, 10, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(
+        ids(&reopened.items),
+        vec![
+            canceled.as_str(),
+            done.as_str(),
+            same_day_newer.as_str(),
+            same_day_older.as_str(),
+            later.as_str(),
+        ]
+    );
+    assert!(reopened.next_cursor.is_none());
+}
+
+#[tokio::test]
+async fn assigned_items_are_empty_when_everything_is_closed() {
+    let fixture = Fixture::new().await;
+    let done = fixture
+        .issue(&fixture.owner, Some(&fixture.member), "concluída")
+        .await;
+    let canceled = fixture
+        .issue(&fixture.owner, Some(&fixture.member), "cancelada")
+        .await;
+    move_to_category(&fixture.database, &done, "done").await;
+    move_to_category(&fixture.database, &canceled, "canceled").await;
+    let sessions = SessionStore::new(fixture.database.pool().clone(), policy());
+    let session = sessions.issue(&fixture.member, Utc::now()).await.unwrap();
+    let reader = SessionIssueReader::new(fixture.database.pool().clone(), policy());
+    let page = reader
+        .list_assigned_issues(&session.token, None, 50, Utc::now())
+        .await
+        .unwrap();
+    assert!(page.items.is_empty());
+    assert!(page.next_cursor.is_none());
 }
 
 #[tokio::test]

@@ -69,7 +69,7 @@ pub fn browser_document() -> Value {
         json!({"name": "page_size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}),
         json!({"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "Exclusive keyset. Order is due date ascending, dates that are absent last, then updated_at descending, then issue id descending."}),
     ];
-    let assigned = "Issues whose current assignee is the signed-in person and whose project that person can still read. Archived projects and trashed issues are omitted. Creating or commenting on an issue does not put it here.";
+    let assigned = "Issues whose current assignee is the signed-in person and whose project that person can still read. Only issues whose status is in the backlog or active category are listed; done and canceled issues are omitted, as are archived projects and trashed issues. Creating or commenting on an issue does not put it here.";
     paths.insert(
         "/api/v1/me/issues".into(),
         json!({
