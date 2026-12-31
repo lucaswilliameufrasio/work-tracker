@@ -608,7 +608,7 @@
           >{m.authenticator_code_if_enabled({}, { locale: $locale })}<input
             bind:value={totp}
             inputmode="numeric"
-            pattern="[0-9]{6}"
+            pattern={'[0-9]{6}'}
             maxlength="6"
             autocomplete="one-time-code"
           /></label
