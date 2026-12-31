@@ -322,7 +322,7 @@
           captchaToken || undefined,
         );
       }
-      globalThis.location.assign('/projects');
+      globalThis.location.assign('/itens');
     } catch (error) {
       if (
         mode === 'login' &&

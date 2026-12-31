@@ -474,7 +474,7 @@ export async function readWork(context, origin, fixture, artifacts) {
     .getByLabel('Senha', { exact: true })
     .fill('fixture-invite-passphrase');
   await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
-  await page.waitForURL('**/projects');
+  await page.waitForURL('**/itens');
   assert.equal(
     (await context.request.get(`${origin}/api/v1/auth/session`)).status(),
     200,
@@ -623,7 +623,8 @@ export async function readWork(context, origin, fixture, artifacts) {
       await expect(page.getByRole('alert')).toContainText(expected);
     }
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await page.waitForURL('**/projects');
+    await page.waitForURL('**/itens');
+    await page.goto(`${origin}/projects`);
     await expect(page.locator('[data-project-id]')).toHaveCount(1);
     await expect(page.locator('[data-project-id]')).toHaveAttribute(
       'data-project-id',
@@ -752,7 +753,7 @@ export async function readWork(context, origin, fixture, artifacts) {
       .getByLabel('Senha', { exact: true })
       .fill('fixture-replaced-passphrase');
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await page.waitForURL('**/projects');
+    await page.waitForURL('**/itens');
   }
   assert.ok(metadataRequests.length > 0);
   const unexpectedMetadata = [];

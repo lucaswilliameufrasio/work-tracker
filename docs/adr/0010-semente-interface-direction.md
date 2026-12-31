@@ -56,5 +56,7 @@ name: Puxiri is an Amazonian seed.
   which clears this tab's drafts.
 - With browser entry disabled, `/` no longer links to the sessions screen;
   `e2e/sessions-closed.spec.ts` reaches it by address.
-- Signed in, `/` replaces itself with `/projects`: the entry page has nothing
-  left to do once a session exists.
+- Signed in, `/` replaces itself with `/itens`: the entry page has nothing
+  left to do once a session exists, and the person's own work comes first.
+  Signing in (password or Muira) also lands on `/itens`; finishing setup
+  still lands on `/projects`.

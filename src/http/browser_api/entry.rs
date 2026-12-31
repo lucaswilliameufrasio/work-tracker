@@ -610,6 +610,9 @@ pub(super) async fn muira_callback(
         .await
     {
         Ok(MuiraLoginOutcome::Session(session)) => {
+            callback_terminal(&state, "itens", Some(session))
+        }
+        Ok(MuiraLoginOutcome::SetupSession(session)) => {
             callback_terminal(&state, "projects", Some(session))
         }
         Ok(MuiraLoginOutcome::InvitationRequired) => callback_terminal(&state, "convite", None),
@@ -778,7 +781,9 @@ fn callback_terminal(
         }
     }
     let origin = state.security.canonical_origin();
-    let location = if kind == "projects" {
+    let location = if kind == "itens" {
+        format!("{origin}/itens")
+    } else if kind == "projects" {
         format!("{origin}/projects")
     } else if kind == "convite" {
         format!("{origin}/convite")

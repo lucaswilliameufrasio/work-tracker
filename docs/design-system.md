@@ -120,7 +120,7 @@ label escolhidas pelas pessoas são dados e ficam fora desta paleta.
 | Superfície                               | Primeiro olhar e ação                                                                            | Estados cobertos                                                                                                                           |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Entrada fechada (sem `--browser-origin`) | Status do servidor e como habilitar a entrada                                                    | Pronto, não pronto, offline                                                                                                                |
-| `/` com sessão                           | Redireciona para `/projects`                                                                     | —                                                                                                                                          |
+| `/` com sessão                           | Redireciona para `/itens`                                                                        | —                                                                                                                                          |
 | Setup `/`                                | Etapa atual e **Continuar**                                                                      | Senha local pré-selecionada, Muira opcional com campos extras, recusa do servidor com orientação para voltar                               |
 | Login `/`                                | E-mail e senha; atalhos de convite e recuperação como links                                      | Confirmação, recuperação, cadastro, CAPTCHA, erros                                                                                         |
 | Rota antes do setup                      | **Ir para o setup**                                                                              | —                                                                                                                                          |
@@ -208,6 +208,8 @@ Method", "Conceptual model" e o README do Rustrak.
 
 ## Histórico
 
+- 2026-12-31 — `/` com sessão e a volta do login (senha ou Muira) abrem
+  `/itens`; a conclusão do setup continua levando a `/projects`.
 - 2026-12-20 — Telas restantes no padrão aprovado: na issue, propriedades
   salvam ao mudar (sem botões "Salvar"), atividade em linhas compactas com
   avatar e nome (sem UUID), comentários sem texto técnico, edição recolhida em

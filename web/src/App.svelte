@@ -140,8 +140,8 @@
       await getCurrentSession(controller.signal);
       if (controller.signal.aborted) return;
       if (homePage) {
-        // Signed in, the entry page has nothing left to do: open the work.
-        globalThis.location.replace('/projects');
+        // Signed in, the entry page has nothing left to do: open the person's own work.
+        globalThis.location.replace('/itens');
         return;
       }
       session = 'signed_in';
