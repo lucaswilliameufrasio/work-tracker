@@ -139,6 +139,11 @@ try {
           .getByRole('paragraph')
           .filter({ hasText: 'Limite de requisições simultâneas da API:' }),
       ).toHaveText(/^Limite de requisições simultâneas da API:\s+12$/);
+      // Chromium refuses a screenshot of a page that has not painted yet, and
+      // text can be in the document before that (microsoft/playwright#44327).
+      await page.waitForFunction(
+        () => globalThis.performance.getEntriesByType('paint').length > 0,
+      );
       await page.screenshot({
         path: join(configuration.artifacts, 'gestao.png'),
         fullPage: true,
