@@ -250,10 +250,9 @@
     const projectId = view.data.issue.project_id;
     const actorId = view.data.actorId;
     const signal = peopleOperation.signal;
-    for (const event of view.data.history.data) {
-      const userId = event.actor_user_id;
-      if (peopleRequested[userId]) {
-        continue;
+    const requestPerson = (userId: string | null) => {
+      if (userId === null || peopleRequested[userId]) {
+        return;
       }
       peopleRequested[userId] = true;
       getProjectMember(projectId, userId, actorId, signal).then(
@@ -268,6 +267,13 @@
           }
         },
       );
+    };
+    for (const event of view.data.history.data) {
+      requestPerson(event.actor_user_id);
+      if (event.change?.field === 'assignee_user_id') {
+        requestPerson(event.change.before);
+        requestPerson(event.change.after);
+      }
     }
   });
 
@@ -1586,10 +1592,12 @@
                               m.no_due_date({}, { locale: $locale })}
                           {:else}
                             {m.assignee_2({}, { locale: $locale })}
-                            {event.change.before ??
-                              m.unassigned_2({}, { locale: $locale })} →
-                            {event.change.after ??
-                              m.unassigned_2({}, { locale: $locale })}
+                            {event.change.before === null
+                              ? m.unassigned_2({}, { locale: $locale })
+                              : personName(event.change.before)} →
+                            {event.change.after === null
+                              ? m.unassigned_2({}, { locale: $locale })
+                              : personName(event.change.after)}
                           {/if}
                         </span>{/if}</span
                     ><time datetime={event.occurred_at}
