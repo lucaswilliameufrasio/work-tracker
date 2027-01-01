@@ -42,7 +42,9 @@ async function installation(
       return;
     }
     if (path === '/api/v1/me/issues') {
-      await route.fulfill({ json: { data: [], has_more: false } });
+      await route.fulfill({
+        json: { data: [], has_more: false, today: '2026-10-24' },
+      });
       return;
     }
     await route.fulfill({

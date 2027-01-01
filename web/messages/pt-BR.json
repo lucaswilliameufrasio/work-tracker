@@ -424,6 +424,7 @@
   "more_cross_project_results": "Mais resultados entre projetos",
   "more_issue_types": "Mais tipos de issue",
   "more_items_loaded": "Itens carregados: {count}.",
+  "due_today_heading": "Vence hoje ({count})",
   "move_all_these_issues_to": "Mover todas essas issues para",
   "move_card": "Movimentar",
   "move_confirmed_for": "Movimento de {issueKey} confirmado.",

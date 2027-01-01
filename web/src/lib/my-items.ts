@@ -19,6 +19,8 @@ const summaryFields = [
   'updated_at',
 ] as const;
 
+const calendarDate = /^\d{4}-\d{2}-\d{2}$/;
+
 function decimal(value: unknown): string {
   if (
     typeof value !== 'string' ||
@@ -63,7 +65,7 @@ function summary(item: Record<string, unknown>): IssueSummary {
   const dueDate = item.due_date;
   if (
     dueDate !== undefined &&
-    (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate))
+    (typeof dueDate !== 'string' || !calendarDate.test(dueDate))
   ) {
     return invalid();
   }
@@ -90,12 +92,17 @@ function summary(item: Record<string, unknown>): IssueSummary {
   };
 }
 
+/** A `/me/issues` page plus the organization's current day. */
+export type AssignedIssuePage = IssuePage<IssueSummary> & { today: string };
+
 export function parseAssignedIssuePage(
   value: unknown,
   pageSize: number,
-): IssuePage<IssueSummary> {
-  const item = fields(value, ['data', 'has_more', 'next_cursor']);
+): AssignedIssuePage {
+  const item = fields(value, ['data', 'has_more', 'next_cursor', 'today']);
   if (
+    typeof item.today !== 'string' ||
+    !calendarDate.test(item.today) ||
     !Array.isArray(item.data) ||
     item.data.length > pageSize ||
     typeof item.has_more !== 'boolean' ||
@@ -111,13 +118,14 @@ export function parseAssignedIssuePage(
     data,
     has_more: item.has_more,
     ...(item.has_more ? { next_cursor: item.next_cursor as string } : {}),
+    today: item.today,
   };
 }
 
 export async function listAssignedIssues(
   signal: AbortSignal,
   cursor?: string,
-): Promise<IssuePage<IssueSummary>> {
+): Promise<AssignedIssuePage> {
   const query = new URLSearchParams({ page_size: '50' });
   if (cursor !== undefined) {
     query.set('cursor', cursor);

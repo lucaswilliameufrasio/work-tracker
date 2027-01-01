@@ -5,6 +5,8 @@ const statusId = '019a0000-0000-7000-8000-000000000002';
 const issueTypeId = '019a0000-0000-7000-8000-000000000003';
 const actorId = '019a0000-0000-7000-8000-000000000004';
 const now = '2026-10-24T10:00:00.000000000Z';
+// Today in the organization timezone, as /me/issues reports it.
+const today = '2026-10-24';
 
 function issueId(number: number): string {
   return `019a0000-0000-7000-8000-${String(number).padStart(12, '0')}`;
@@ -40,6 +42,7 @@ const firstPage = {
   data: Array.from({ length: 50 }, (_, index) => issue(index + 1)),
   has_more: true,
   next_cursor: boundary(50),
+  today,
 };
 
 function apiError(code: string): Record<string, unknown> {
@@ -53,7 +56,7 @@ function apiError(code: string): Record<string, unknown> {
 }
 
 // The second page repeats item 50 to prove the screen does not show it twice.
-const lastPage = { data: [issue(50), issue(51)], has_more: false };
+const lastPage = { data: [issue(50), issue(51)], has_more: false, today };
 
 async function mockApi(
   page: Page,
@@ -212,7 +215,7 @@ test('shows the sign-in message when the session expires while loading more', as
 test('shows no load-more button on the last page', async ({ page }) => {
   const requests = await mockApi(page, async (route) => {
     await route.fulfill({
-      json: { data: [issue(1), issue(2)], has_more: false },
+      json: { data: [issue(1), issue(2)], has_more: false, today },
     });
   });
 
@@ -263,6 +266,7 @@ test('marks overdue items next to their due date', async ({ page }) => {
           { ...issue(3), is_overdue: false },
         ],
         has_more: false,
+        today,
       },
     });
   });
@@ -290,4 +294,157 @@ test('marks overdue items next to their due date', async ({ page }) => {
 
   await expect(items.nth(2)).not.toContainText('Prazo');
   await expect(items.nth(2)).not.toContainText('Atrasada');
+});
+
+function dueTodaySection(page: Page) {
+  return page.getByRole('region', { name: /^Vence hoje/ });
+}
+
+// The normal list sits directly in <main>; the group's list is in a section.
+function otherLinks(page: Page) {
+  return page.locator('main > ul > li > a');
+}
+
+test('groups items due today above the rest of the list', async ({ page }) => {
+  await mockApi(page, async (route) => {
+    await route.fulfill({
+      json: {
+        data: [
+          { ...issue(1), due_date: '2026-10-24' },
+          { ...issue(2), due_date: '2026-10-25' },
+          issue(3),
+        ],
+        has_more: false,
+        today,
+      },
+    });
+  });
+
+  await page.goto('/itens');
+  const section = dueTodaySection(page);
+  await expect(
+    section.getByRole('heading', { name: 'Vence hoje (1)' }),
+  ).toBeVisible();
+  await expect(section.locator('li > a')).toHaveText(['DEV-1']);
+  await expect(otherLinks(page)).toHaveText(['DEV-2', 'DEV-3']);
+
+  // The group must visibly end: a thin rule and clearly more space than
+  // between its own items, so the normal list does not read as part of it.
+  await expect(section).not.toHaveCSS('border-bottom-width', '0px');
+  const itemGap = Number.parseFloat(
+    await section
+      .locator('ul')
+      .evaluate((list) => getComputedStyle(list).rowGap),
+  );
+  const lastToday = await section.locator('li').last().boundingBox();
+  const firstOther = await page.locator('main > ul > li').first().boundingBox();
+  expect(lastToday).not.toBeNull();
+  expect(firstOther).not.toBeNull();
+  const separation = firstOther!.y - (lastToday!.y + lastToday!.height);
+  expect(separation).toBeGreaterThanOrEqual(itemGap + 24);
+});
+
+test('counts every item due today and shows the group first', async ({
+  page,
+}) => {
+  await mockApi(page, async (route) => {
+    await route.fulfill({
+      json: {
+        data: [
+          { ...issue(1), due_date: '2026-10-24' },
+          { ...issue(2), due_date: '2026-10-24' },
+          { ...issue(3), due_date: '2026-11-02' },
+        ],
+        has_more: false,
+        today,
+      },
+    });
+  });
+
+  await page.goto('/itens');
+  await expect(
+    page.getByRole('heading', { name: 'Vence hoje (2)' }),
+  ).toBeVisible();
+  await expect(dueTodaySection(page).locator('li > a')).toHaveText([
+    'DEV-1',
+    'DEV-2',
+  ]);
+  // Document order: the group comes before the normal list.
+  await expect(itemLinks(page)).toHaveText(['DEV-1', 'DEV-2', 'DEV-3']);
+});
+
+test('shows no due-today group when nothing is due today', async ({ page }) => {
+  await mockApi(page, async (route) => {
+    await route.fulfill({
+      json: {
+        data: [{ ...issue(1), due_date: '2026-10-25' }, issue(2)],
+        has_more: false,
+        today,
+      },
+    });
+  });
+
+  await page.goto('/itens');
+  await expect(itemLinks(page)).toHaveCount(2);
+  await expect(page.getByRole('heading', { name: /Vence hoje/ })).toHaveCount(
+    0,
+  );
+});
+
+test('uses the organization day, not the browser or UTC day', async ({
+  page,
+}) => {
+  // Already the 25th in UTC, still the 24th in the organization timezone.
+  await page.clock.setFixedTime(new Date('2026-10-25T01:30:00Z'));
+  await mockApi(page, async (route) => {
+    await route.fulfill({
+      json: {
+        data: [
+          { ...issue(1), due_date: '2026-10-24' },
+          { ...issue(2), due_date: '2026-10-25' },
+        ],
+        has_more: false,
+        today: '2026-10-24',
+      },
+    });
+  });
+
+  await page.goto('/itens');
+  await expect(
+    page.getByRole('heading', { name: 'Vence hoje (1)' }),
+  ).toBeVisible();
+  await expect(dueTodaySection(page).locator('li > a')).toHaveText(['DEV-1']);
+  await expect(otherLinks(page)).toHaveText(['DEV-2']);
+});
+
+test('adds items due today from a later page to the group', async ({
+  page,
+}) => {
+  await mockApi(page, async (route, cursor) => {
+    if (cursor === null) {
+      await route.fulfill({ json: firstPage });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        data: [{ ...issue(51), due_date: '2026-10-24' }],
+        has_more: false,
+        today,
+      },
+    });
+  });
+
+  await page.goto('/itens');
+  await expect(itemLinks(page)).toHaveCount(50);
+  await expect(page.getByRole('heading', { name: /Vence hoje/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole('button', { name: 'Carregar mais itens' }).click();
+
+  await expect(
+    page.getByRole('heading', { name: 'Vence hoje (1)' }),
+  ).toBeVisible();
+  await expect(dueTodaySection(page).locator('li > a')).toHaveText(['DEV-51']);
+  await expect(otherLinks(page)).toHaveCount(50);
+  await expect(page.getByRole('link', { name: 'DEV-51' })).toBeFocused();
 });

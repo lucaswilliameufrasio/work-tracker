@@ -424,6 +424,7 @@
   "more_cross_project_results": "More cross-project results",
   "more_issue_types": "More issue types",
   "more_items_loaded": "Items loaded: {count}.",
+  "due_today_heading": "Due today ({count})",
   "move_all_these_issues_to": "Move all these issues to",
   "move_card": "Move card",
   "move_confirmed_for": "Move confirmed for {issueKey}.",

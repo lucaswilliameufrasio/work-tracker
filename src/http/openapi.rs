@@ -73,7 +73,7 @@ pub fn browser_document() -> Value {
     paths.insert(
         "/api/v1/me/issues".into(),
         json!({
-            "get": operation("listAssignedIssues", Some("IssuePage"), assigned_query.clone(), assigned),
+            "get": operation("listAssignedIssues", Some("AssignedIssuePage"), assigned_query.clone(), assigned),
             "head": operation("listAssignedIssuesHead", None, assigned_query, assigned),
         }),
     );
@@ -587,6 +587,9 @@ pub fn browser_document() -> Value {
         .unwrap()["post"] = create;
     insert_admin_contract(&mut paths);
     insert_entry_contract(&mut paths);
+    let mut assigned_page = page("Issue");
+    assigned_page["properties"]["today"] = json!({"type": "string", "format": "date", "description": "Current calendar day in the organization timezone, the same day is_overdue is computed against."});
+    assigned_page["required"] = json!(["data", "has_more", "today"]);
     let mut document = json!({
         "openapi": "3.1.0",
         "info": {
@@ -618,6 +621,7 @@ pub fn browser_document() -> Value {
                     "created_at": timestamp.clone(), "updated_at": timestamp.clone()
                 }), &["id", "project_id", "issue_number", "issue_key", "issue_type_id", "status_id", "title", "creator_user_id", "priority", "is_overdue", "version", "created_at", "updated_at"]),
                 "IssuePage": page("Issue"),
+                "AssignedIssuePage": assigned_page,
                 "IssueTextReceipt": object(json!({"id": uuid.clone(), "project_id": uuid.clone(), "issue_number": decimal_i64(), "issue_key": {"type": "string"}, "result_version": decimal_i64(), "changed": {"type": "boolean"}}), &["id", "project_id", "issue_number", "issue_key", "result_version", "changed"]),
                 "IssuePriorityReceipt": object(json!({"id": uuid.clone(), "project_id": uuid.clone(), "issue_number": decimal_i64(), "issue_key": {"type": "string"}, "priority": {"type": "string", "enum": ["none", "low", "medium", "high", "urgent"]}, "result_version": decimal_i64(), "changed": {"type": "boolean"}}), &["id", "project_id", "issue_number", "issue_key", "priority", "result_version", "changed"]),
                 "IssueDueDateReceipt": object(json!({"id": uuid.clone(), "project_id": uuid.clone(), "issue_number": decimal_i64(), "issue_key": {"type": "string"}, "due_date": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]}, "result_version": decimal_i64(), "changed": {"type": "boolean"}}), &["id", "project_id", "issue_number", "issue_key", "due_date", "result_version", "changed"]),
