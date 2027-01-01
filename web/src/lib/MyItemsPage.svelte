@@ -160,7 +160,7 @@
     >
       {issue.issue_key}
     </a>
-    <span>{issue.title}</span>
+    <span class="title">{issue.title}</span>
     {#if issue.priority !== 'none'}
       <span class="chip" data-priority={issue.priority}
         >{priorities[issue.priority]}</span
@@ -286,6 +286,12 @@
   }
   li a {
     color: var(--primary);
+  }
+  /* A title with no spaces (a URL, say) wraps inside the row instead of
+     widening the page; a normal title still breaks only between words. */
+  .title {
+    overflow-wrap: anywhere;
+    min-width: 0;
   }
   /* A thin rule and extra space close the group, so the normal list below
      does not read as part of it. */
