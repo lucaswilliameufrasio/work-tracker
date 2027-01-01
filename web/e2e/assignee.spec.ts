@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const projectId = '019a0000-0000-7000-8000-000000000001';
 const issueId = '019a0000-0000-7000-8000-000000000002';
@@ -236,7 +236,7 @@ test('issue detail assigns an eligible member and clears assignment explicitly',
     page.locator(`[data-current-assignee="${memberId}"] [aria-hidden="true"]`),
   ).toHaveText('EM');
   await expect(
-    page.getByText(`Responsável: Sem responsável → ${memberId}`),
+    page.getByText('Responsável: Sem responsável → Eligible member'),
   ).toBeVisible();
 
   await picker.selectOption('');
@@ -245,7 +245,7 @@ test('issue detail assigns an eligible member and clears assignment explicitly',
   ).toBeVisible();
   await expect(page.locator('[data-current-assignee="none"]')).toBeVisible();
   await expect(
-    page.getByText(`Responsável: ${memberId} → Sem responsável`),
+    page.getByText('Responsável: Eligible member → Sem responsável'),
   ).toBeVisible();
   expect(mutationBodies).toEqual([
     { expected_version: '1', assignee_user_id: memberId },
@@ -255,3 +255,179 @@ test('issue detail assigns an eligible member and clears assignment explicitly',
   expect(mutationKeys[0]).not.toBe(mutationKeys[1]);
   expect(mutationKeys.every((key) => /^[0-9a-f-]{36}$/.test(key))).toBe(true);
 });
+
+const otherMemberId = '019a0000-0000-7000-8000-000000000011';
+const removedId = '019a0000-0000-7000-8000-000000000012';
+
+// History recorded before names were shown: the events carry only user ids.
+async function mockRecordedHistory(
+  page: Page,
+  locale: 'pt-BR' | 'en',
+): Promise<void> {
+  const change = (id: string, before: string | null, after: string | null) => ({
+    id,
+    project_id: projectId,
+    issue_id: issueId,
+    actor_user_id: actorId,
+    event_kind: 'issue.field_updated',
+    change: { field: 'assignee_user_id', before, after },
+    occurred_at: changedAt,
+  });
+  const member = (userId: string, displayName: string) => ({
+    user_id: userId,
+    display_name: displayName,
+    primary_email: 'private@example.test',
+    role: 'member',
+    can_be_assigned: true,
+  });
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const project = `/api/v1/projects/${projectId}`;
+    if (path === '/api/v1/setup/status') {
+      await route.fulfill({
+        json: { setup_required: false, login: 'puxiri', locale },
+      });
+      return;
+    }
+    if (path === '/api/v1/auth/session') {
+      await route.fulfill({
+        json: {
+          user_id: actorId,
+          session_id: actorId,
+          csrf_token: 'A'.repeat(43),
+        },
+      });
+      return;
+    }
+    if (path === `${project}/issues/1`) {
+      await route.fulfill({
+        json: {
+          id: issueId,
+          project_id: projectId,
+          issue_number: '1',
+          issue_key: 'DEV-1',
+          issue_type_id: issueTypeId,
+          status_id: statusId,
+          title: 'Recorded history fixture',
+          creator_user_id: actorId,
+          priority: 'none',
+          is_overdue: false,
+          version: '5',
+          created_at: now,
+          updated_at: changedAt,
+        },
+      });
+      return;
+    }
+    if (path === `${project}/issues/1/history`) {
+      await route.fulfill({
+        json: {
+          data: [
+            change('019a0000-0000-7000-8000-000000000021', null, memberId),
+            change(
+              '019a0000-0000-7000-8000-000000000022',
+              memberId,
+              otherMemberId,
+            ),
+            change('019a0000-0000-7000-8000-000000000023', otherMemberId, null),
+            change('019a0000-0000-7000-8000-000000000024', null, removedId),
+          ],
+          has_more: false,
+        },
+      });
+      return;
+    }
+    if (path === `${project}/statuses/${statusId}`) {
+      await route.fulfill({
+        json: {
+          id: statusId,
+          project_id: projectId,
+          name: 'Em andamento',
+          category: 'active',
+          position: '0',
+          board_visible: true,
+        },
+      });
+      return;
+    }
+    if (path === `${project}/issue-types/${issueTypeId}`) {
+      await route.fulfill({
+        json: { id: issueTypeId, project_id: projectId, name: 'Tarefa' },
+      });
+      return;
+    }
+    if (path === `${project}/capabilities`) {
+      await route.fulfill({
+        json: {
+          project_id: projectId,
+          can_create_issues: true,
+          can_update_issue_fields: false,
+          can_replace_issue_text: false,
+          can_move_issues: false,
+        },
+      });
+      return;
+    }
+    if (path === `${project}/members/${actorId}`) {
+      await route.fulfill({ json: member(actorId, 'Issue actor') });
+      return;
+    }
+    if (path === `${project}/members/${memberId}`) {
+      await route.fulfill({ json: member(memberId, 'Eligible member') });
+      return;
+    }
+    if (path === `${project}/members/${otherMemberId}`) {
+      await route.fulfill({ json: member(otherMemberId, 'Second member') });
+      return;
+    }
+    // The removed person's lookup answers with the generic not-found.
+    await route.fulfill({ status: 404, json: { code: 'not_found' } });
+  });
+}
+
+for (const { locale, label, unassigned, unknown, history } of [
+  {
+    locale: 'pt-BR' as const,
+    label: 'Responsável:',
+    unassigned: 'Sem responsável',
+    unknown: 'Pessoa sem perfil visível',
+    history: 'Histórico da issue',
+  },
+  {
+    locale: 'en' as const,
+    label: 'Assignee:',
+    unassigned: 'Unassigned',
+    unknown: 'Person without a visible profile',
+    history: 'Issue history',
+  },
+]) {
+  test(`issue history names the people in recorded assignee changes (${locale})`, async ({
+    page,
+  }) => {
+    await mockRecordedHistory(page, locale);
+    await page.goto(`/projects/${projectId}/issues/1`);
+
+    const list = page.getByRole('list', { name: history });
+    const rows = list.getByRole('listitem');
+    await expect(rows).toHaveCount(4);
+    await expect(rows.nth(0)).toContainText(
+      `${label} ${unassigned} → Eligible member`,
+    );
+    await expect(rows.nth(1)).toContainText(
+      `${label} Eligible member → Second member`,
+    );
+    await expect(rows.nth(2)).toContainText(
+      `${label} Second member → ${unassigned}`,
+    );
+    await expect(rows.nth(3)).toContainText(
+      `${label} ${unassigned} → ${unknown}`,
+    );
+    await expect(rows.nth(0)).toContainText('Issue actor');
+
+    const text = await list.innerText();
+    for (const id of [memberId, otherMemberId, removedId, actorId]) {
+      expect(text).not.toContain(id);
+    }
+    expect(text).not.toContain('private@example.test');
+  });
+}
