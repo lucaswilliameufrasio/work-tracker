@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { onDestroy } from 'svelte';
   import { getCurrentSession } from './sessions';
 
@@ -8,16 +10,16 @@
     filter,
   }: { project: string; issue?: string; filter?: string } = $props();
   type Label = { id: string; name: string; color: string; archived: boolean };
-  const palette = [
-    'gray',
-    'blue',
-    'green',
-    'yellow',
-    'orange',
-    'red',
-    'purple',
-    'pink',
-  ];
+  const palette = $derived({
+    gray: m.gray({}, { locale: $locale }),
+    blue: m.blue({}, { locale: $locale }),
+    green: m.green({}, { locale: $locale }),
+    yellow: m.yellow({}, { locale: $locale }),
+    orange: m.orange({}, { locale: $locale }),
+    red: m.red({}, { locale: $locale }),
+    purple: m.purple({}, { locale: $locale }),
+    pink: m.pink({}, { locale: $locale }),
+  });
   let labels = $state<Label[]>([]);
   let applied = $state<string[]>([]);
   let manage = $state(false);
@@ -55,7 +57,7 @@
     try {
       await refresh();
     } catch {
-      notice = 'Não foi possível carregar as labels.';
+      notice = m.could_not_load_the_labels({}, { locale: $locale });
     } finally {
       busy = false;
     }
@@ -79,10 +81,12 @@
       await refresh();
       editing = '';
       name = '';
-      notice = 'Alteração salva.';
+      notice = m.change_saved({}, { locale: $locale });
     } catch {
-      notice =
-        'Não foi possível confirmar a alteração. Atualize as labels antes de tentar novamente.';
+      notice = m.could_not_confirm_the_change_refresh_labels(
+        {},
+        { locale: $locale },
+      );
     } finally {
       busy = false;
     }
@@ -94,23 +98,31 @@
     if (event.currentTarget.open && !loaded) void load();
   }}
 >
-  <summary>Labels do projeto</summary>
-  {#if busy}<p role="status">Carregando…</p>{/if}
+  <summary>{m.project_labels({}, { locale: $locale })}</summary>
+  {#if busy}<p role="status">{m.loading({}, { locale: $locale })}</p>{/if}
   {#if notice}<p role="status">{notice}</p>
-    <button disabled={busy} onclick={load}>Atualizar labels</button>{/if}
+    <button disabled={busy} onclick={load}
+      >{m.refresh_labels({}, { locale: $locale })}</button
+    >{/if}
   {#if loaded}
     {#if !issue && filter}<a href={`/projects/${project}/board`}
-        >Limpar filtro de label</a
+        >{m.clear_label_filter({}, { locale: $locale })}</a
       >{/if}
-    {#if !labels.length}<p>Nenhuma label cadastrada.</p>{/if}
+    {#if !labels.length}<p>
+        {m.no_labels_configured({}, { locale: $locale })}
+      </p>{/if}
     <ul>
       {#each labels as label (label.id)}
         {#if !label.archived || applied.includes(label.id) || manage || filter === label.id}
           <li>
-            <span>{label.name}{label.archived ? ' (arquivada)' : ''}</span>
+            <span
+              >{label.name}{label.archived
+                ? m.archived_3({}, { locale: $locale })
+                : ''}</span
+            >
             {#if !issue}
               <a href={`/projects/${project}/board?label_id=${label.id}`}
-                >Filtrar quadro por {label.name}</a
+                >{m.filter_board_by({}, { locale: $locale })} {label.name}</a
               >
             {:else if assign && (!label.archived || applied.includes(label.id))}
               <button
@@ -121,11 +133,13 @@
                     applied: !applied.includes(label.id),
                   })}
               >
-                {applied.includes(label.id) ? 'Remover' : 'Aplicar'}
+                {applied.includes(label.id)
+                  ? m.remove({}, { locale: $locale })
+                  : m.apply({}, { locale: $locale })}
                 {label.name}
               </button>
             {:else if applied.includes(label.id)}
-              · aplicada{/if}
+              {m.applied({}, { locale: $locale })}{/if}
             {#if manage && !issue}
               <button
                 disabled={busy}
@@ -133,7 +147,7 @@
                   editing = label.id;
                   name = label.name;
                   color = label.color;
-                }}>Editar {label.name}</button
+                }}>{m.edit({}, { locale: $locale })} {label.name}</button
               >
               <button
                 disabled={busy}
@@ -143,7 +157,10 @@
                     color: label.color,
                     archived: !label.archived,
                   })}
-                >{label.archived ? 'Reativar' : 'Arquivar'} {label.name}</button
+                >{label.archived
+                  ? m.reactivate({}, { locale: $locale })
+                  : m.archive({}, { locale: $locale })}
+                {label.name}</button
               >
             {/if}
           </li>
@@ -165,28 +182,28 @@
         }}
       >
         <label
-          >Nome da label <input
-            bind:value={name}
-            required
-            maxlength="64"
-          /></label
+          >{m.label_name({}, { locale: $locale })}
+          <input bind:value={name} required maxlength="64" /></label
         >
         <label
-          >Cor <select bind:value={color}
-            >{#each palette as option (option)}<option value={option}
-                >{option}</option
+          >{m.color({}, { locale: $locale })}
+          <select bind:value={color}
+            >{#each Object.entries(palette) as [value, label] (value)}<option
+                {value}>{label}</option
               >{/each}</select
           ></label
         >
         <button disabled={busy}
-          >{editing ? 'Salvar label' : 'Criar label'}</button
+          >{editing
+            ? m.save_label({}, { locale: $locale })
+            : m.create_label({}, { locale: $locale })}</button
         >
         {#if editing}<button
             type="button"
             onclick={() => {
               editing = '';
               name = '';
-            }}>Cancelar</button
+            }}>{m.cancel({}, { locale: $locale })}</button
           >{/if}
       </form>
     {/if}

@@ -161,12 +161,9 @@ test('issue detail updates priority through the versioned one-field command', as
   });
 
   await page.goto(`/projects/${projectId}/issues/1`);
-  await expect(
-    page.getByRole('heading', { name: 'Leitura da issue' }),
-  ).toBeVisible();
+  await expect(page.locator('[data-issue-detail]')).toBeVisible();
   await expect(page.getByText('Priority fixture')).toBeVisible();
   await page.getByLabel('Prioridade', { exact: true }).selectOption('high');
-  await page.getByRole('button', { name: 'Salvar prioridade' }).click();
   await expect(
     page.getByText('Prioridade alterada para Alta.', { exact: true }),
   ).toBeVisible();

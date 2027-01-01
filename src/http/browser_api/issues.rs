@@ -220,11 +220,23 @@ async fn list_assigned(
     for issue in page.items {
         data.push(ListedIssue::try_from(issue).map_err(|error| read_error(error.into()))?);
     }
-    Ok(no_store(Page {
+    Ok(no_store(AssignedPage {
         data,
         has_more: page.next_cursor.is_some(),
         next_cursor: page.next_cursor.map(|cursor| cursor.encode()),
+        today: page.today.format("%Y-%m-%d").to_string(),
     }))
+}
+
+/// `/me/issues` page: the generic page plus the organization's current day,
+/// so the browser can group items due today without trusting its own clock.
+#[derive(Serialize)]
+struct AssignedPage {
+    data: Vec<ListedIssue>,
+    has_more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_cursor: Option<String>,
+    today: String,
 }
 
 async fn list(

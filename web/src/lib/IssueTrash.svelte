@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { onDestroy } from 'svelte';
   import {
     loadFields,
@@ -55,7 +57,7 @@
       }
       loaded = true;
     } catch {
-      notice = 'Não foi possível carregar a lixeira.';
+      notice = m.could_not_load_the_trash({}, { locale: $locale });
     } finally {
       busy = false;
     }
@@ -83,8 +85,10 @@
         `/projects/${project}/issues${action === 'purge' ? '' : `/${issue}`}`,
       );
     } catch {
-      notice =
-        'Não foi possível confirmar a alteração. Recarregue a issue e verifique os campos obrigatórios.';
+      notice = m.could_not_confirm_the_change_reload_the(
+        {},
+        { locale: $locale },
+      );
     } finally {
       busy = false;
     }
@@ -96,11 +100,13 @@
     if (e.currentTarget.open && !loaded) void load();
   }}
 >
-  <summary>Lixeira do projeto</summary>
+  <summary>{m.project_trash({}, { locale: $locale })}</summary>
   {#if notice}<p role="alert">{notice}</p>{/if}
-  {#if busy}<p role="status">Carregando…</p>{/if}
+  {#if busy}<p role="status">{m.loading({}, { locale: $locale })}</p>{/if}
   {#if loaded && !issue}
-    {#if !items.length}<p>A lixeira está vazia.</p>{/if}
+    {#if !items.length}<p>
+        {m.the_trash_is_empty({}, { locale: $locale })}
+      </p>{/if}
     <ul>
       {#each items as item (item.issue_number)}<li>
           <a href={`/projects/${project}/issues/${item.issue_number}`}
@@ -121,26 +127,33 @@
           bind:values
           strict={openIssue}
         />
-        <button disabled={busy}>Restaurar issue</button>
+        <button disabled={busy}
+          >{m.restore_issue({}, { locale: $locale })}</button
+        >
       </form>
       {#if catalog.manage}
         {#if confirmPurge}
-          <p>Excluir permanentemente esta issue e seus comentários?</p>
+          <p>
+            {m.permanently_delete_this_issue_and_its_comments(
+              {},
+              { locale: $locale },
+            )}
+          </p>
           <button disabled={busy} onclick={() => change('purge')}
-            >Confirmar exclusão permanente</button
+            >{m.confirm_permanent_deletion({}, { locale: $locale })}</button
           >
           <button disabled={busy} onclick={() => (confirmPurge = false)}
-            >Cancelar</button
+            >{m.cancel({}, { locale: $locale })}</button
           >
         {:else}<button onclick={() => (confirmPurge = true)}
-            >Excluir permanentemente</button
+            >{m.delete_permanently({}, { locale: $locale })}</button
           >{/if}
       {/if}
     {:else}<button disabled={busy} onclick={() => change('trash')}
-        >Enviar para a lixeira</button
+        >{m.move_to_trash({}, { locale: $locale })}</button
       >{/if}
   {/if}
   {#if !issue || !loaded}<button disabled={busy} onclick={load}
-      >Atualizar lixeira</button
+      >{m.refresh_trash({}, { locale: $locale })}</button
     >{/if}
 </details>

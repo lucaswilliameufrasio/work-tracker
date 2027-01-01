@@ -1,16 +1,25 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { onDestroy } from 'svelte';
   import FieldInputs from './FieldInputs.svelte';
   import {
     loadFields,
     putFields,
-    kinds,
     type Catalog,
     type Field,
     type FieldKind,
     type Choice,
     type Values,
   } from './custom-fields';
+  const kinds: Record<FieldKind, string> = $derived({
+    text: m.text({}, { locale: $locale }),
+    integer: m.integer({}, { locale: $locale }),
+    date: m.date({}, { locale: $locale }),
+    boolean: m.yes_or_no({}, { locale: $locale }),
+    single_choice: m.single_choice({}, { locale: $locale }),
+    multiple_choice: m.multiple_choice({}, { locale: $locale }),
+  });
   let { project, issue }: { project: string; issue?: string } = $props();
   let strict = $state(false);
   let catalog = $state<Catalog | null>(null);
@@ -51,8 +60,10 @@
     try {
       await action();
     } catch {
-      message =
-        'Não foi possível confirmar a alteração. Verifique os valores e atualize os campos.';
+      message = m.could_not_confirm_the_change_check_the(
+        {},
+        { locale: $locale },
+      );
     } finally {
       busy = false;
     }
@@ -82,7 +93,7 @@
     );
     edit(null);
     await refresh();
-    message = 'Campo salvo.';
+    message = m.field_saved({}, { locale: $locale });
   }
   async function saveValues() {
     const active = Object.fromEntries(
@@ -96,11 +107,13 @@
       controller.signal,
     );
     await refresh();
-    message = 'Valores salvos.';
+    message = m.values_saved({}, { locale: $locale });
   }
   function render(field: Field) {
     const v = values[field.id];
-    if (v === null || v === undefined) return 'Não definido';
+    if (v === null || v === undefined) {
+      return m.not_set({}, { locale: $locale });
+    }
     if (field.kind.endsWith('choice')) {
       const ids = Array.isArray(v) ? v : [v];
       return field.options
@@ -108,7 +121,9 @@
         .map((o) => o.name)
         .join(', ');
     }
-    if (typeof v === 'boolean') return v ? 'Sim' : 'Não';
+    if (typeof v === 'boolean') {
+      return v ? m.yes({}, { locale: $locale }) : m.no({}, { locale: $locale });
+    }
     return String(v);
   }
 </script>
@@ -118,20 +133,23 @@
     if (e.currentTarget.open && !catalog) void run(refresh);
   }}
 >
-  <summary>Campos customizados</summary>
+  <summary>{m.custom_fields({}, { locale: $locale })}</summary>
   {#if message}<p role="status">{message}</p>{/if}
-  {#if busy}<p role="status">Carregando…</p>{/if}
+  {#if busy}<p role="status">{m.loading({}, { locale: $locale })}</p>{/if}
   {#if catalog}
-    {#if !catalog.fields.length}<p>Nenhum campo cadastrado.</p>{/if}
+    {#if !catalog.fields.length}<p>
+        {m.no_fields_configured({}, { locale: $locale })}
+      </p>{/if}
     {#each catalog.fields as field (field.id)}
       {#if !field.archived || values[field.id] !== undefined || catalog.manage}
         <p>
-          {field.name}{field.archived ? ' (arquivado)' : ''}: {issue
-            ? render(field)
-            : kinds[field.kind]}
+          {field.name}{field.archived
+            ? m.archived_2({}, { locale: $locale })
+            : ''}: {issue ? render(field) : kinds[field.kind]}
           {#if catalog.manage && !issue}<button
               disabled={busy}
-              onclick={() => edit(field)}>Editar {field.name}</button
+              onclick={() => edit(field)}
+              >{m.edit({}, { locale: $locale })} {field.name}</button
             >{/if}
         </p>
       {/if}
@@ -144,7 +162,8 @@
         }}
       >
         <FieldInputs fields={catalog.fields} bind:values {strict} />
-        <button disabled={busy}>Salvar valores</button>
+        <button disabled={busy}>{m.save_values({}, { locale: $locale })}</button
+        >
       </form>
     {:else if !issue && catalog.manage}
       <form
@@ -154,41 +173,46 @@
         }}
       >
         <label
-          >Nome do campo <input
-            required
-            maxlength="80"
-            bind:value={name}
-          /></label
+          >{m.field_name({}, { locale: $locale })}
+          <input required maxlength="80" bind:value={name} /></label
         >
         <label
-          >Tipo do campo <select disabled={!!editing} bind:value={kind}
+          >{m.field_type({}, { locale: $locale })}
+          <select disabled={!!editing} bind:value={kind}
             >{#each Object.entries(kinds) as [key, label] (key)}<option
                 value={key}>{label}</option
               >{/each}</select
           ></label
         >
         <label
-          ><input type="checkbox" bind:checked={required} />Obrigatório em
-          issues abertas</label
+          ><input
+            type="checkbox"
+            bind:checked={required}
+          />{m.required_for_open_issues({}, { locale: $locale })}</label
         >
         <label
-          ><input type="checkbox" bind:checked={visible} />Mostrar no card</label
+          ><input type="checkbox" bind:checked={visible} />{m.show_on_card(
+            {},
+            { locale: $locale },
+          )}</label
         >
         {#if editing}<label
-            ><input type="checkbox" bind:checked={archived} />Arquivar campo</label
+            ><input type="checkbox" bind:checked={archived} />{m.archive_field(
+              {},
+              { locale: $locale },
+            )}</label
           >{/if}
         {#if kind.endsWith('choice')}
           {#each options as option (option.id)}
             <label
-              >Nome da opção <input
-                required
-                maxlength="80"
-                bind:value={option.name}
-              /></label
+              >{m.option_name({}, { locale: $locale })}
+              <input required maxlength="80" bind:value={option.name} /></label
             >
             <label
-              ><input type="checkbox" bind:checked={option.archived} />Arquivar
-              opção</label
+              ><input
+                type="checkbox"
+                bind:checked={option.archived}
+              />{m.archive_option({}, { locale: $locale })}</label
             >
           {/each}
           <button
@@ -198,17 +222,21 @@
                 id: globalThis.crypto.randomUUID(),
                 name: '',
                 archived: false,
-              })}>Adicionar opção</button
+              })}>{m.add_option({}, { locale: $locale })}</button
           >
         {/if}
         <button disabled={busy}
-          >{editing ? 'Salvar campo' : 'Criar campo'}</button
+          >{editing
+            ? m.save_field({}, { locale: $locale })
+            : m.create_field({}, { locale: $locale })}</button
         >
         {#if editing}<button type="button" onclick={() => edit(null)}
-            >Cancelar edição</button
+            >{m.cancel_editing({}, { locale: $locale })}</button
           >{/if}
       </form>
     {/if}
   {/if}
-  <button disabled={busy} onclick={() => run(refresh)}>Atualizar campos</button>
+  <button disabled={busy} onclick={() => run(refresh)}
+    >{m.refresh_fields({}, { locale: $locale })}</button
+  >
 </details>

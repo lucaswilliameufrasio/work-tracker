@@ -236,9 +236,7 @@ test('project search paginates, opens detail, and returns to the same query and 
   await page
     .getByRole('link', { name: /DEV-21 Search result twenty one/ })
     .click();
-  await expect(
-    page.getByRole('heading', { name: 'Leitura da issue' }),
-  ).toBeVisible();
+  await expect(page.locator('[data-issue-detail]')).toBeVisible();
   await expect(page.getByText('Private result description')).toBeVisible();
   const detailReturn = new URLSearchParams({
     from_q: query,

@@ -3,14 +3,6 @@ export type CustomValue = string | boolean | string[] | null;
 export type Values = Record<string, CustomValue>;
 export type FieldKind =
   'text' | 'integer' | 'date' | 'boolean' | 'single_choice' | 'multiple_choice';
-export const kinds: Record<FieldKind, string> = {
-  text: 'Texto',
-  integer: 'Inteiro',
-  date: 'Data',
-  boolean: 'Sim ou não',
-  single_choice: 'Opção única',
-  multiple_choice: 'Múltipla escolha',
-};
 export type Choice = { id: string; name: string; archived: boolean };
 export type Field = {
   id: string;

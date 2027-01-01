@@ -103,7 +103,7 @@ pub async fn seed(db: &Database, key_path: &Path) -> WorkItem {
             .finish_muira_callback(&state(&setup.url), &identity(), now)
             .await
             .unwrap(),
-        MuiraLoginOutcome::Session(_)
+        MuiraLoginOutcome::SetupSession(_)
     ));
     let owner: String = sqlx::query_scalar("SELECT user_id FROM installation_admins")
         .fetch_one(db.pool())
@@ -238,7 +238,7 @@ pub async fn verify(db: Arc<Database>, key_path: &Path, item: WorkItem) {
         .await
         .unwrap();
     assert_eq!(response.status(), axum::http::StatusCode::SEE_OTHER);
-    assert_eq!(response.headers()["location"], format!("{ORIGIN}/projects"));
+    assert_eq!(response.headers()["location"], format!("{ORIGIN}/itens"));
     assert!(
         response
             .headers()

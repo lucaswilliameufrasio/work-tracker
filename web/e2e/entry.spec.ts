@@ -60,7 +60,7 @@ test('signing in with a six-digit authenticator code sends it', async ({
   await expect(code).toHaveAttribute('pattern', '[0-9]{6}');
   await code.fill('123456');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page).toHaveURL('/projects');
+  await expect(page).toHaveURL('/itens');
   expect(state.logins).toHaveLength(1);
   expect(state.logins[0]).toMatchObject({ totp: '123456' });
 });

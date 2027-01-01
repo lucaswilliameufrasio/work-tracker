@@ -69,11 +69,11 @@ pub fn browser_document() -> Value {
         json!({"name": "page_size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}),
         json!({"name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "Exclusive keyset. Order is due date ascending, dates that are absent last, then updated_at descending, then issue id descending."}),
     ];
-    let assigned = "Issues whose current assignee is the signed-in person and whose project that person can still read. Archived projects and trashed issues are omitted. Creating or commenting on an issue does not put it here.";
+    let assigned = "Issues whose current assignee is the signed-in person and whose project that person can still read. Only issues whose status is in the backlog or active category are listed; done and canceled issues are omitted, as are archived projects and trashed issues. Creating or commenting on an issue does not put it here.";
     paths.insert(
         "/api/v1/me/issues".into(),
         json!({
-            "get": operation("listAssignedIssues", Some("IssuePage"), assigned_query.clone(), assigned),
+            "get": operation("listAssignedIssues", Some("AssignedIssuePage"), assigned_query.clone(), assigned),
             "head": operation("listAssignedIssuesHead", None, assigned_query, assigned),
         }),
     );
@@ -587,6 +587,9 @@ pub fn browser_document() -> Value {
         .unwrap()["post"] = create;
     insert_admin_contract(&mut paths);
     insert_entry_contract(&mut paths);
+    let mut assigned_page = page("Issue");
+    assigned_page["properties"]["today"] = json!({"type": "string", "format": "date", "description": "Current calendar day in the organization timezone, the same day is_overdue is computed against."});
+    assigned_page["required"] = json!(["data", "has_more", "today"]);
     let mut document = json!({
         "openapi": "3.1.0",
         "info": {
@@ -618,6 +621,7 @@ pub fn browser_document() -> Value {
                     "created_at": timestamp.clone(), "updated_at": timestamp.clone()
                 }), &["id", "project_id", "issue_number", "issue_key", "issue_type_id", "status_id", "title", "creator_user_id", "priority", "is_overdue", "version", "created_at", "updated_at"]),
                 "IssuePage": page("Issue"),
+                "AssignedIssuePage": assigned_page,
                 "IssueTextReceipt": object(json!({"id": uuid.clone(), "project_id": uuid.clone(), "issue_number": decimal_i64(), "issue_key": {"type": "string"}, "result_version": decimal_i64(), "changed": {"type": "boolean"}}), &["id", "project_id", "issue_number", "issue_key", "result_version", "changed"]),
                 "IssuePriorityReceipt": object(json!({"id": uuid.clone(), "project_id": uuid.clone(), "issue_number": decimal_i64(), "issue_key": {"type": "string"}, "priority": {"type": "string", "enum": ["none", "low", "medium", "high", "urgent"]}, "result_version": decimal_i64(), "changed": {"type": "boolean"}}), &["id", "project_id", "issue_number", "issue_key", "priority", "result_version", "changed"]),
                 "IssueDueDateReceipt": object(json!({"id": uuid.clone(), "project_id": uuid.clone(), "issue_number": decimal_i64(), "issue_key": {"type": "string"}, "due_date": {"anyOf": [{"type": "string", "format": "date"}, {"type": "null"}]}, "result_version": decimal_i64(), "changed": {"type": "boolean"}}), &["id", "project_id", "issue_number", "issue_key", "due_date", "result_version", "changed"]),
@@ -895,6 +899,7 @@ pub fn browser_document() -> Value {
         json!({"signup_captcha":object(json!({"provider":{"type":"string","enum":["turnstile","hcaptcha","recaptcha_v2"]},"sitekey":{"type":"string"},"language":{"type":"string","enum":["pt-BR","en"]}}),&["provider","sitekey","language"]),"setup_required": {"type": "boolean"},"open_registration":{"type":"boolean"}, "invitations_enabled":{"type":"boolean"},"login": {"type": "string", "enum": ["puxiri", "muira"]}}),
         &["setup_required"],
     );
+    document["components"]["schemas"]["InstallationStatus"]["properties"]["locale"] = json!({"type": "string", "enum": ["pt-BR", "en"], "description": "Interface language of the initialized organization."});
     document["components"]["schemas"]["MuiraAuthorization"] = object(
         json!({"authorization_url": {"type": "string", "format": "uri"}}),
         &["authorization_url"],
@@ -1398,14 +1403,14 @@ fn insert_entry_contract(paths: &mut serde_json::Map<String, Value>) {
     paths.insert("/api/v1/auth/puxiri/register".into(),json!({"post":anonymous_mutation("registerPuxiri","CurrentSession","Create an account and session using a pending invitation on a password installation.",object(json!({"display_name":{"type":"string","minLength":1,"maxLength":120},"token":{"type":"string","minLength":43,"maxLength":43},"password":{"type":"string","minLength":10}}),&["display_name","token","password"]))}));
     let mut callback = json!({
         "operationId": "completeMuiraLogin",
-        "description": "Top-level return from Muira. The state query must match the __Host-puxiri_muira cookie. HEAD is rejected before the authorization code is exchanged. Success sets the Puxiri session cookie and redirects to /projects. A verified person without a membership or a matching invitation is redirected to /convite and no account or session is stored. A Muira token is not accepted on any other Puxiri route.",
+        "description": "Top-level return from Muira. The state query must match the __Host-puxiri_muira cookie. HEAD is rejected before the authorization code is exchanged. Success sets the Puxiri session cookie and redirects to /itens after a sign-in, or to /projects after the owner finishes setup. A verified person without a membership or a matching invitation is redirected to /convite and no account or session is stored. A Muira token is not accepted on any other Puxiri route.",
         "security": [],
         "parameters": [
             {"name": "code", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 1024}},
             {"name": "state", "in": "query", "required": true, "schema": {"type": "string", "minLength": 43, "maxLength": 43}}
         ],
         "responses": {
-            "303": {"description": "Browser redirect. Location is /projects, /convite, or /?erro=identidade|setup|login|indisponivel.", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}, "Location": {"schema": {"type": "string"}}}},
+            "303": {"description": "Browser redirect. Location is /itens, /projects, /convite, or /?erro=identidade|setup|login|indisponivel.", "headers": {"Cache-Control": {"schema": {"type": "string", "const": "no-store"}}, "Location": {"schema": {"type": "string"}}}},
             "400": error_response("malformed_request: duplicate, unknown, or malformed callback query", true),
             "403": error_response("request_origin_denied: host or fetch metadata rejected. HEAD is method_not_allowed before exchange.", true),
             "405": error_response("method_not_allowed: HEAD does not exchange the code", true)

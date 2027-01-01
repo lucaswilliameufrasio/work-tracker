@@ -291,7 +291,7 @@ async fn muira_setup_login_requires_membership_or_an_invitation() {
         .await
         .unwrap()
     {
-        MuiraLoginOutcome::Session(session) => session,
+        MuiraLoginOutcome::SetupSession(session) => session,
         _ => panic!("owner setup must issue a session"),
     };
     assert_eq!(session.token.expose().len(), 43);

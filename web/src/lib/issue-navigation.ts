@@ -1,3 +1,6 @@
+import { get } from 'svelte/store';
+import { locale } from './locale';
+import { m } from '../paraglide/messages.js';
 import { invalid, uuid } from './issue-transport.ts';
 import {
   getProjectPage,
@@ -541,7 +544,7 @@ async function loadAssigneeChoices(
         if (error instanceof IssueRequestError && error.status === 404) {
           selected = {
             user_id: selectedId,
-            display_name: 'Cadastro indisponível',
+            display_name: m.person_unavailable({}, { locale: get(locale) }),
             eligible: false,
           };
         } else {

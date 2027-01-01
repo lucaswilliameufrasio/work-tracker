@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { onDestroy } from 'svelte';
   import { SvelteURLSearchParams } from 'svelte/reactivity';
   import { getCurrentSession } from './sessions';
@@ -45,8 +47,10 @@
     try {
       await action();
     } catch {
-      notice =
-        'Não foi possível confirmar a operação. Atualize as vistas antes de tentar novamente.';
+      notice = m.could_not_confirm_the_operation_refresh_views(
+        {},
+        { locale: $locale },
+      );
     } finally {
       busy = false;
     }
@@ -85,7 +89,7 @@
     });
     clear();
     await refresh();
-    notice = 'Vista salva.';
+    notice = m.view_saved({}, { locale: $locale });
   }
   async function open(view: View) {
     await put(`${view.id}/selection`, { expected_version: view.version });
@@ -98,7 +102,7 @@
     await put(`${view.id}/removal`, { expected_version: view.version });
     clear();
     await refresh();
-    notice = 'Vista removida.';
+    notice = m.view_removed({}, { locale: $locale });
   }
 </script>
 
@@ -107,25 +111,30 @@
     if (event.currentTarget.open && !loaded) void run(refresh);
   }}
 >
-  <summary>Vistas salvas</summary>
+  <summary>{m.saved_views({}, { locale: $locale })}</summary>
   {#if notice}<p role="status">{notice}</p>{/if}
-  {#if busy}<p role="status">Carregando…</p>{/if}
+  {#if busy}<p role="status">{m.loading({}, { locale: $locale })}</p>{/if}
   {#if loaded}
     {@const preferredView = views.find((view) => view.id === preferred)}
     {#if preferredView}<button
         disabled={busy}
         onclick={() => run(() => open(preferredView))}
-        >Abrir vista preferida: {preferredView.name}</button
+        >{m.open_preferred_view({}, { locale: $locale })}
+        {preferredView.name}</button
       >{/if}
-    {#if views.length === 0}<p>Nenhuma vista salva neste projeto.</p>{/if}
+    {#if views.length === 0}<p>
+        {m.no_saved_views_in_this_project({}, { locale: $locale })}
+      </p>{/if}
     <ul>
       {#each views as view (view.id)}
         <li>
           <button disabled={busy} onclick={() => run(() => open(view))}
             >{view.name}</button
           >
-          {view.personal ? 'Pessoal' : 'Do projeto'}{view.id === preferred
-            ? ' · Preferida'
+          {view.personal
+            ? m.personal({}, { locale: $locale })
+            : m.project({}, { locale: $locale })}{view.id === preferred
+            ? m.preferred({}, { locale: $locale })
             : ''}
           {#if manage || view.personal}
             <button
@@ -136,10 +145,10 @@
                 name = view.name;
                 shared = !view.personal;
                 makeDefault = view.is_default;
-              }}>Editar {view.name}</button
+              }}>{m.edit({}, { locale: $locale })} {view.name}</button
             >
             <button disabled={busy} onclick={() => run(() => remove(view))}
-              >Remover {view.name}</button
+              >{m.remove({}, { locale: $locale })} {view.name}</button
             >
           {/if}
         </li>
@@ -152,32 +161,39 @@
       }}
     >
       <label
-        >Nome da vista <input
-          required
-          maxlength="80"
-          bind:value={name}
-        /></label
+        >{m.view_name({}, { locale: $locale })}
+        <input required maxlength="80" bind:value={name} /></label
       >
       {#if manage}<label
           ><input
             type="checkbox"
             disabled={!!editing}
             bind:checked={shared}
-          />Compartilhar com o projeto</label
+          />{m.share_with_the_project({}, { locale: $locale })}</label
         >{/if}
       {#if shared}<label
-          ><input type="checkbox" bind:checked={makeDefault} />Vista padrão do
-          projeto</label
+          ><input
+            type="checkbox"
+            bind:checked={makeDefault}
+          />{m.default_project_view({}, { locale: $locale })}</label
         >{/if}
       {#if editing}<label
-          ><input type="checkbox" bind:checked={replaceFilters} />Substituir
-          pelos filtros atuais</label
+          ><input
+            type="checkbox"
+            bind:checked={replaceFilters}
+          />{m.replace_with_current_filters({}, { locale: $locale })}</label
         >{/if}
       <button disabled={busy}
-        >{editing ? 'Salvar alterações' : 'Salvar filtros atuais'}</button
+        >{editing
+          ? m.save_changes({}, { locale: $locale })
+          : m.save_current_filters({}, { locale: $locale })}</button
       >
-      {#if editing}<button type="button" onclick={clear}>Cancelar</button>{/if}
+      {#if editing}<button type="button" onclick={clear}
+          >{m.cancel({}, { locale: $locale })}</button
+        >{/if}
     </form>
   {/if}
-  <button disabled={busy} onclick={() => run(refresh)}>Atualizar vistas</button>
+  <button disabled={busy} onclick={() => run(refresh)}
+    >{m.refresh_views({}, { locale: $locale })}</button
+  >
 </details>

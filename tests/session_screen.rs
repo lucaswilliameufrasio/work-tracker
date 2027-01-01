@@ -210,7 +210,7 @@ async fn session_screen_uses_real_https_browser_cookies_confirmations_and_transa
     }
     let stranger = user(&database).await;
     let foreign = sessions.issue(&stranger, Utc::now()).await.unwrap();
-    sqlx::query("INSERT INTO organizations (id, name, locale, timezone, created_at, updated_at) VALUES (1, 'Read UI fixture', 'en', 'UTC', 'now', 'now')").execute(database.pool()).await.unwrap();
+    sqlx::query("INSERT INTO organizations (id, name, locale, timezone, created_at, updated_at) VALUES (1, 'Read UI fixture', 'pt-BR', 'UTC', 'now', 'now')").execute(database.pool()).await.unwrap();
     let reader = user(&database).await;
     sqlx::query("INSERT INTO installation_login(singleton,source) VALUES(1,'puxiri')")
         .execute(database.pool())

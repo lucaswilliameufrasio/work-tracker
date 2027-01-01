@@ -1,4 +1,4 @@
-import { fields, invalid, issueJson, uuid } from './issue-transport.ts';
+import { fields, invalid, readIssueJson, uuid } from './issue-transport.ts';
 import type { IssuePage, IssueSummary } from './issues.ts';
 
 const summaryFields = [
@@ -18,6 +18,8 @@ const summaryFields = [
   'created_at',
   'updated_at',
 ] as const;
+
+const calendarDate = /^\d{4}-\d{2}-\d{2}$/;
 
 function decimal(value: unknown): string {
   if (
@@ -63,7 +65,7 @@ function summary(item: Record<string, unknown>): IssueSummary {
   const dueDate = item.due_date;
   if (
     dueDate !== undefined &&
-    (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate))
+    (typeof dueDate !== 'string' || !calendarDate.test(dueDate))
   ) {
     return invalid();
   }
@@ -90,12 +92,17 @@ function summary(item: Record<string, unknown>): IssueSummary {
   };
 }
 
+/** A `/me/issues` page plus the organization's current day. */
+export type AssignedIssuePage = IssuePage<IssueSummary> & { today: string };
+
 export function parseAssignedIssuePage(
   value: unknown,
   pageSize: number,
-): IssuePage<IssueSummary> {
-  const item = fields(value, ['data', 'has_more', 'next_cursor']);
+): AssignedIssuePage {
+  const item = fields(value, ['data', 'has_more', 'next_cursor', 'today']);
   if (
+    typeof item.today !== 'string' ||
+    !calendarDate.test(item.today) ||
     !Array.isArray(item.data) ||
     item.data.length > pageSize ||
     typeof item.has_more !== 'boolean' ||
@@ -111,30 +118,21 @@ export function parseAssignedIssuePage(
     data,
     has_more: item.has_more,
     ...(item.has_more ? { next_cursor: item.next_cursor as string } : {}),
+    today: item.today,
   };
 }
 
 export async function listAssignedIssues(
   signal: AbortSignal,
   cursor?: string,
-): Promise<IssuePage<IssueSummary>> {
+): Promise<AssignedIssuePage> {
   const query = new URLSearchParams({ page_size: '50' });
   if (cursor !== undefined) {
     query.set('cursor', cursor);
   }
-  const response = await fetch(`/api/v1/me/issues?${query.toString()}`, {
-    credentials: 'same-origin',
-    cache: 'no-store',
+  const payload = await readIssueJson(
+    `/api/v1/me/issues?${query.toString()}`,
     signal,
-  });
-  if (!response.ok) {
-    try {
-      await response.body?.cancel();
-    } catch {
-      signal.throwIfAborted();
-    }
-    throw new Error('Assigned issues request failed');
-  }
-  const payload = await issueJson(response, signal, 1_048_576);
+  );
   return parseAssignedIssuePage(payload, 50);
 }

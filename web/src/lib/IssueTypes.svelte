@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { locale } from './locale';
+  import { m } from '../paraglide/messages.js';
   import { onDestroy } from 'svelte';
   import { getIssueTypePage, type ProjectIssueType } from './project-catalogs';
   import { loadFields, putFields } from './custom-fields';
@@ -35,8 +37,10 @@
     try {
       await action();
     } catch {
-      message =
-        'Não foi possível confirmar a operação. Atualize os tipos antes de tentar novamente.';
+      message = m.could_not_confirm_the_operation_refresh_types(
+        {},
+        { locale: $locale },
+      );
     } finally {
       busy = false;
     }
@@ -60,7 +64,7 @@
     );
     edit(null);
     await page();
-    message = 'Tipo salvo.';
+    message = m.type_saved({}, { locale: $locale });
   }
 </script>
 
@@ -69,19 +73,21 @@
     if (e.currentTarget.open && !loaded) void run(load);
   }}
 >
-  <summary>Tipos de issue</summary>
+  <summary>{m.issue_types({}, { locale: $locale })}</summary>
   {#if message}<p role="status">{message}</p>{/if}
   {#if loaded}
     <ul>
       {#each items as item (item.id)}<li>
-          {item.name}{item.archived_at ? ' (arquivado)' : ''}
+          {item.name}{item.archived_at
+            ? m.archived_2({}, { locale: $locale })
+            : ''}
           {#if manage}<button disabled={busy} onclick={() => edit(item)}
-              >Editar tipo {item.name}</button
+              >{m.edit_type({}, { locale: $locale })} {item.name}</button
             >{/if}
         </li>{/each}
     </ul>
     {#if cursor}<button disabled={busy} onclick={() => run(() => page(cursor))}
-        >Mais tipos de issue</button
+        >{m.more_issue_types({}, { locale: $locale })}</button
       >{/if}
     {#if manage}
       <form
@@ -91,25 +97,27 @@
         }}
       >
         <label
-          >Nome do tipo <input
-            required
-            maxlength="80"
-            bind:value={name}
-          /></label
+          >{m.type_name({}, { locale: $locale })}
+          <input required maxlength="80" bind:value={name} /></label
         >
         {#if selected && selected.system_key !== 'task'}<label
-            ><input type="checkbox" bind:checked={archived} />Arquivar tipo</label
+            ><input type="checkbox" bind:checked={archived} />{m.archive_type(
+              {},
+              { locale: $locale },
+            )}</label
           >{/if}
         <button disabled={busy}
-          >{selected ? 'Salvar tipo' : 'Criar tipo'}</button
+          >{selected
+            ? m.save_type({}, { locale: $locale })
+            : m.create_type({}, { locale: $locale })}</button
         >
         {#if selected}<button type="button" onclick={() => edit(null)}
-            >Cancelar</button
+            >{m.cancel({}, { locale: $locale })}</button
           >{/if}
       </form>
     {/if}
   {/if}
   {#if message}<button disabled={busy} onclick={() => run(load)}
-      >Atualizar tipos</button
+      >{m.refresh_types({}, { locale: $locale })}</button
     >{/if}
 </details>

@@ -135,10 +135,14 @@ try {
       const firstPeople = page.waitForResponse(`${origin}/api/v1/admin/people`);
       await page.goto(`${origin}/gestao`);
       await expect(
-        page.getByText('Limite de requisições simultâneas da API: 12.', {
-          exact: true,
-        }),
-      ).toBeVisible();
+        page
+          .getByRole('paragraph')
+          .filter({ hasText: 'Limite de requisições simultâneas da API:' }),
+      ).toHaveText(/^Limite de requisições simultâneas da API:\s+12$/);
+      await page.screenshot({
+        path: join(configuration.artifacts, 'gestao.png'),
+        fullPage: true,
+      });
       const metrics = page.locator('details').filter({
         has: page.getByText('Requisições por rota da API', { exact: true }),
       });
@@ -154,17 +158,19 @@ try {
       const people = page.getByRole('region', { name: 'Pessoas', exact: true });
       await expect(
         page.getByText(
-          /^Requisições recusadas pelo limite simultâneo da API: \d+\.$/,
+          /^Requisições recusadas pelo limite simultâneo da API:\s+[\d.]+$/,
         ),
       ).toBeVisible();
       if (process.platform === 'linux') {
         await expect(
           page.getByText(
-            /^Tempo de CPU acumulado pelo processo: [1-9]\d* ms\.$/,
+            /^Tempo de CPU acumulado pelo processo:\s+[1-9][\d,]* (ms|s|min \d+ s|h \d+ min)$/,
           ),
         ).toBeVisible();
         await expect(
-          page.getByText(/^Memória residente do processo: [1-9]\d* bytes\.$/),
+          page.getByText(
+            /^Memória residente do processo:\s+[1-9][\d,]* (kB|MB|GB)$/,
+          ),
         ).toBeVisible();
       }
       const members = people.getByRole('article');
@@ -214,7 +220,7 @@ try {
       const displayed = (await records.allTextContents()).slice(0, 51);
       assert.deepEqual(
         displayed.map(
-          (text) => text.match(/alvo session\s+([\da-f-]{36})/)?.[1],
+          (text) => text.match(/alvo\s+session\s+([\da-f-]{36})/)?.[1],
         ),
         fixture.audit_targets,
       );
@@ -247,15 +253,17 @@ try {
         page
           .getByRole('paragraph')
           .filter({ hasText: 'Espaço disponível no volume do banco:' }),
-      ).toHaveText(/Espaço disponível no volume do banco:\s*[\d.]+ bytes\./);
+      ).toHaveText(
+        /Espaço disponível no volume do banco:\s*[\d,]+ (kB|MB|GB|TB)$/,
+      );
       await expect(
         page.getByRole('paragraph').filter({ hasText: 'Arquivo SQLite:' }),
       ).toHaveText(
-        /Arquivo SQLite:\s*[\d.]+\s+bytes\s*·\s*WAL:\s*[\d.]+\s+bytes\./,
+        /Arquivo SQLite:\s*[\d,]+ (B|kB|MB|GB)\s*·\s*WAL:\s*[\d,]+ (B|kB|MB|GB)$/,
       );
       await expect(
         page.getByText(
-          /Versão do Puxiri: \d+\.\d+\.\d+.*Serviço ativo há \d+ h \d+ min/,
+          /Versão do Puxiri:\s+\d+\.\d+\.\d+\s+·\s+Serviço ativo há\s+\d+ h \d+ min/,
         ),
       ).toBeVisible();
       await expect(
@@ -263,7 +271,7 @@ try {
       ).toContainText('Origem: CLI local.');
       await expect(
         page.getByText(
-          /Região: us-east-1 · Bucket no caminho · Prazo por operação: 5 s/,
+          /Região:\s+us-east-1\s+·\s+Bucket no caminho\s+·\s+Prazo por operação:\s+5 s/,
         ),
       ).toBeVisible();
       await page.getByRole('button', { name: 'Testar acesso ao S3' }).click();
@@ -430,7 +438,7 @@ try {
       ).toBeVisible();
       await expect(
         page.getByText(
-          /Rascunho de CAPTCHA: turnstile em signup\.example\.test \(testado\)/,
+          /Rascunho de CAPTCHA: turnstile em signup\.example\.test\s+\(testado\)/,
         ),
       ).toBeVisible();
       await page
@@ -446,7 +454,7 @@ try {
         .click();
       await expect(
         page.getByText(
-          /Rascunho de CAPTCHA: turnstile em next\.example\.test \(aguardando teste\)/,
+          /Rascunho de CAPTCHA: turnstile em next\.example\.test\s+\(aguardando teste\)/,
         ),
       ).toBeVisible();
       await expect(page.getByLabel('Segredo do provedor CAPTCHA')).toHaveValue(
@@ -777,7 +785,8 @@ try {
       );
       await expect(page.locator('[data-session-id]')).toHaveCount(0);
       const secondTab = await context.newPage();
-      await secondTab.goto(origin);
+      // Any same-origin page works; / would redirect a signed-in tab.
+      await secondTab.goto(`${origin}/projects`);
       const result = await secondTab.evaluate(async () => {
         const response = await fetch('/api/v1/auth/session', {
           credentials: 'same-origin',

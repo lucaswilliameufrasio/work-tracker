@@ -12,6 +12,8 @@ Gestor de trabalho self-hosted: uma instalação, uma organização, SQLite loca
 - **Administração** em `/gestao`: pessoas, banimento, projetos, remetente de email, auditoria e replicação.
 - **Recuperação de desastres** com [`sqlite-replication`](https://github.com/lucaswilliameufrasio/sqlite-replication): captura automática, envio opcional para S3 e restauração em arquivo novo.
 
+No setup, escolha **Português (Brasil)** ou **English**. O idioma da organização define a interface, inclusive login, quadro e `/gestao`, e os emails do sistema. Nomes, descrições e outros dados cadastrados são exibidos como foram escritos.
+
 No quadro, abra **Labels do projeto** para criar, renomear, arquivar ou filtrar por label. No detalhe da issue, membros podem aplicar ou remover labels. O filtro é aplicado antes da paginação e inclui usos de labels arquivadas.
 
 Em **Campos customizados**, gerentes configuram campos de texto, inteiro, data, sim/não, opção única ou múltipla escolha. Os valores são preenchidos na criação ou no detalhe da issue. Até dois campos podem aparecer nos cards. Para tornar um campo obrigatório, primeiro preencha as issues abertas fora da lixeira.
@@ -108,6 +110,8 @@ docker compose up -d
 ```
 
 Imagem publicada, para não compilar: `ghcr.io/lucaswilliameufrasio/puxiri:<versão>` (só `linux/amd64`). Para deploy pelo Uirapuru, use `deploy/uirapuru/compose.yaml` com estratégia `recreate` e uma réplica: o SQLite aceita uma instância só. Detalhes no [ADR 0009](docs/adr/0009-secrets-from-the-environment-and-uirapuru-deploy.md).
+
+O [modelo de variáveis do Uirapuru](deploy/uirapuru/.env.example) sugere `PUXIRI_IMAGE=ghcr.io/lucaswilliameufrasio/puxiri:latest`. Cole o modelo no editor de variáveis ou passe `{"path":"deploy/uirapuru/.env.example"}` à API de descoberta (`POST /v1/services/{id}/env-discovery`). Para fixar a imagem, use uma tag de versão ou um digest.
 
 ## Configuração
 

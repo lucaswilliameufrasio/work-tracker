@@ -51,6 +51,29 @@ export async function readWork(context, origin, fixture, artifacts) {
     }
   });
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${origin}/itens`);
+  await expect(page.getByRole('status')).toContainText(
+    'Nada em aberto para você.',
+  );
+  await page.screenshot({
+    path: join(artifacts, `${fixture.kind}-items.png`),
+    fullPage: true,
+  });
+
+  const guest = await context.browser().newContext({ ignoreHTTPSErrors: true });
+  try {
+    const guestPage = await guest.newPage();
+    await guestPage.goto(`${origin}/itens`);
+    await expect(guestPage.getByRole('status')).toHaveText(
+      'Entre na sua conta para acessar seus itens.',
+    );
+    await expect(
+      guestPage.getByRole('link', { name: 'Ir para a entrada' }),
+    ).toHaveAttribute('href', '/');
+  } finally {
+    await guest.close();
+  }
+
   await page.goto(`${origin}/convites`);
   const inviteEmail = fixture.applicant_email;
   await page.getByRole('button', { name: 'Consultar cadastros' }).click();
@@ -92,6 +115,11 @@ export async function readWork(context, origin, fixture, artifacts) {
   await expect(invite).toContainText('Cancelado');
   const response = await page.goto(`${origin}/projects`);
   assert.equal(response.headers()['cache-control'], 'no-store');
+  await expect(page.locator('[data-project-id]').first()).toBeVisible();
+  await page.screenshot({
+    path: join(artifacts, `${fixture.kind}-projects.png`),
+    fullPage: true,
+  });
   await page.locator('summary').filter({ hasText: 'Notificações' }).click();
   await page.getByRole('button', { name: /Comentário · READ-3/ }).click();
   await expect(page.locator('[data-issue-detail] h2')).toHaveText(
@@ -106,6 +134,11 @@ export async function readWork(context, origin, fixture, artifacts) {
   await expect(
     page.getByRole('checkbox', { name: 'Comentários', exact: true }),
   ).toBeDisabled();
+  // The inbox is a popover over the page; Escape closes it.
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('button', { name: /^Lida · Comentário · READ-3/ }),
+  ).toBeHidden();
   await expect(page.locator('[data-project-id]')).toHaveCount(1);
   await expect(
     page.getByText('Private outsider project', { exact: true }),
@@ -132,8 +165,12 @@ export async function readWork(context, origin, fixture, artifacts) {
     'unassigned',
   );
   await page.getByRole('link', { name: 'Limpar busca e filtros' }).click();
-  await page.getByRole('link', { name: 'Ver board', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Visualizações do projeto' })
+    .getByRole('link', { name: 'Board', exact: true })
+    .click();
   await expect(page.locator('[data-board-column]')).toHaveCount(3);
+  await page.locator('summary', { hasText: 'Configurar projeto' }).click();
   await page.getByText('Labels do projeto', { exact: true }).click();
   const labelName = `Revisão ${fixture.kind}`;
   await page.getByLabel('Nome da label').fill(labelName);
@@ -153,6 +190,7 @@ export async function readWork(context, origin, fixture, artifacts) {
   await expect(
     page.locator('[data-board-card] .badge').filter({ hasText: labelName }),
   ).toBeVisible();
+  await page.locator('summary', { hasText: 'Configurar projeto' }).click();
   await page.getByText('Labels do projeto', { exact: true }).click();
   await page.getByRole('link', { name: 'Limpar filtro de label' }).click();
   await expect(page.locator('[data-board-card]')).toHaveCount(20);
@@ -169,11 +207,11 @@ export async function readWork(context, origin, fixture, artifacts) {
     path: join(artifacts, `${fixture.kind}-board.png`),
     fullPage: true,
   });
-  const sourceColumn = page
-    .locator('[data-board-column]')
-    .filter({ has: page.getByRole('heading', { name: 'To do', exact: true }) });
+  const sourceColumn = page.locator('[data-board-column]').filter({
+    has: page.getByRole('heading', { name: 'A fazer', exact: true }),
+  });
   const targetColumn = page.locator('[data-board-column]').filter({
-    has: page.getByRole('heading', { name: 'In progress', exact: true }),
+    has: page.getByRole('heading', { name: 'Em progresso', exact: true }),
   });
   const targetStatusId = await targetColumn.getAttribute('data-board-column');
   const sourceStatusId = await sourceColumn.getAttribute('data-board-column');
@@ -214,7 +252,7 @@ export async function readWork(context, origin, fixture, artifacts) {
       replayHeaders.push(moveResponse.headers()['idempotency-replayed']);
     }
   });
-  await movingCard.getByText('Movimentar', { exact: true }).focus();
+  await movingCard.locator('summary').filter({ hasText: 'Movimentar' }).focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   const destination = movingCard.getByLabel('Coluna de destino');
@@ -274,7 +312,7 @@ export async function readWork(context, origin, fixture, artifacts) {
     .first()
     .getAttribute('data-board-card');
   assert.ok(restoreNeighborId);
-  await movedCard.getByText('Movimentar', { exact: true }).click();
+  await movedCard.locator('summary').filter({ hasText: 'Movimentar' }).click();
   await movedCard.getByLabel('Coluna de destino').selectOption(sourceStatusId);
   const commandCountBeforeRestore = moveCommands.length;
   await movedCard.getByRole('button', { name: 'Mover para o topo' }).click();
@@ -304,6 +342,10 @@ export async function readWork(context, origin, fixture, artifacts) {
   ).toBeVisible();
   await page.goto(`${origin}/projects/${fixture.project_id}/issues`);
   await expect(page.locator('[data-issue-id]')).toHaveCount(20);
+  await page.screenshot({
+    path: join(artifacts, `${fixture.kind}-list.png`),
+    fullPage: true,
+  });
   await expect(
     page.getByText('Synthetic work issue 2', { exact: true }),
   ).toHaveCount(0);
@@ -321,11 +363,13 @@ export async function readWork(context, origin, fixture, artifacts) {
   ).toBeVisible();
   await expect(
     page
-      .locator('dd')
+      .locator('.prop-value')
       .filter({ hasText: /^Referenced status beyond page100$/ }),
   ).toHaveCount(1);
   await expect(
-    page.locator('dd').filter({ hasText: /^Referenced type beyond page100$/ }),
+    page
+      .locator('.prop-value')
+      .filter({ hasText: /^Referenced type beyond page100$/ }),
   ).toHaveCount(1);
   await expect(page.locator('pre')).toContainText('<script>throw new Error');
   await expect(page.locator('pre')).toContainText(
@@ -430,7 +474,7 @@ export async function readWork(context, origin, fixture, artifacts) {
     .getByLabel('Senha', { exact: true })
     .fill('fixture-invite-passphrase');
   await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
-  await page.waitForURL('**/projects');
+  await page.waitForURL('**/itens');
   assert.equal(
     (await context.request.get(`${origin}/api/v1/auth/session`)).status(),
     200,
@@ -579,7 +623,8 @@ export async function readWork(context, origin, fixture, artifacts) {
       await expect(page.getByRole('alert')).toContainText(expected);
     }
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await page.waitForURL('**/projects');
+    await page.waitForURL('**/itens');
+    await page.goto(`${origin}/projects`);
     await expect(page.locator('[data-project-id]')).toHaveCount(1);
     await expect(page.locator('[data-project-id]')).toHaveAttribute(
       'data-project-id',
@@ -708,7 +753,7 @@ export async function readWork(context, origin, fixture, artifacts) {
       .getByLabel('Senha', { exact: true })
       .fill('fixture-replaced-passphrase');
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await page.waitForURL('**/projects');
+    await page.waitForURL('**/itens');
   }
   assert.ok(metadataRequests.length > 0);
   const unexpectedMetadata = [];

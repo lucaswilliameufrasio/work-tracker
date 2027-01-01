@@ -73,10 +73,10 @@ fn allowed_hosts(origin: &str) -> Vec<String> {
         "127.0.0.1".to_owned(),
         "::1".to_owned(),
     ];
-    if let Ok(uri) = origin.parse::<axum::http::Uri>() {
-        if let Some(authority) = uri.authority() {
-            hosts.push(authority.as_str().to_owned());
-        }
+    if let Ok(uri) = origin.parse::<axum::http::Uri>()
+        && let Some(authority) = uri.authority()
+    {
+        hosts.push(authority.as_str().to_owned());
     }
     hosts
 }

@@ -94,6 +94,9 @@ impl AssignedIssueCursor {
 pub struct AssignedIssuePage {
     pub items: Vec<IssueSummary>,
     pub next_cursor: Option<AssignedIssueCursor>,
+    /// Current calendar day in the organization's timezone, the same day
+    /// `is_overdue` is computed against.
+    pub today: NaiveDate,
 }
 
 impl IssueStore {
@@ -148,6 +151,7 @@ impl IssueStore {
              WHERE issues.assignee_user_id = ? \
                AND issues.trashed_at IS NULL \
                AND projects.archived_at IS NULL \
+               AND statuses.category IN ('backlog', 'active') \
                AND (? = 0 OR ( \
                     (issues.due_date IS NULL) > ? \
                     OR ( \
@@ -211,6 +215,10 @@ impl IssueStore {
         } else {
             None
         };
-        Ok(AssignedIssuePage { items, next_cursor })
+        Ok(AssignedIssuePage {
+            items,
+            next_cursor,
+            today: local_today,
+        })
     }
 }

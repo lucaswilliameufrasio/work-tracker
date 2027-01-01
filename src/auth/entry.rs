@@ -144,7 +144,10 @@ struct OwnerInsert<'a> {
 
 pub enum MuiraLoginOutcome {
     AwaitingApproval,
+    /// A returning or newly admitted person signed in.
     Session(IssuedSession),
+    /// The owner finished setting up the installation with Muira.
+    SetupSession(IssuedSession),
     InvitationRequired,
 }
 
@@ -622,7 +625,7 @@ impl InstallationEntry {
             .bind(envelope)
             .execute(&mut **transaction)
             .await?;
-            MuiraLoginOutcome::Session(
+            MuiraLoginOutcome::SetupSession(
                 self.sessions
                     .issue_for_active_user_in_transaction(&mut transaction, &user_id, now)
                     .await?,
