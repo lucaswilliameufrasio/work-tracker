@@ -152,14 +152,20 @@
             {issue.issue_key}
           </a>
           <span>{issue.title}</span>
-          {#if issue.due_date !== undefined}
-            {@const dueDate = new Date(issue.due_date).toLocaleDateString(
-              $locale,
-              {
-                timeZone: 'UTC',
-              },
-            )}
-            <span>{m.due_3({ dueDate }, { locale: $locale })}</span>
+          {#if issue.due_date !== undefined || issue.is_overdue}
+            {@const dueDate =
+              issue.due_date === undefined
+                ? undefined
+                : new Date(issue.due_date).toLocaleDateString($locale, {
+                    timeZone: 'UTC',
+                  })}
+            <span class:overdue={issue.is_overdue}
+              >{dueDate === undefined
+                ? ''
+                : m.due_3({ dueDate }, { locale: $locale })}{issue.is_overdue
+                ? m.overdue({}, { locale: $locale })
+                : ''}</span
+            >
           {/if}
         </li>
       {/each}
@@ -214,6 +220,9 @@
   }
   li a {
     color: var(--primary);
+  }
+  .overdue {
+    color: var(--danger);
   }
   .load-more-row {
     margin-block: 4px 16px;

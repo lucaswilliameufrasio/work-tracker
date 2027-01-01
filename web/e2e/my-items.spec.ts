@@ -252,3 +252,42 @@ test('keeps the load-more button in the list column on wide screens', async ({
     (await page.getByRole('main').getByRole('alert').boundingBox())?.x,
   ).toBe(listX);
 });
+
+test('marks overdue items next to their due date', async ({ page }) => {
+  await mockApi(page, async (route) => {
+    await route.fulfill({
+      json: {
+        data: [
+          { ...issue(1), due_date: '2026-10-20', is_overdue: true },
+          { ...issue(2), due_date: '2026-11-20', is_overdue: false },
+          { ...issue(3), is_overdue: false },
+        ],
+        has_more: false,
+      },
+    });
+  });
+
+  await page.goto('/itens');
+  const items = page.locator('main ul > li');
+  await expect(items).toHaveCount(3);
+
+  const overdue = items.nth(0).getByText('Prazo 20/10/2026 · Atrasada');
+  await expect(overdue).toHaveClass(/overdue/);
+  const danger = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--danger)';
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  await expect(overdue).toHaveCSS('color', danger);
+
+  const onTime = items.nth(1).getByText('Prazo 20/11/2026');
+  await expect(onTime).toBeVisible();
+  await expect(onTime).not.toHaveClass(/overdue/);
+  await expect(items.nth(1)).not.toContainText('Atrasada');
+
+  await expect(items.nth(2)).not.toContainText('Prazo');
+  await expect(items.nth(2)).not.toContainText('Atrasada');
+});
