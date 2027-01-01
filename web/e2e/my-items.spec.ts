@@ -301,6 +301,90 @@ test('keeps the load-more button in the list column on wide screens', async ({
   ).toBe(listX);
 });
 
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 360, height: 640 },
+  { width: 844, height: 390 },
+  { width: 1440, height: 900 },
+]) {
+  test(`wraps a long title without spaces at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    const longTitle = 'a'.repeat(240);
+    const normalTitle = 'Corrigir login no Safari';
+    await page.setViewportSize(viewport);
+    await mockApi(page, async (route) => {
+      await route.fulfill({
+        json: {
+          data: [
+            {
+              ...issue(1),
+              title: longTitle,
+              priority: 'urgent',
+              due_date: '2026-10-20',
+              is_overdue: true,
+            },
+            { ...issue(2), title: normalTitle, priority: 'high' },
+          ],
+          has_more: false,
+          today,
+        },
+      });
+    });
+
+    await page.goto('/itens');
+    const items = page.locator('main ul > li');
+    await expect(items).toHaveCount(2);
+    await page.waitForFunction(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+
+    // The whole title is there, wrapped over several lines, not cut.
+    const title = items.nth(0).locator('.title');
+    await expect(title).toHaveText(longTitle);
+    await expect(title).not.toHaveCSS('text-overflow', 'ellipsis');
+    const lineHeight = await items
+      .nth(1)
+      .locator('.title')
+      .evaluate((element) => element.getBoundingClientRect().height);
+    const titleBox = await title.boundingBox();
+    expect(titleBox).not.toBeNull();
+    expect(titleBox!.height).toBeGreaterThan(lineHeight * 1.5);
+    expect(
+      await title.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+
+    // The key, priority and due date stay on screen beside or below it.
+    for (const part of [
+      items.nth(0).getByRole('link', { name: 'DEV-1' }),
+      items.nth(0).locator('.chip'),
+      items.nth(0).getByText('Prazo 20/10/2026 · Atrasada'),
+      title,
+    ]) {
+      await expect(part).toBeInViewport();
+      const box = await part.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+    }
+    await expect(items.nth(0).locator('.chip')).toHaveText('Urgente');
+
+    // A normal title keeps its words whole and on one line.
+    const normal = items.nth(1).locator('.title');
+    await expect(normal).toHaveText(normalTitle);
+    const rects = await normal.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return new Set(
+        [...range.getClientRects()].map((rect) => Math.round(rect.top)),
+      ).size;
+    });
+    expect(rects).toBe(1);
+  });
+}
+
 test('marks overdue items next to their due date', async ({ page }) => {
   await mockApi(page, async (route) => {
     await route.fulfill({
