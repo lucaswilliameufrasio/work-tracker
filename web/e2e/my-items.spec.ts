@@ -61,10 +61,24 @@ const lastPage = { data: [issue(50), issue(51)], has_more: false, today };
 async function mockApi(
   page: Page,
   myIssues: (route: Route, cursor: string | null) => Promise<void>,
+  organizationLocale?: 'pt-BR' | 'en',
 ): Promise<string[]> {
   const requests: string[] = [];
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
+    if (
+      url.pathname === '/api/v1/setup/status' &&
+      organizationLocale !== undefined
+    ) {
+      await route.fulfill({
+        json: {
+          setup_required: false,
+          login: 'puxiri',
+          locale: organizationLocale,
+        },
+      });
+      return;
+    }
     if (url.pathname === '/api/v1/me/issues') {
       expect(url.searchParams.get('page_size')).toBe('50');
       const cursor = url.searchParams.get('cursor');
@@ -447,4 +461,167 @@ test('adds items due today from a later page to the group', async ({
   await expect(dueTodaySection(page).locator('li > a')).toHaveText(['DEV-51']);
   await expect(otherLinks(page)).toHaveCount(50);
   await expect(page.getByRole('link', { name: 'DEV-51' })).toBeFocused();
+});
+
+function cssColor(page: Page, value: string): Promise<string> {
+  return page.evaluate((color) => {
+    const probe = document.createElement('span');
+    probe.style.color = color;
+    document.body.append(probe);
+    const computed = getComputedStyle(probe).color;
+    probe.remove();
+    return computed;
+  }, value);
+}
+
+test('shows each item priority with the project list mark', async ({
+  page,
+}) => {
+  await mockApi(page, async (route) => {
+    await route.fulfill({
+      json: {
+        data: [
+          { ...issue(1), priority: 'urgent' },
+          { ...issue(2), priority: 'high' },
+          { ...issue(3), priority: 'medium' },
+          { ...issue(4), priority: 'low' },
+          { ...issue(5), priority: 'none' },
+        ],
+        has_more: false,
+        today,
+      },
+    });
+  });
+
+  await page.goto('/itens');
+  const items = page.locator('main ul > li');
+  await expect(items).toHaveCount(5);
+
+  const urgent = items.nth(0).locator('.chip[data-priority]');
+  await expect(urgent).toHaveText('Urgente');
+  await expect(urgent).toHaveAttribute('data-priority', 'urgent');
+  await expect(urgent).toHaveCSS(
+    'color',
+    await cssColor(page, 'var(--danger)'),
+  );
+  await expect(urgent).not.toHaveCSS(
+    'border-top-color',
+    await cssColor(page, 'var(--border)'),
+  );
+
+  const high = items.nth(1).locator('.chip[data-priority]');
+  await expect(high).toHaveText('Alta');
+  await expect(high).toHaveCSS('color', await cssColor(page, 'var(--text)'));
+  const muted = await cssColor(page, 'var(--muted)');
+  await expect(items.nth(2).locator('.chip[data-priority]')).toHaveText(
+    'Média',
+  );
+  await expect(items.nth(2).locator('.chip[data-priority]')).toHaveCSS(
+    'color',
+    muted,
+  );
+  await expect(items.nth(3).locator('.chip[data-priority]')).toHaveText(
+    'Baixa',
+  );
+
+  // No priority: no mark at all, not an empty one.
+  await expect(items.nth(4).locator('.chip')).toHaveCount(0);
+  await expect(items.nth(4).locator('span')).toHaveText(['Assigned item 5']);
+
+  // The mark is plain text inside the item, so assistive tech reads it.
+  await expect(items.nth(0)).toMatchAriaSnapshot(`
+    - listitem:
+      - link "DEV-1"
+      - text: Assigned item 1 Urgente
+  `);
+});
+
+test('names the priority in the organization language', async ({ page }) => {
+  await mockApi(
+    page,
+    async (route) => {
+      await route.fulfill({
+        json: {
+          data: [
+            { ...issue(1), priority: 'urgent' },
+            { ...issue(2), priority: 'low' },
+            { ...issue(3), priority: 'none' },
+          ],
+          has_more: false,
+          today,
+        },
+      });
+    },
+    'en',
+  );
+
+  await page.goto('/itens');
+  const items = page.locator('main ul > li');
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(0).locator('.chip')).toHaveText('Urgent');
+  await expect(items.nth(1).locator('.chip')).toHaveText('Low');
+  await expect(items.nth(2).locator('.chip')).toHaveCount(0);
+});
+
+test('shows the priority in the due-today group and after loading more', async ({
+  page,
+}) => {
+  await mockApi(page, async (route, cursor) => {
+    if (cursor === null) {
+      await route.fulfill({
+        json: {
+          ...firstPage,
+          data: [
+            { ...issue(1), due_date: today, priority: 'urgent' },
+            ...firstPage.data.slice(1),
+          ],
+        },
+      });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        data: [{ ...issue(51), priority: 'high' }],
+        has_more: false,
+        today,
+      },
+    });
+  });
+
+  await page.goto('/itens');
+  await expect(
+    dueTodaySection(page).locator('li .chip[data-priority="urgent"]'),
+  ).toHaveText('Urgente');
+  await page.getByRole('button', { name: 'Carregar mais itens' }).click();
+  const loaded = page.locator('main > ul > li').last();
+  await expect(loaded.locator('a')).toHaveText('DEV-51');
+  await expect(loaded.locator('.chip[data-priority="high"]')).toHaveText(
+    'Alta',
+  );
+});
+
+test('shows the new priority after changing it and coming back', async ({
+  page,
+}) => {
+  let priority = 'low';
+  await mockApi(page, async (route) => {
+    await route.fulfill({
+      json: {
+        data: [{ ...issue(1), priority }],
+        has_more: false,
+        today,
+      },
+    });
+  });
+
+  await page.goto('/itens');
+  const chip = page.locator('main ul > li .chip');
+  await expect(chip).toHaveText('Baixa');
+
+  // The priority changes in the issue detail; leaving and opening /itens
+  // again (menu links are full page loads) fetches the items anew.
+  priority = 'urgent';
+  await page.goto('/');
+  await page.goto('/itens');
+  await expect(chip).toHaveText('Urgente');
 });

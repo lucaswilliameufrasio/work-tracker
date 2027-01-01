@@ -42,6 +42,13 @@
   });
   const dueToday = $derived(groups.dueToday);
   const others = $derived(groups.others);
+  // The same names the project's issue list shows next to each issue.
+  const priorities = $derived({
+    low: m.low({}, { locale: $locale }),
+    medium: m.medium({}, { locale: $locale }),
+    high: m.high({}, { locale: $locale }),
+    urgent: m.urgent({}, { locale: $locale }),
+  });
   const controller = new AbortController();
 
   onMount(() => {
@@ -154,6 +161,11 @@
       {issue.issue_key}
     </a>
     <span>{issue.title}</span>
+    {#if issue.priority !== 'none'}
+      <span class="chip" data-priority={issue.priority}
+        >{priorities[issue.priority]}</span
+      >
+    {/if}
     {#if issue.due_date !== undefined || issue.is_overdue}
       {@const dueDate =
         issue.due_date === undefined
@@ -288,6 +300,26 @@
   }
   .overdue {
     color: var(--danger);
+  }
+  /* Same priority mark as the project's issue list (WorkPage). */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .chip[data-priority='urgent'] {
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+    color: var(--danger);
+  }
+  .chip[data-priority='high'] {
+    color: var(--text);
   }
   .load-more-row {
     margin-block: 4px 16px;
