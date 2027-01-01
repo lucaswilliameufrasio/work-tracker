@@ -385,6 +385,100 @@ for (const viewport of [
   });
 }
 
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 360, height: 640 },
+]) {
+  for (const count of [0, 2]) {
+    test(`fills the screen height with ${count} items at ${viewport.width}x${viewport.height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockApi(
+        page,
+        async (route) => {
+          await route.fulfill({
+            json: {
+              data: Array.from({ length: count }, (_, index) =>
+                issue(index + 1),
+              ),
+              has_more: false,
+              today,
+            },
+          });
+        },
+        'pt-BR',
+      );
+
+      await page.goto('/itens');
+      await expect(page.locator('.shell > .workspace')).toBeVisible();
+      await expect(itemLinks(page)).toHaveCount(count);
+      const workspaceBottom = () =>
+        page
+          .locator('#workspace')
+          .evaluate((element) => element.getBoundingClientRect().bottom);
+      const pageHeight = () =>
+        page.evaluate(() => document.documentElement.scrollHeight);
+      // The workspace reaches the bottom edge and nothing scrolls past it.
+      expect(await workspaceBottom()).toBeGreaterThanOrEqual(viewport.height);
+      expect(await pageHeight()).toBe(viewport.height);
+
+      // With the menu open the workspace moves down and still reaches the end.
+      const toggle = page.getByRole('button', { name: 'Menu' });
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const navigationBottom = await page
+        .locator('#primary-navigation')
+        .evaluate((element) => element.getBoundingClientRect().bottom);
+      const workspaceTop = await page
+        .locator('#workspace')
+        .evaluate((element) => element.getBoundingClientRect().top);
+      expect(workspaceTop).toBeGreaterThanOrEqual(navigationBottom);
+      expect(await workspaceBottom()).toBeGreaterThanOrEqual(viewport.height);
+    });
+  }
+
+  test(`scrolls to the last of many items at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await mockApi(
+      page,
+      async (route) => {
+        await route.fulfill({
+          json: {
+            data: firstPage.data.slice(0, 30),
+            has_more: false,
+            today,
+          },
+        });
+      },
+      'pt-BR',
+    );
+
+    await page.goto('/itens');
+    await expect(page.locator('.shell > .workspace')).toBeVisible();
+    await expect(itemLinks(page)).toHaveCount(30);
+    const workspace = page.locator('#workspace');
+    const { pageHeight, workspaceBottom, mainBottom } =
+      await workspace.evaluate((element) => ({
+        pageHeight: document.documentElement.scrollHeight,
+        workspaceBottom:
+          element.getBoundingClientRect().bottom + window.scrollY,
+        mainBottom:
+          element.querySelector('main')!.getBoundingClientRect().bottom +
+          window.scrollY,
+      }));
+    // The workspace ends with the content and the page ends with it.
+    expect(pageHeight).toBeGreaterThan(viewport.height);
+    expect(workspaceBottom).toBe(mainBottom);
+    expect(pageHeight).toBe(Math.round(workspaceBottom));
+    const last = page.locator('main ul > li').last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test('marks overdue items next to their due date', async ({ page }) => {
   await mockApi(page, async (route) => {
     await route.fulfill({
