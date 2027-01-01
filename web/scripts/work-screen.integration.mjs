@@ -53,7 +53,7 @@ export async function readWork(context, origin, fixture, artifacts) {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`${origin}/itens`);
   await expect(page.getByRole('status')).toContainText(
-    'Nenhum item está atribuído a você.',
+    'Nada em aberto para você.',
   );
   await page.screenshot({
     path: join(artifacts, `${fixture.kind}-items.png`),

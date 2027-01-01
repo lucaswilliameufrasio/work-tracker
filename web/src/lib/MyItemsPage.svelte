@@ -214,7 +214,7 @@
     >
   {:else if view.items.length === 0}
     <p role="status">
-      {m.no_items_are_assigned_to_you({}, { locale: $locale })}
+      {m.nothing_open_for_you({}, { locale: $locale })}
     </p>
   {:else}
     {#if dueToday.length > 0}

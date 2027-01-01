@@ -241,6 +241,37 @@ test('shows no load-more button on the last page', async ({ page }) => {
   expect(requests).toEqual(['']);
 });
 
+for (const { locale, intro, empty } of [
+  {
+    locale: 'pt-BR',
+    intro:
+      'Issues em aberto em que você é o responsável, nos projetos que ainda pode ler.',
+    empty: 'Nada em aberto para você.',
+  },
+  {
+    locale: 'en',
+    intro: 'Open issues assigned to you in projects you can still access.',
+    empty: 'Nothing open for you.',
+  },
+] as const) {
+  test(`says nothing is open when the list is empty (${locale})`, async ({
+    page,
+  }) => {
+    await mockApi(
+      page,
+      async (route) => {
+        await route.fulfill({ json: { data: [], has_more: false, today } });
+      },
+      locale,
+    );
+
+    await page.goto('/itens');
+    await expect(page.locator('main .intro')).toHaveText(intro);
+    await expect(page.getByRole('status')).toHaveText(empty);
+    await expect(itemLinks(page)).toHaveCount(0);
+  });
+}
+
 test('keeps the load-more button in the list column on wide screens', async ({
   page,
 }) => {
