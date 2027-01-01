@@ -238,7 +238,7 @@ pub async fn verify(db: Arc<Database>, key_path: &Path, item: WorkItem) {
         .await
         .unwrap();
     assert_eq!(response.status(), axum::http::StatusCode::SEE_OTHER);
-    assert_eq!(response.headers()["location"], format!("{ORIGIN}/projects"));
+    assert_eq!(response.headers()["location"], format!("{ORIGIN}/itens"));
     assert!(
         response
             .headers()
