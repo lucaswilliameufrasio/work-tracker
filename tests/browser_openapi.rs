@@ -406,6 +406,25 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
             .unwrap()
             .contains(&serde_json::json!("is_overdue"))
     );
+    let assigned = &document["paths"]["/api/v1/me/issues"]["get"]["responses"]["200"]["content"]["application/json"]
+        ["schema"]["$ref"];
+    assert_eq!(assigned, "#/components/schemas/AssignedIssuePage");
+    let assigned_page = &document["components"]["schemas"]["AssignedIssuePage"];
+    assert_eq!(
+        assigned_page["required"],
+        serde_json::json!(["data", "has_more", "today"])
+    );
+    assert_eq!(assigned_page["properties"]["today"]["format"], "date");
+    assert_eq!(
+        assigned_page["properties"]["data"]["items"]["$ref"],
+        "#/components/schemas/Issue"
+    );
+    // Shared list routes keep the generic page without the extra field.
+    assert!(
+        document["components"]["schemas"]["IssuePage"]["properties"]
+            .get("today")
+            .is_none()
+    );
     let round_trip: Value =
         serde_json::from_str(&serde_json::to_string_pretty(&document).unwrap()).unwrap();
     assert_eq!(round_trip, document);

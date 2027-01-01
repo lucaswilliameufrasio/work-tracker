@@ -14,6 +14,8 @@
         type: 'ready' | 'loading-more' | 'more-failed';
         items: IssueSummary[];
         nextCursor?: string;
+        // Today in the organization timezone, from the latest page.
+        today: string;
       }
     | { type: 'signed-out' }
     | { type: 'unavailable' };
@@ -26,6 +28,20 @@
   let view = $state<View>({ type: 'loading' });
   let announcement = $state<Announcement>({ type: 'none' });
   let list = $state<globalThis.HTMLUListElement>();
+  let todayList = $state<globalThis.HTMLUListElement>();
+  // Every loaded page, split by the organization's day; API order is kept.
+  const groups = $derived.by(() => {
+    if (!('items' in view)) {
+      return { dueToday: [], others: [] };
+    }
+    const today = view.today;
+    return {
+      dueToday: view.items.filter((issue) => issue.due_date === today),
+      others: view.items.filter((issue) => issue.due_date !== today),
+    };
+  });
+  const dueToday = $derived(groups.dueToday);
+  const others = $derived(groups.others);
   const controller = new AbortController();
 
   onMount(() => {
@@ -43,6 +59,7 @@
         view = {
           type: 'ready',
           items: page.data,
+          today: page.today,
           ...(page.next_cursor === undefined
             ? {}
             : { nextCursor: page.next_cursor }),
@@ -68,7 +85,13 @@
     }
     const previousItems = view.items;
     const cursor = view.nextCursor;
-    view = { type: 'loading-more', items: previousItems, nextCursor: cursor };
+    const previousToday = view.today;
+    view = {
+      type: 'loading-more',
+      items: previousItems,
+      nextCursor: cursor,
+      today: previousToday,
+    };
     announcement = { type: 'loading-more' };
     try {
       const page = await listAssignedIssues(controller.signal, cursor);
@@ -84,6 +107,7 @@
       view = {
         type: 'ready',
         items: [...previousItems, ...added],
+        today: page.today,
         ...(page.next_cursor === undefined
           ? {}
           : { nextCursor: page.next_cursor }),
@@ -91,11 +115,17 @@
       announcement = { type: 'loaded', count: added.length };
       if (page.next_cursor === undefined) {
         // The button is about to disappear; keep keyboard focus in the list.
+        // The first new item can land in either group, so find it by id.
         await tick();
-        const firstNew = list?.children[previousItems.length]?.querySelector(
-          'a',
-        ) as globalThis.HTMLAnchorElement | null | undefined;
-        (firstNew ?? list)?.focus();
+        const firstId = added[0]?.id;
+        const firstNew =
+          firstId === undefined
+            ? undefined
+            : [
+                ...(todayList?.querySelectorAll('a') ?? []),
+                ...(list?.querySelectorAll('a') ?? []),
+              ].find((link) => link.dataset.issueId === firstId);
+        (firstNew ?? list ?? todayList)?.focus();
       }
     } catch (error) {
       if (controller.signal.aborted) {
@@ -105,10 +135,42 @@
       view =
         error instanceof IssueRequestError && error.status === 401
           ? { type: 'signed-out' }
-          : { type: 'more-failed', items: previousItems, nextCursor: cursor };
+          : {
+              type: 'more-failed',
+              items: previousItems,
+              nextCursor: cursor,
+              today: previousToday,
+            };
     }
   }
 </script>
+
+{#snippet item(issue: IssueSummary)}
+  <li>
+    <a
+      href={`/projects/${issue.project_id}/issues/${issue.issue_number}`}
+      data-issue-id={issue.id}
+    >
+      {issue.issue_key}
+    </a>
+    <span>{issue.title}</span>
+    {#if issue.due_date !== undefined || issue.is_overdue}
+      {@const dueDate =
+        issue.due_date === undefined
+          ? undefined
+          : new Date(issue.due_date).toLocaleDateString($locale, {
+              timeZone: 'UTC',
+            })}
+      <span class:overdue={issue.is_overdue}
+        >{dueDate === undefined
+          ? ''
+          : m.due_3({ dueDate }, { locale: $locale })}{issue.is_overdue
+          ? m.overdue({}, { locale: $locale })
+          : ''}</span
+      >
+    {/if}
+  </li>
+{/snippet}
 
 <main class="has-page-header">
   <header class="page-header">
@@ -143,33 +205,25 @@
       {m.no_items_are_assigned_to_you({}, { locale: $locale })}
     </p>
   {:else}
-    <ul bind:this={list} tabindex="-1">
-      {#each view.items as issue (issue.id)}
-        <li>
-          <a
-            href={`/projects/${issue.project_id}/issues/${issue.issue_number}`}
-          >
-            {issue.issue_key}
-          </a>
-          <span>{issue.title}</span>
-          {#if issue.due_date !== undefined || issue.is_overdue}
-            {@const dueDate =
-              issue.due_date === undefined
-                ? undefined
-                : new Date(issue.due_date).toLocaleDateString($locale, {
-                    timeZone: 'UTC',
-                  })}
-            <span class:overdue={issue.is_overdue}
-              >{dueDate === undefined
-                ? ''
-                : m.due_3({ dueDate }, { locale: $locale })}{issue.is_overdue
-                ? m.overdue({}, { locale: $locale })
-                : ''}</span
-            >
-          {/if}
-        </li>
-      {/each}
-    </ul>
+    {#if dueToday.length > 0}
+      <section class="due-today" aria-labelledby="due-today-heading">
+        <h2 id="due-today-heading">
+          {m.due_today_heading({ count: dueToday.length }, { locale: $locale })}
+        </h2>
+        <ul bind:this={todayList} tabindex="-1">
+          {#each dueToday as issue (issue.id)}
+            {@render item(issue)}
+          {/each}
+        </ul>
+      </section>
+    {/if}
+    {#if others.length > 0}
+      <ul bind:this={list} tabindex="-1">
+        {#each others as issue (issue.id)}
+          {@render item(issue)}
+        {/each}
+      </ul>
+    {/if}
     {#if view.type === 'more-failed'}
       <p role="alert">
         {m.could_not_load_more_items({}, { locale: $locale })}
@@ -220,6 +274,17 @@
   }
   li a {
     color: var(--primary);
+  }
+  /* A thin rule and extra space close the group, so the normal list below
+     does not read as part of it. */
+  .due-today {
+    border-block-end: 1px solid var(--border);
+    padding-block-end: 16px;
+    margin-block-end: 16px;
+  }
+  .due-today h2 {
+    margin-block: 0;
+    font-size: 1.125rem;
   }
   .overdue {
     color: var(--danger);

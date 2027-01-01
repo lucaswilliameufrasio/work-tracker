@@ -33,23 +33,55 @@ describe('assigned issue page', () => {
           },
         ],
         has_more: false,
+        today: '2026-11-08',
       },
       50,
     );
     expect(page.data).toHaveLength(2);
     expect(page.next_cursor).toBeUndefined();
+    expect(page.today).toBe('2026-11-08');
+  });
+
+  it('requires the organization day as a calendar date', () => {
+    for (const today of [
+      undefined,
+      null,
+      '',
+      '2026-11-08T00:00:00Z',
+      20261108,
+    ]) {
+      expect(() =>
+        parseAssignedIssuePage(
+          {
+            data: [],
+            has_more: false,
+            ...(today === undefined ? {} : { today }),
+          },
+          50,
+        ),
+      ).toThrow('Invalid issue API response');
+    }
   });
 
   it('rejects a description and a null cursor', () => {
     expect(() =>
       parseAssignedIssuePage(
-        { data: [{ ...issue, description: 'segredo' }], has_more: false },
+        {
+          data: [{ ...issue, description: 'segredo' }],
+          has_more: false,
+          today: '2026-11-08',
+        },
         50,
       ),
     ).toThrow('Invalid issue API response');
     expect(() =>
       parseAssignedIssuePage(
-        { data: [], has_more: false, next_cursor: null },
+        {
+          data: [],
+          has_more: false,
+          next_cursor: null,
+          today: '2026-11-08',
+        },
         50,
       ),
     ).toThrow('Invalid issue API response');

@@ -4,7 +4,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use chrono::{NaiveDate, Utc};
+use chrono::{NaiveDate, TimeZone, Utc};
 use http_body_util::BodyExt;
 use puxiri::{
     auth::{
@@ -395,6 +395,34 @@ async fn assigned_items_are_empty_when_everything_is_closed() {
 }
 
 #[tokio::test]
+async fn assigned_items_report_today_in_the_organization_timezone() {
+    let fixture = Fixture::new().await;
+    fixture
+        .issue(&fixture.owner, Some(&fixture.member), "para hoje")
+        .await;
+    // 01:30 UTC on the 25th is still the evening of the 24th in São Paulo.
+    let now = Utc.with_ymd_and_hms(2026, 10, 25, 1, 30, 0).unwrap();
+    let sessions = SessionStore::new(fixture.database.pool().clone(), policy());
+    let session = sessions.issue(&fixture.member, now).await.unwrap();
+    let reader = SessionIssueReader::new(fixture.database.pool().clone(), policy());
+    let page = reader
+        .list_assigned_issues(&session.token, None, 50, now)
+        .await
+        .unwrap();
+    assert_eq!(page.today, NaiveDate::from_ymd_opt(2026, 10, 24).unwrap());
+
+    sqlx::query("UPDATE organizations SET timezone = 'UTC' WHERE id = 1")
+        .execute(fixture.database.pool())
+        .await
+        .unwrap();
+    let page = reader
+        .list_assigned_issues(&session.token, None, 50, now)
+        .await
+        .unwrap();
+    assert_eq!(page.today, NaiveDate::from_ymd_opt(2026, 10, 25).unwrap());
+}
+
+#[tokio::test]
 async fn http_lists_only_the_signed_in_assignee() {
     let directory = TempDir::new().unwrap();
     let database = Arc::new(Database::open(directory.path()).await.unwrap());
@@ -433,6 +461,7 @@ async fn http_lists_only_the_signed_in_assignee() {
     let sessions = SessionStore::new(database.pool().clone(), policy());
     let session = sessions.issue(&participant, Utc::now()).await.unwrap();
     let app = http::router_with_browser_sessions(database, security, policy());
+    let before = Utc::now().date_naive();
     let response = app
         .oneshot(
             Request::builder()
@@ -457,4 +486,13 @@ async fn http_lists_only_the_signed_in_assignee() {
     assert_eq!(page["data"][0]["issue_key"], issue.issue_key);
     assert!(page["data"][0].get("description").is_none());
     assert!(page.get("next_cursor").is_none());
+    // The organization is in UTC; accept either side of a midnight crossing.
+    let today = page["today"].as_str().unwrap();
+    assert!(
+        [before, Utc::now().date_naive()]
+            .iter()
+            .any(|date| date.format("%Y-%m-%d").to_string() == today),
+        "unexpected today: {today}"
+    );
+    assert!(page["data"][0].get("today").is_none());
 }
