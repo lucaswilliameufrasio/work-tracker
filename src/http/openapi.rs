@@ -595,7 +595,7 @@ pub fn browser_document() -> Value {
         "info": {
             "title": "Puxiri opt-in browser API — partial development contract",
             "version": env!("CARGO_PKG_VERSION"),
-            "description": "Disabled (404) unless --browser-origin/PUXIRI_BROWSER_ORIGIN is configured. Listener does not terminate TLS; use an explicitly configured HTTPS origin. Cookie-only authentication; no Authorization fallback. Host must match; Origin and Fetch Metadata are checked when supplied, and mutations require exact Origin plus CSRF. Unknown/duplicate query fields are rejected. Every operation has no-store responses; HEAD has no body, including errors. Browser admission: at most the configured number of in-flight requests per router instance (default eight, configurable from 1 to 64), no admission queue; path+query <=2048 bytes, headers <=64 entries/16384 aggregate name+value bytes. Matched anonymous setup and login requests, project creation, POST issue creation/move, PUT issue text/priority/due-date/assignee, POST issue comments, PUT comment edits, POST invitations, PUT the mail sender, PUT the MCP grant, POST installation ban and unban, and POST replication capture, local restore, and remote restore accept uncompressed JSON up to 524288 bytes. Setup and login start do not require a session. Project and issue mutations require the session cookie and CSRF. Every other operation requires an empty body. Bodies must finish within one second before any handler/transaction starts. There is no whole-handler timeout or per-client requests-per-second limit. Setup issues the initial administrator session. Later Muira login issues a Puxiri session only when that person already belongs to the installation or consumes a pending invitation; otherwise the callback stores no account and sends the browser to the invitation-required page. A Muira token never authorizes a Puxiri call. MCP accepts that token only as identity after an invitation and a separate Puxiri grant. Installation administration is separate from organization ownership. This contract issues no API token. Do not store bearer tokens in localStorage. This document is generated locally, not served as an endpoint or a production readiness claim."
+            "description": "Disabled (404) unless --browser-origin/PUXIRI_BROWSER_ORIGIN is configured. Listener does not terminate TLS; use an explicitly configured HTTPS origin. Cookie-only authentication; no Authorization fallback. Host must match; Origin and Fetch Metadata are checked when supplied, and mutations require exact Origin plus CSRF. Unknown/duplicate query fields are rejected. Every operation has no-store responses; HEAD has no body, including errors. Browser admission: at most the configured number of in-flight requests per router instance (default eight, configurable from 1 to 64), no admission queue; path+query <=2048 bytes, headers <=64 entries/16384 aggregate name+value bytes. Matched anonymous setup and login requests, project creation, POST issue creation/move, PUT issue text/priority/due-date/assignee, POST issue comments, PUT comment edits, POST invitations, PUT the mail sender, PUT the MCP grant, POST installation ban and unban, and POST replication capture, local restore, and remote restore accept uncompressed JSON up to 524288 bytes. Setup and login start do not require a session. Project and issue mutations require the session cookie and CSRF. Every other operation requires an empty body. Bodies must finish within one second before any handler/transaction starts. There is no whole-handler timeout or per-client requests-per-second limit. Setup issues the initial administrator session. Password setup first starts an authenticator with the setup token and finishes only with a code from it, so that session is already MFA-verified. Later Muira login issues a Puxiri session only when that person already belongs to the installation or consumes a pending invitation; otherwise the callback stores no account and sends the browser to the invitation-required page. A Muira token never authorizes a Puxiri call. MCP accepts that token only as identity after an invitation and a separate Puxiri grant. Installation administration is separate from organization ownership. This contract issues no API token. Do not store bearer tokens in localStorage. This document is generated locally, not served as an endpoint or a production readiness claim."
         },
         "security": [{"browserSession": []}],
         "paths": paths,
@@ -903,6 +903,27 @@ pub fn browser_document() -> Value {
     document["components"]["schemas"]["MuiraAuthorization"] = object(
         json!({"authorization_url": {"type": "string", "format": "uri"}}),
         &["authorization_url"],
+    );
+    document["components"]["schemas"]["SetupAuthenticator"] = object(
+        json!({
+            "enrollment": {"type": "string", "minLength": 43, "maxLength": 43, "description": "Single-use handle for completePuxiriSetup. Keep it in memory only."},
+            "secret": {"type": "string", "pattern": "^[A-Z2-7]{32}$", "description": "Base32 TOTP key (SHA-1, 6 digits, 30 seconds) for manual entry. Shown once."},
+            "qr_code": object(json!({
+                "size": {"type": "integer", "minimum": 29, "description": "Side of the square in modules, including the 4-module quiet zone. Use it as the SVG viewBox."},
+                "path": {"type": "string", "description": "SVG path data for the dark modules of the otpauth:// URI (issuer Puxiri, label the owner email). It encodes the key."}
+            }), &["size", "path"]),
+            "expires_at": timestamp.clone()
+        }),
+        &["enrollment", "secret", "qr_code", "expires_at"],
+    );
+    document["components"]["schemas"]["SetupSession"] = object(
+        json!({
+            "user_id": uuid.clone(),
+            "session_id": uuid.clone(),
+            "csrf_token": {"type": "string", "minLength": 43, "maxLength": 43},
+            "recovery_codes": {"type": "array", "minItems": 8, "maxItems": 8, "items": {"type": "string"}, "description": "Single-use recovery codes, returned only in this response."}
+        }),
+        &["user_id", "session_id", "csrf_token", "recovery_codes"],
     );
     document["components"]["schemas"]["IssueComment"] = object(
         json!({"id": uuid.clone(), "author_user_id": uuid.clone(), "author_display_name": {"type": "string"}, "body": {"type": "string"}, "version": decimal_i64(), "can_edit": {"type": "boolean"}, "can_delete": {"type": "boolean"}, "created_at": timestamp.clone(), "updated_at": timestamp.clone()}),
@@ -1386,7 +1407,21 @@ fn insert_entry_contract(paths: &mut serde_json::Map<String, Value>) {
     );
     paths.insert(
         "/api/v1/setup/puxiri".into(),
-        json!({"post": anonymous_mutation("completePuxiriSetup", "CurrentSession", "Create the installation, its owner, and the built-in login source. The setup token is consumed only when the owner and session commit. Password policy failures are 422. A consumed or unknown token is 409.", object(json!({"setup_token": {"type": "string", "minLength": 43, "maxLength": 43}, "organization_name": {"type": "string", "minLength": 1}, "locale": {"type": "string", "enum": ["pt-BR", "en"]}, "timezone": {"type": "string", "minLength": 1}, "display_name": {"type": "string", "minLength": 1}, "email": {"type": "string"}, "password": {"type": "string", "minLength": 10}}), &["setup_token", "organization_name", "locale", "timezone", "display_name", "email", "password"]))}),
+        {
+            let mut setup = anonymous_mutation("completePuxiriSetup", "SetupSession", "Create the installation, its owner with an active authenticator, and the built-in login source, in one transaction. enrollment is the handle from beginSetupAuthenticator for the same setup token and email; totp is a current code from that key. The setup token is consumed only when the owner, authenticator, recovery codes, and session commit. The session already counts as MFA-verified and the accepted code cannot be used again. The eight recovery codes are returned only here. A wrong code is 422 authenticator_code_rejected and changes nothing but attempt counters; the fifth wrong code for a key, an expired key (10 minutes), a replaced key, or a different email is 409 authenticator_enrollment_expired and a new key is needed. Too many wrong codes are 429 login_throttled. Password policy failures are 422 invalid_params. A consumed or unknown token is 409 setup_unavailable.", object(json!({"setup_token": {"type": "string", "minLength": 43, "maxLength": 43}, "organization_name": {"type": "string", "minLength": 1}, "locale": {"type": "string", "enum": ["pt-BR", "en"]}, "timezone": {"type": "string", "minLength": 1}, "display_name": {"type": "string", "minLength": 1}, "email": {"type": "string"}, "password": {"type": "string", "minLength": 10}, "enrollment": {"type": "string", "minLength": 43, "maxLength": 43}, "totp": {"type": "string", "pattern": "^[0-9]{6}$"}}), &["setup_token", "organization_name", "locale", "timezone", "display_name", "email", "password", "enrollment", "totp"]));
+            setup["responses"]["409"] = error_response("setup_unavailable: setup is complete or the token is not current. authenticator_enrollment_expired: start the authenticator again.", true);
+            setup["responses"]["422"] = error_response("invalid_params: field_errors identifies the invalid field. authenticator_code_rejected: the code did not match; retryable=true.", true);
+            setup["responses"]["429"] = error_response("login_throttled: too many wrong authenticator codes; retryable=true", true);
+            json!({"post": setup})
+        },
+    );
+    paths.insert(
+        "/api/v1/setup/puxiri/authenticator".into(),
+        {
+            let mut start = anonymous_mutation("beginSetupAuthenticator", "SetupAuthenticator", "Start the authenticator the first administrator of a password installation confirms in completePuxiriSetup. Requires the current setup token from the server terminal; a password alone never enrolls an administrator. Creates no account and no session, and sets no cookie. A new start replaces the previous key, which stops working. The key is stored only encrypted, and only digests of the handle and token are kept. The key, QR code, and handle are returned once and must not be put in a URL or in browser storage.", object(json!({"setup_token": {"type": "string", "minLength": 43, "maxLength": 43}, "email": {"type": "string"}}), &["setup_token", "email"]));
+            start["responses"]["409"] = error_response("setup_unavailable: setup is complete or the token is not current", true);
+            json!({"post": start})
+        },
     );
     paths.insert(
         "/api/v1/setup/muira".into(),

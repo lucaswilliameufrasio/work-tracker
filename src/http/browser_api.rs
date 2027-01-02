@@ -145,6 +145,10 @@ pub(super) fn routes(
         .route("/api/v1/auth/sessions/{session_id}", delete(revoke_session))
         .route("/api/v1/setup/status", get(entry::setup_status))
         .route("/api/v1/setup/puxiri", post(entry::setup_puxiri))
+        .route(
+            "/api/v1/setup/puxiri/authenticator",
+            post(entry::setup_puxiri_authenticator),
+        )
         .route("/api/v1/setup/muira", post(entry::setup_muira))
         .route("/api/v1/auth/muira/login", post(entry::login_muira))
         .route("/api/v1/auth/muira/callback", get(entry::muira_callback))
@@ -659,6 +663,7 @@ async fn method_not_allowed(request: Request) -> Response {
                     matches!(
                         path.as_str(),
                         "/api/v1/setup/puxiri"
+                            | "/api/v1/setup/puxiri/authenticator"
                             | "/api/v1/setup/muira"
                             | "/api/v1/auth/muira/login"
                             | "/api/v1/auth/puxiri/login"

@@ -10,6 +10,8 @@ aws-lc-rs = { version = "=1.18.2", default-features = false, features = ["aws-lc
 argon2 = { version = "=0.5.3", features = ["zeroize"] }
 axum = "0.8.9"
 base32 = "=0.5.1"
+# Only the module matrix; the browser draws the SVG. No image stack.
+qrcode = { version = "=0.14.1", default-features = false }
 base64 = "0.22.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 chrono-tz = "=0.10.4"

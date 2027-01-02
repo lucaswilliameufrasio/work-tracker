@@ -78,7 +78,16 @@ impl SetupTokenStore {
     /// Final setup must consume it in the same transaction that marks setup
     /// complete and creates the initial organization/admin.
     pub async fn is_current(&self, token: &SetupToken) -> Result<bool, SetupTokenError> {
-        let matches: bool = sqlx::query_scalar(
+        let mut connection = self.pool.acquire().await?;
+        Ok(Self::is_current_on(&mut connection, &token.digest()).await?)
+    }
+
+    /// Same check as `is_current`, on the caller's connection or transaction.
+    pub(crate) async fn is_current_on(
+        connection: &mut sqlx::SqliteConnection,
+        token_hash: &[u8],
+    ) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar(
             "SELECT EXISTS ( \
                  SELECT 1 FROM setup_bootstrap_tokens AS tokens \
                  JOIN installation_state AS state ON state.singleton = tokens.singleton \
@@ -87,10 +96,9 @@ impl SetupTokenStore {
                    AND state.setup_completed_at IS NULL \
              )",
         )
-        .bind(token.digest().to_vec())
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(matches)
+        .bind(token_hash)
+        .fetch_one(connection)
+        .await
     }
 
     pub(crate) async fn consume_in_transaction(

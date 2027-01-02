@@ -28,4 +28,13 @@ The plan specifies one-time use but no token TTL. Until product review establish
 - Recovery-kit cryptography and backup format remain deferred by ADR 0002. Do not enable encrypted backups or claim recovery readiness before that decision and the required export gate.
 - The server now loads or creates the master-key file at startup (default `<data-dir>/master.key`; optional `--master-key` / `PUXIRI_MASTER_KEY`) and keeps it in memory. No product value is encrypted yet, and authenticated encryption/AAD/key rotation remain unimplemented.
 
+## Password setup enrolls the first authenticator
+
+Decision in [ADR 0011](adr/0011-authenticator-enrollment-during-setup.md). A password setup has two browser calls, both authorized only by the current setup token:
+
+1. `POST /api/v1/setup/puxiri/authenticator` (`setup_token`, `email`) stores one pending key in `setup_totp_enrollments`: the ADR 0003 envelope, pre-generated user and credential IDs, the owner email key, and digests of a 32-byte handle and of the setup token. It expires after 10 minutes, and a new start replaces it. It creates no account, session, or cookie. The response (`no-store`) carries the Base32 key, QR path data, and handle once.
+2. `POST /api/v1/setup/puxiri` now also requires `enrollment` (the handle) and `totp`. In one write transaction it checks the token, handle, token digest, expiry, and email; verifies the code; consumes the token; creates the owner with the pre-generated ID, the active credential with the accepted step as replay counter, eight recovery codes, and both enrollment audit events; and issues a session with `mfa_authenticated_at = now`. The codes are returned once.
+
+A wrong code changes only the key's attempt counter and the rate-limit buckets (identity `installation-setup`, plus the peer IP); the fifth discards the key. Setup therefore never exists half done: until the code commits, the installation is still unconfigured and the token still works. A trigger removes any pending key when `setup_completed_at` is set, whichever way setup finished.
+
 Revisit the no-TTL behavior if setup-token exposure or operational requirements demonstrate a need for expiration. If that happens, define expiry and local reissue behavior together so an unattended/restarted install cannot be stranded.
