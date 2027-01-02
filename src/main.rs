@@ -519,6 +519,62 @@ async fn main() -> Result<(), Box<dyn Error>> {
             }
             Ok(())
         }
+        Command::RecoverAdminMfa {
+            data_dir,
+            master_key_path,
+            email,
+            without_recovery_codes,
+        } => {
+            use puxiri::auth::mfa::admin_recovery::{
+                AdminMfaRecovery, AdminRecoveryPath, AdminRecoveryRefusal, Language,
+                ProcessTerminal, hidden_input::SavedModes,
+            };
+            let language = Language::from_environment();
+            if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+                return Err(match language {
+                    Language::PtBr => "a recuperação de administrador exige um terminal interativo",
+                    Language::En => "administrator recovery requires an interactive terminal",
+                }
+                .into());
+            }
+            // Ctrl+C cancels before anything is written; put echo back first.
+            let modes = SavedModes::capture()?;
+            tokio::spawn(async move {
+                if tokio::signal::ctrl_c().await.is_ok() {
+                    modes.restore();
+                    eprintln!("\n{}", AdminRecoveryRefusal::Cancelled.message(language));
+                    std::process::exit(130);
+                }
+            });
+            let db = match Database::open(&data_dir).await {
+                Ok(db) => db,
+                Err(puxiri::db::OpenError::AlreadyRunning) => {
+                    return Err(AdminRecoveryRefusal::ServerRunning.message(language).into());
+                }
+                Err(error) => return Err(error.into()),
+            };
+            let key = installation_key(
+                &master_key_path.unwrap_or_else(|| data_dir.join("master.key")),
+                false,
+            )?;
+            let recovery = AdminMfaRecovery::open(db.pool().clone(), key).await?;
+            let path = if without_recovery_codes {
+                AdminRecoveryPath::Password
+            } else {
+                AdminRecoveryPath::RecoveryCode
+            };
+            let result = recovery
+                .run(&mut ProcessTerminal, &email, path, language, &Utc::now)
+                .await;
+            db.close().await;
+            match result {
+                Ok(()) => Ok(()),
+                Err(error) => match error.refusal() {
+                    Some(refusal) => Err(refusal.message(language).into()),
+                    None => Err(error.into()),
+                },
+            }
+        }
     }
 }
 

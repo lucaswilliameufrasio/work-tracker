@@ -47,6 +47,22 @@ pub enum Command {
         #[arg(long)]
         email: String,
     },
+    /// Replace a lost authenticator of an installation administrator, with the server stopped.
+    ///
+    /// Asks for an unused recovery code with hidden input, then for a code from the new
+    /// authenticator. Nothing changes until that code is accepted.
+    RecoverAdminMfa {
+        #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+        #[arg(long = "master-key", env = "PUXIRI_MASTER_KEY")]
+        master_key_path: Option<PathBuf>,
+        #[arg(long)]
+        email: String,
+        /// The recovery codes were lost too: ask for the current password and a typed
+        /// confirmation instead (see docs/adr/0012). Never the default.
+        #[arg(long)]
+        without_recovery_codes: bool,
+    },
     /// Set issue trash retention for this installation (default: 30 days).
     TrashRetention {
         #[arg(long, env = "PUXIRI_DATA_DIR", default_value = "data")]

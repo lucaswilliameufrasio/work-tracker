@@ -8,6 +8,24 @@ use super::{master_key::MasterKey, time::format_timestamp};
 
 pub(crate) const PASSWORD_WINDOW: TimeDelta = TimeDelta::minutes(15);
 
+/// Per-IP, per-identity and installation-wide limits shared by every local
+/// credential check: web entry and the server-terminal administrator recovery.
+pub(crate) fn installation_entry_policies() -> Result<AuthRateLimitPolicies, AuthRateLimitError> {
+    let policy = |threshold| {
+        AuthRateLimitPolicy::new(
+            PASSWORD_WINDOW,
+            threshold,
+            TimeDelta::seconds(30),
+            TimeDelta::minutes(5),
+        )
+    };
+    Ok(AuthRateLimitPolicies::new(
+        policy(30)?,
+        policy(5)?,
+        policy(300)?,
+    ))
+}
+
 /// Reclaim one bounded batch per maintenance tick. An active backoff may
 /// extend beyond its failure window and must survive the sweep.
 pub async fn purge_password_windows(

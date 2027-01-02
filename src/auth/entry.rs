@@ -623,22 +623,14 @@ impl InstallationEntry {
     }
 
     async fn limiter(&self) -> Result<&super::rate_limit::AuthRateLimiter, EntryError> {
-        use super::rate_limit::{AuthRateLimitPolicies, AuthRateLimitPolicy, AuthRateLimiter};
+        use super::rate_limit::{AuthRateLimiter, installation_entry_policies};
         Ok(self
             .limiter
             .get_or_try_init(|| async {
-                let policy = |threshold| {
-                    AuthRateLimitPolicy::new(
-                        super::rate_limit::PASSWORD_WINDOW,
-                        threshold,
-                        TimeDelta::seconds(30),
-                        TimeDelta::minutes(5),
-                    )
-                };
                 AuthRateLimiter::open(
                     self.pool.clone(),
                     self.master_key.clone(),
-                    AuthRateLimitPolicies::new(policy(30)?, policy(5)?, policy(300)?),
+                    installation_entry_policies()?,
                 )
                 .await
             })

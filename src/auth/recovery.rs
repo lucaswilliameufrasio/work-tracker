@@ -171,6 +171,32 @@ impl RecoveryCodeStore {
             .await
     }
 
+    /// Checks a code without consuming it. Only a later
+    /// `consume_in_transaction` in the protected mutation spends the code, so
+    /// an interrupted flow leaves it valid. Callers must rate-limit attempts.
+    pub(crate) async fn is_unused(
+        &self,
+        user_id: &str,
+        value: &str,
+    ) -> Result<bool, RecoveryCodeError> {
+        let Some(digest) = digest_candidate(value) else {
+            return Ok(false);
+        };
+        let unused: i64 = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM recovery_codes \
+             JOIN users ON users.id = recovery_codes.user_id \
+             WHERE recovery_codes.user_id = ? AND recovery_codes.code_hash = ? \
+               AND recovery_codes.consumed_at IS NULL \
+               AND recovery_codes.invalidated_at IS NULL \
+               AND users.state = 'active')",
+        )
+        .bind(user_id)
+        .bind(digest.as_slice())
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(unused == 1)
+    }
+
     async fn consume_digest_in_transaction(
         &self,
         transaction: &mut Transaction<'_, Sqlite>,
