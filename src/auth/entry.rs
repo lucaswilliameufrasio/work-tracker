@@ -7,6 +7,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use sqlx::{Row, Sqlite, Transaction};
+use subtle::ConstantTimeEq;
 use thiserror::Error;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -19,9 +20,11 @@ use crate::{
 };
 
 use super::{
-    PasswordService,
+    PasswordService, SessionToken,
     master_key::{MasterKey, MasterKeyError},
+    mfa::{EncryptedTotpSecret, TotpPolicy, TotpSecret, TotpSecretBox, store::TotpCredentialError},
     normalize_email_address,
+    recovery::{RecoveryCodeBatch, RecoveryCodePolicy, RecoveryCodeStore},
     session::{IssuedSession, SessionStore},
     setup::{SetupToken, SetupTokenStore},
     time::format_timestamp,
@@ -29,6 +32,17 @@ use super::{
 
 const ATTEMPT_LIFETIME: TimeDelta = TimeDelta::minutes(10);
 const MAX_CLIENT_SECRET_BYTES: usize = 512;
+/// Same lifetime as a pending enrollment from `enroll-totp`.
+const SETUP_AUTHENTICATOR_LIFETIME: TimeDelta = TimeDelta::minutes(10);
+/// Wrong codes one setup key accepts before a new key is needed.
+const SETUP_AUTHENTICATOR_ATTEMPTS: i64 = 5;
+/// Same batch size as `enroll-totp`.
+const SETUP_RECOVERY_CODES: u8 = 8;
+const SETUP_AUTHENTICATOR_HANDLE_DOMAIN: &[u8] = b"puxiri setup authenticator handle v1\0";
+/// Rate-limit identity for setup codes. Email keys always contain '@', so it
+/// never shares a bucket with a person.
+const SETUP_RATE_LIMIT_IDENTITY: &str = "installation-setup";
+const AUTHENTICATOR_ISSUER: &str = "Puxiri";
 
 #[derive(Debug, Error)]
 pub enum EntryError {
@@ -42,6 +56,10 @@ pub enum EntryError {
     RateLimit(#[from] super::rate_limit::AuthRateLimitError),
     #[error("installation setup is not available")]
     SetupUnavailable,
+    #[error("the setup authenticator code was not accepted")]
+    AuthenticatorCodeRejected,
+    #[error("the setup authenticator key is no longer usable")]
+    AuthenticatorEnrollmentExpired,
     #[error("installation login is not configured")]
     LoginUnavailable,
     #[error("Muira identity was rejected")]
@@ -131,7 +149,73 @@ pub struct MuiraInstallation<'a> {
     pub redirect_uri: &'a str,
 }
 
+/// Proof that the person finishing setup holds the pending authenticator:
+/// the handle returned by `begin_setup_authenticator` and a current code.
+pub struct SetupAuthenticatorProof<'a> {
+    pub handle: &'a SetupAuthenticatorHandle,
+    pub code: &'a str,
+}
+
+/// Single-use reference to the pending setup authenticator. Only its
+/// domain-separated digest is stored.
+pub struct SetupAuthenticatorHandle(SessionToken);
+
+impl SetupAuthenticatorHandle {
+    pub fn parse(value: &str) -> Result<Self, EntryError> {
+        SessionToken::parse(value)
+            .map(Self)
+            .map_err(|_| EntryError::AuthenticatorEnrollmentExpired)
+    }
+
+    pub fn expose(&self) -> &str {
+        self.0.expose()
+    }
+
+    fn digest(&self) -> [u8; 32] {
+        let mut digest = Sha256::new();
+        digest.update(SETUP_AUTHENTICATOR_HANDLE_DOMAIN);
+        digest.update(self.0.expose().as_bytes());
+        digest.finalize().into()
+    }
+}
+
+/// Enrollment material shown once to the person setting up the installation.
+/// Nothing here is `Debug`; the key and URI are zeroized on drop.
+pub struct SetupAuthenticator {
+    handle: SetupAuthenticatorHandle,
+    secret: Zeroizing<String>,
+    uri: Zeroizing<String>,
+    expires_at: DateTime<Utc>,
+}
+
+impl SetupAuthenticator {
+    pub fn handle(&self) -> &SetupAuthenticatorHandle {
+        &self.handle
+    }
+
+    /// Base32 key for manual entry. Never log, cache, or put it in a URL.
+    pub fn secret_for_display(&self) -> &str {
+        self.secret.as_str()
+    }
+
+    /// `otpauth://` URI for the QR code. It contains the key.
+    pub fn otpauth_uri(&self) -> &str {
+        self.uri.as_str()
+    }
+
+    pub fn expires_at(&self) -> DateTime<Utc> {
+        self.expires_at
+    }
+}
+
+/// The administrator session and the recovery codes, returned once.
+pub struct CompletedPuxiriSetup {
+    pub session: IssuedSession,
+    pub recovery_codes: RecoveryCodeBatch,
+}
+
 struct OwnerInsert<'a> {
+    user_id: &'a str,
     organization_name: &'a str,
     locale: &'a str,
     timezone: &'a str,
@@ -202,6 +286,10 @@ impl InstallationEntry {
         })
     }
 
+    /// Creates a password installation whose administrator has no
+    /// authenticator yet: the state an installation set up before the browser
+    /// enrolled one is in. That administrator enrolls with `enroll-totp`.
+    /// The browser uses `complete_puxiri_setup_with_authenticator`.
     pub async fn complete_puxiri_setup(
         &self,
         token: &SetupToken,
@@ -226,9 +314,11 @@ impl InstallationEntry {
         SetupTokenStore::consume_in_transaction(&mut transaction, &token.digest(), now)
             .await
             .map_err(|_| EntryError::SetupUnavailable)?;
-        let user_id = insert_owner(
+        let user_id = Uuid::now_v7().to_string();
+        insert_owner(
             &mut transaction,
             OwnerInsert {
+                user_id: &user_id,
                 organization_name: &organization_name,
                 locale: &locale,
                 timezone: &timezone,
@@ -249,6 +339,310 @@ impl InstallationEntry {
             .await?;
         transaction.commit().await?;
         Ok(session)
+    }
+
+    /// Starts the authenticator the first administrator must confirm to
+    /// finish a password setup. Only the holder of the current setup token,
+    /// which comes from the server terminal, can start it. A new start
+    /// replaces the previous key. Nothing is created until confirmation.
+    pub async fn begin_setup_authenticator(
+        &self,
+        token: &SetupToken,
+        email: &str,
+        now: DateTime<Utc>,
+    ) -> Result<SetupAuthenticator, EntryError> {
+        let email = normalize_email_address(email).map_err(|_| EntryError::SetupUnavailable)?;
+        let expires_at = now
+            .checked_add_signed(SETUP_AUTHENTICATOR_LIFETIME)
+            .ok_or(EntryError::SetupUnavailable)?;
+        let secret = TotpSecret::generate().map_err(TotpCredentialError::from)?;
+        let user_id = Uuid::now_v7();
+        let credential_id = Uuid::now_v7();
+        let envelope = TotpSecretBox::new(self.master_key.clone())
+            .encrypt(&user_id, &credential_id, &secret)
+            .map_err(TotpCredentialError::from)?;
+        let handle = SetupAuthenticatorHandle(
+            SessionToken::generate().map_err(|_| EntryError::SetupUnavailable)?,
+        );
+        let mut transaction = crate::db::admitted_write(&self.pool).await?;
+        if !SetupTokenStore::is_current_on(&mut transaction, &token.digest()).await? {
+            transaction.rollback().await?;
+            return Err(EntryError::SetupUnavailable);
+        }
+        sqlx::query(
+            "INSERT INTO setup_totp_enrollments ( \
+                singleton, handle_hash, setup_token_hash, user_id, credential_id, \
+                owner_email_key, secret_envelope, failed_attempts, created_at, expires_at \
+             ) VALUES (1, ?, ?, ?, ?, ?, ?, 0, ?, ?) \
+             ON CONFLICT (singleton) DO UPDATE SET \
+                handle_hash = excluded.handle_hash, \
+                setup_token_hash = excluded.setup_token_hash, \
+                user_id = excluded.user_id, \
+                credential_id = excluded.credential_id, \
+                owner_email_key = excluded.owner_email_key, \
+                secret_envelope = excluded.secret_envelope, \
+                failed_attempts = 0, \
+                created_at = excluded.created_at, \
+                expires_at = excluded.expires_at",
+        )
+        .bind(handle.digest().as_slice())
+        .bind(token.digest().as_slice())
+        .bind(user_id.to_string())
+        .bind(credential_id.to_string())
+        .bind(&email.key)
+        .bind(envelope.as_bytes())
+        .bind(format_timestamp(now))
+        .bind(format_timestamp(expires_at))
+        .execute(&mut **transaction)
+        .await?;
+        transaction.commit().await?;
+        let secret = secret.reveal_for_enrollment();
+        let uri = otpauth_uri(&email.address, &secret);
+        Ok(SetupAuthenticator {
+            handle,
+            secret,
+            uri,
+            expires_at,
+        })
+    }
+
+    /// Finishes a password setup only together with the authenticator
+    /// started by `begin_setup_authenticator`. In one transaction it checks
+    /// the key and the code, consumes the setup token, creates the owner
+    /// with an active authenticator and recovery codes, and issues a session
+    /// that already carries MFA. A wrong code changes nothing but the
+    /// attempt counters; the fifth wrong code discards the key.
+    pub async fn complete_puxiri_setup_with_authenticator(
+        &self,
+        token: &SetupToken,
+        setup: BuiltinSetup<'_>,
+        authenticator: SetupAuthenticatorProof<'_>,
+        peer: std::net::IpAddr,
+        now: DateTime<Utc>,
+    ) -> Result<CompletedPuxiriSetup, EntryError> {
+        let BuiltinSetup {
+            organization_name,
+            locale,
+            timezone,
+            display_name,
+            email,
+            password,
+        } = setup;
+        let organization_name = required_text(organization_name)?;
+        let locale = required_locale(locale)?;
+        let timezone = required_timezone(timezone)?;
+        let display_name = required_text(display_name)?;
+        let email = normalize_email_address(email).map_err(|_| EntryError::SetupUnavailable)?;
+        let limiter = self.limiter().await?;
+        if limiter
+            .blocked_until(peer, SETUP_RATE_LIMIT_IDENTITY, now)
+            .await?
+            .is_some()
+        {
+            return Err(EntryError::Throttled);
+        }
+        let password_hash = self.passwords.hash(password).await?;
+        let mut transaction = crate::db::admitted_write(&self.pool).await?;
+        if limiter
+            .blocked_until_in_transaction(&mut transaction, peer, SETUP_RATE_LIMIT_IDENTITY, now)
+            .await?
+            .is_some()
+        {
+            return Err(EntryError::Throttled);
+        }
+        let token_hash = token.digest();
+        if !SetupTokenStore::is_current_on(&mut transaction, &token_hash).await? {
+            transaction.rollback().await?;
+            return Err(EntryError::SetupUnavailable);
+        }
+        let pending = sqlx::query(
+            "SELECT handle_hash, setup_token_hash, user_id, credential_id, owner_email_key, \
+                    secret_envelope, failed_attempts, created_at, expires_at \
+             FROM setup_totp_enrollments WHERE singleton = 1",
+        )
+        .fetch_optional(&mut **transaction)
+        .await?;
+        let Some(pending) = pending else {
+            transaction.rollback().await?;
+            return Err(EntryError::AuthenticatorEnrollmentExpired);
+        };
+        let handle_hash: Vec<u8> = pending.try_get("handle_hash")?;
+        let pending_token_hash: Vec<u8> = pending.try_get("setup_token_hash")?;
+        let handle_matches = bool::from(
+            handle_hash
+                .as_slice()
+                .ct_eq(authenticator.handle.digest().as_slice()),
+        );
+        if !handle_matches || pending_token_hash.as_slice() != token_hash.as_slice() {
+            transaction.rollback().await?;
+            return Err(EntryError::AuthenticatorEnrollmentExpired);
+        }
+        let expires_at: String = pending.try_get("expires_at")?;
+        let owner_email_key: String = pending.try_get("owner_email_key")?;
+        // An expired key, or one started for another address, cannot finish
+        // setup. Discard it so the next attempt starts a fresh key.
+        if expires_at <= format_timestamp(now) || owner_email_key != email.key {
+            sqlx::query("DELETE FROM setup_totp_enrollments WHERE singleton = 1")
+                .execute(&mut **transaction)
+                .await?;
+            transaction.commit().await?;
+            return Err(EntryError::AuthenticatorEnrollmentExpired);
+        }
+        let user_id: String = pending.try_get("user_id")?;
+        let credential_id: String = pending.try_get("credential_id")?;
+        let user = Uuid::parse_str(&user_id).map_err(|_| EntryError::SetupUnavailable)?;
+        let credential =
+            Uuid::parse_str(&credential_id).map_err(|_| EntryError::SetupUnavailable)?;
+        let envelope: Vec<u8> = pending.try_get("secret_envelope")?;
+        let envelope =
+            EncryptedTotpSecret::from_bytes(&envelope).map_err(TotpCredentialError::from)?;
+        let secret = TotpSecretBox::new(self.master_key.clone())
+            .decrypt(&user, &credential, &envelope)
+            .map_err(TotpCredentialError::from)?;
+        let Some(step) = secret.matching_step(
+            authenticator.code,
+            now,
+            None,
+            TotpPolicy::authenticator_default(),
+        ) else {
+            let failed: i64 = pending.try_get::<i64, _>("failed_attempts")? + 1;
+            if failed >= SETUP_AUTHENTICATOR_ATTEMPTS {
+                sqlx::query("DELETE FROM setup_totp_enrollments WHERE singleton = 1")
+                    .execute(&mut **transaction)
+                    .await?;
+            } else {
+                sqlx::query(
+                    "UPDATE setup_totp_enrollments SET failed_attempts = ? WHERE singleton = 1",
+                )
+                .bind(failed)
+                .execute(&mut **transaction)
+                .await?;
+            }
+            limiter
+                .record_failure_in_transaction(
+                    &mut transaction,
+                    peer,
+                    SETUP_RATE_LIMIT_IDENTITY,
+                    now,
+                )
+                .await?;
+            transaction.commit().await?;
+            return Err(if failed >= SETUP_AUTHENTICATOR_ATTEMPTS {
+                EntryError::AuthenticatorEnrollmentExpired
+            } else {
+                EntryError::AuthenticatorCodeRejected
+            });
+        };
+        let step = i64::try_from(step).map_err(|_| EntryError::SetupUnavailable)?;
+        let started_text: String = pending.try_get("created_at")?;
+        let started_at = DateTime::parse_from_rfc3339(&started_text)
+            .map_err(|_| EntryError::SetupUnavailable)?
+            .with_timezone(&Utc);
+        SetupTokenStore::consume_in_transaction(&mut transaction, &token_hash, now)
+            .await
+            .map_err(|_| EntryError::SetupUnavailable)?;
+        insert_owner(
+            &mut transaction,
+            OwnerInsert {
+                user_id: &user_id,
+                organization_name: &organization_name,
+                locale: &locale,
+                timezone: &timezone,
+                display_name: &display_name,
+                email: &email.address,
+                email_key: &email.key,
+                password_hash: Some(&password_hash),
+                now,
+            },
+        )
+        .await?;
+        sqlx::query("INSERT INTO installation_login (singleton, source) VALUES (1, 'puxiri')")
+            .execute(&mut **transaction)
+            .await?;
+        // The accepted step is stored, so the same code cannot sign in again.
+        sqlx::query(
+            "INSERT INTO mfa_credentials \
+             (id, user_id, secret_envelope, created_at, expires_at, activated_at, last_accepted_step) \
+             VALUES (?, ?, ?, ?, NULL, ?, ?)",
+        )
+        .bind(&credential_id)
+        .bind(&user_id)
+        .bind(envelope.as_bytes())
+        .bind(&started_text)
+        .bind(format_timestamp(now))
+        .bind(step)
+        .execute(&mut **transaction)
+        .await?;
+        for (kind, at) in [
+            (AuditEventKind::TotpEnrollmentStarted, started_at),
+            (AuditEventKind::TotpEnrollmentConfirmed, now),
+        ] {
+            audit::append_in_transaction(
+                &mut transaction,
+                Some(&user_id),
+                kind,
+                AuditEventResult::Success,
+                &AuditEventTarget::mfa_credential(&credential_id),
+                at,
+            )
+            .await?;
+        }
+        let recovery_codes = RecoveryCodeStore::new(self.pool.clone())
+            .issue_in_transaction(
+                &mut transaction,
+                &user_id,
+                RecoveryCodePolicy::new(SETUP_RECOVERY_CODES).map_err(TotpCredentialError::from)?,
+                now,
+            )
+            .await
+            .map_err(TotpCredentialError::from)?;
+        // The setup trigger already removed it; keep the intent explicit.
+        sqlx::query("DELETE FROM setup_totp_enrollments WHERE singleton = 1")
+            .execute(&mut **transaction)
+            .await?;
+        let session = self
+            .sessions
+            .issue_if_credential_matches_in_transaction(
+                &mut transaction,
+                &user_id,
+                &email.key,
+                &password_hash,
+                now,
+                Some(now),
+            )
+            .await?
+            .ok_or(EntryError::SetupUnavailable)?;
+        limiter
+            .record_success_in_transaction(&mut transaction, SETUP_RATE_LIMIT_IDENTITY)
+            .await?;
+        transaction.commit().await?;
+        Ok(CompletedPuxiriSetup {
+            session,
+            recovery_codes,
+        })
+    }
+
+    async fn limiter(&self) -> Result<&super::rate_limit::AuthRateLimiter, EntryError> {
+        use super::rate_limit::{AuthRateLimitPolicies, AuthRateLimitPolicy, AuthRateLimiter};
+        Ok(self
+            .limiter
+            .get_or_try_init(|| async {
+                let policy = |threshold| {
+                    AuthRateLimitPolicy::new(
+                        super::rate_limit::PASSWORD_WINDOW,
+                        threshold,
+                        TimeDelta::seconds(30),
+                        TimeDelta::minutes(5),
+                    )
+                };
+                AuthRateLimiter::open(
+                    self.pool.clone(),
+                    self.master_key.clone(),
+                    AuthRateLimitPolicies::new(policy(30)?, policy(5)?, policy(300)?),
+                )
+                .await
+            })
+            .await?)
     }
 
     pub async fn begin_muira_setup(
@@ -400,27 +794,8 @@ impl InstallationEntry {
         peer: std::net::IpAddr,
         now: DateTime<Utc>,
     ) -> Result<IssuedSession, EntryError> {
-        use super::rate_limit::{AuthRateLimitPolicies, AuthRateLimitPolicy, AuthRateLimiter};
         let email = normalize_email_address(email).map_err(|_| EntryError::LoginUnavailable)?;
-        let limiter = self
-            .limiter
-            .get_or_try_init(|| async {
-                let policy = |threshold| {
-                    AuthRateLimitPolicy::new(
-                        super::rate_limit::PASSWORD_WINDOW,
-                        threshold,
-                        TimeDelta::seconds(30),
-                        TimeDelta::minutes(5),
-                    )
-                };
-                AuthRateLimiter::open(
-                    self.pool.clone(),
-                    self.master_key.clone(),
-                    AuthRateLimitPolicies::new(policy(30)?, policy(5)?, policy(300)?),
-                )
-                .await
-            })
-            .await?;
+        let limiter = self.limiter().await?;
         if limiter
             .blocked_until(peer, &email.key, now)
             .await?
@@ -592,9 +967,11 @@ impl InstallationEntry {
             let locale: String = attempt.try_get("locale")?;
             let timezone: String = attempt.try_get("timezone_name")?;
             let display_name: String = attempt.try_get("display_name")?;
-            let user_id = insert_owner(
+            let user_id = Uuid::now_v7().to_string();
+            insert_owner(
                 &mut transaction,
                 OwnerInsert {
+                    user_id: &user_id,
                     organization_name: &organization_name,
                     locale: &locale,
                     timezone: &timezone,
@@ -894,6 +1271,15 @@ fn authorize_url(
     url
 }
 
+/// Key URI format read by common authenticator apps. The issuer is the
+/// product name and the label the owner's email, as recorded in ADR 0011.
+fn otpauth_uri(email: &str, secret: &str) -> Zeroizing<String> {
+    Zeroizing::new(format!(
+        "otpauth://totp/{AUTHENTICATOR_ISSUER}:{}?secret={secret}&issuer={AUTHENTICATOR_ISSUER}&algorithm=SHA1&digits=6&period=30",
+        urlencoding_minimal(email)
+    ))
+}
+
 fn urlencoding_minimal(value: &str) -> String {
     let mut encoded = String::new();
     for byte in value.bytes() {
@@ -976,8 +1362,9 @@ async fn load_muira_config_in_transaction(
 async fn insert_owner(
     transaction: &mut Transaction<'_, Sqlite>,
     owner: OwnerInsert<'_>,
-) -> Result<String, EntryError> {
+) -> Result<(), EntryError> {
     let OwnerInsert {
+        user_id,
         organization_name,
         locale,
         timezone,
@@ -988,7 +1375,6 @@ async fn insert_owner(
         now,
     } = owner;
     let now_text = format_timestamp(now);
-    let user_id = Uuid::now_v7().to_string();
     sqlx::query(
         "INSERT INTO organizations (id, name, locale, timezone, created_at, updated_at) \
          VALUES (1, ?, ?, ?, ?, ?)",
@@ -1004,7 +1390,7 @@ async fn insert_owner(
         "INSERT INTO users (id, display_name, state, created_at, updated_at) \
          VALUES (?, ?, 'active', ?, ?)",
     )
-    .bind(&user_id)
+    .bind(user_id)
     .bind(display_name)
     .bind(&now_text)
     .bind(&now_text)
@@ -1017,7 +1403,7 @@ async fn insert_owner(
          VALUES (?, ?, ?, ?, 1, ?, ?)",
     )
     .bind(&email_id)
-    .bind(&user_id)
+    .bind(user_id)
     .bind(email)
     .bind(email_key)
     .bind(&now_text)
@@ -1028,12 +1414,12 @@ async fn insert_owner(
         "INSERT INTO organization_members (organization_id, user_id, role, created_at) \
          VALUES (1, ?, 'owner', ?)",
     )
-    .bind(&user_id)
+    .bind(user_id)
     .bind(&now_text)
     .execute(&mut **transaction)
     .await?;
     sqlx::query("INSERT INTO installation_admins (user_id, created_at) VALUES (?, ?)")
-        .bind(&user_id)
+        .bind(user_id)
         .bind(&now_text)
         .execute(&mut **transaction)
         .await?;
@@ -1041,7 +1427,7 @@ async fn insert_owner(
         sqlx::query(
             "INSERT INTO password_credentials (user_id, password_hash, changed_at) VALUES (?, ?, ?)",
         )
-        .bind(&user_id)
+        .bind(user_id)
         .bind(password_hash)
         .bind(&now_text)
         .execute(&mut **transaction)
@@ -1049,7 +1435,7 @@ async fn insert_owner(
     }
     audit::append_in_transaction(
         transaction,
-        Some(&user_id),
+        Some(user_id),
         AuditEventKind::EmailAddressAdded,
         AuditEventResult::Success,
         &AuditEventTarget::email_address(&email_id),
@@ -1058,7 +1444,7 @@ async fn insert_owner(
     .await?;
     audit::append_in_transaction(
         transaction,
-        Some(&user_id),
+        Some(user_id),
         AuditEventKind::EmailAddressConfirmed,
         AuditEventResult::Success,
         &AuditEventTarget::email_address(&email_id),
@@ -1067,14 +1453,14 @@ async fn insert_owner(
     .await?;
     audit::append_in_transaction(
         transaction,
-        Some(&user_id),
+        Some(user_id),
         AuditEventKind::OrganizationMemberAdded,
         AuditEventResult::Success,
-        &AuditEventTarget::organization_membership(&user_id, None, Some(OrganizationRole::Owner)),
+        &AuditEventTarget::organization_membership(user_id, None, Some(OrganizationRole::Owner)),
         now,
     )
     .await?;
-    Ok(user_id)
+    Ok(())
 }
 
 async fn insert_muira_identity(

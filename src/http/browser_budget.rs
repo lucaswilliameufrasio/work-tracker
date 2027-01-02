@@ -312,6 +312,7 @@ fn json_admission(method: &axum::http::Method, path: &str) -> JsonAdmission {
         && matches!(
             path,
             "/api/v1/setup/puxiri"
+                | "/api/v1/setup/puxiri/authenticator"
                 | "/api/v1/setup/muira"
                 | "/api/v1/auth/muira/login"
                 | "/api/v1/auth/puxiri/login"

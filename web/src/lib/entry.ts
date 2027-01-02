@@ -37,6 +37,17 @@ export type PuxiriSetupInput = {
   display_name: string;
   email: string;
   password: string;
+  enrollment: string;
+  totp: string;
+};
+
+// Returned once by the server. Keep it in component memory only: never in a
+// URL, localStorage, sessionStorage or a log.
+export type SetupAuthenticator = {
+  enrollment: string;
+  secret: string;
+  qr_code: { size: number; path: string };
+  expires_at: string;
 };
 
 export type CreatedProject = {
@@ -53,7 +64,11 @@ export class EntryRequestError extends Error {
   constructor(
     status: number,
     readonly code?:
-      'captcha_rejected' | 'captcha_changed' | 'authenticator_required',
+      | 'captcha_rejected'
+      | 'captcha_changed'
+      | 'authenticator_required'
+      | 'authenticator_code_rejected'
+      | 'authenticator_enrollment_expired',
   ) {
     super('Entry request failed');
     this.name = 'EntryRequestError';
@@ -64,7 +79,11 @@ export class EntryRequestError extends Error {
 async function entryRequestError(
   response: Response,
 ): Promise<EntryRequestError> {
-  if (response.status === 403 || response.status === 409) {
+  if (
+    response.status === 403 ||
+    response.status === 409 ||
+    response.status === 422
+  ) {
     const payload: unknown = await response.json().catch(() => undefined);
     if (record(payload)) {
       if (response.status === 403 && payload.code === 'captcha_rejected')
@@ -72,9 +91,15 @@ async function entryRequestError(
       if (
         response.status === 409 &&
         (payload.code === 'captcha_changed' ||
-          payload.code === 'authenticator_required')
+          payload.code === 'authenticator_required' ||
+          payload.code === 'authenticator_enrollment_expired')
       )
         return new EntryRequestError(409, payload.code);
+      if (
+        response.status === 422 &&
+        payload.code === 'authenticator_code_rejected'
+      )
+        return new EntryRequestError(422, payload.code);
     }
   }
   return new EntryRequestError(response.status);
@@ -198,6 +223,53 @@ export function parseAuthorizationUrl(value: unknown): string {
   return body.authorization_url;
 }
 
+export function parseSetupAuthenticator(value: unknown): SetupAuthenticator {
+  const body = fields(value, ['enrollment', 'secret', 'qr_code', 'expires_at']);
+  const qr = fields(body.qr_code, ['size', 'path']);
+  if (
+    typeof body.enrollment !== 'string' ||
+    !/^[A-Za-z0-9_-]{43}$/.test(body.enrollment) ||
+    typeof body.secret !== 'string' ||
+    !/^[A-Z2-7]{32}$/.test(body.secret) ||
+    typeof body.expires_at !== 'string' ||
+    typeof qr.size !== 'number' ||
+    !Number.isInteger(qr.size) ||
+    qr.size < 29 ||
+    typeof qr.path !== 'string' ||
+    !/^[Mhvz0-9 -]+$/.test(qr.path)
+  ) {
+    return invalid();
+  }
+  return {
+    enrollment: body.enrollment,
+    secret: body.secret,
+    qr_code: { size: qr.size, path: qr.path },
+    expires_at: body.expires_at,
+  };
+}
+
+export function parseSetupRecoveryCodes(value: unknown): string[] {
+  const body = fields(value, [
+    'user_id',
+    'session_id',
+    'csrf_token',
+    'recovery_codes',
+  ]);
+  uuid(body.user_id);
+  uuid(body.session_id);
+  if (
+    typeof body.csrf_token !== 'string' ||
+    !Array.isArray(body.recovery_codes) ||
+    body.recovery_codes.length === 0 ||
+    !body.recovery_codes.every(
+      (code): code is string => typeof code === 'string' && code.length > 0,
+    )
+  ) {
+    return invalid();
+  }
+  return body.recovery_codes;
+}
+
 export function parseCreatedProject(value: unknown): CreatedProject {
   const body = fields(value, [
     'id',
@@ -308,14 +380,32 @@ export async function startMuiraSetup(
   return parseAuthorizationUrl(await response.json());
 }
 
+export async function startSetupAuthenticator(
+  input: { setup_token: string; email: string },
+  signal: AbortSignal,
+): Promise<SetupAuthenticator> {
+  const response = await send(
+    '/api/v1/setup/puxiri/authenticator',
+    'POST',
+    signal,
+    input,
+  );
+  if (response.status !== 200) {
+    throw await entryRequestError(response);
+  }
+  return parseSetupAuthenticator(await response.json());
+}
+
+// Resolves to the recovery codes, which the server returns only this once.
 export async function completePuxiriSetup(
   input: PuxiriSetupInput,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<string[]> {
   const response = await send('/api/v1/setup/puxiri', 'POST', signal, input);
   if (response.status !== 200) {
-    throw new EntryRequestError(response.status);
+    throw await entryRequestError(response);
   }
+  return parseSetupRecoveryCodes(await response.json());
 }
 
 export async function startMuiraLogin(signal: AbortSignal): Promise<string> {

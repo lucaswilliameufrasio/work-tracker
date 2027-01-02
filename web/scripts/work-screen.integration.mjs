@@ -607,7 +607,7 @@ export async function readWork(context, origin, fixture, artifacts) {
       .fill(approvalToken);
     for (const [code, expected] of [
       ['setup_unavailable', 'Não foi possível concluir o acesso.'],
-      ['authenticator_required', 'ative o autenticador no servidor'],
+      ['authenticator_required', 'rode puxiri enroll-totp --data-dir'],
     ]) {
       await page.route(
         '**/api/v1/auth/puxiri/login',

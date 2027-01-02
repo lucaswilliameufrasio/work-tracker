@@ -22,6 +22,8 @@ use serde_json::Value;
 use tempfile::TempDir;
 use tower::ServiceExt;
 use uuid::Uuid;
+#[path = "support/totp.rs"]
+mod totp;
 
 fn policy() -> SessionPolicy {
     SessionPolicy::initial(TimeDelta::minutes(5)).unwrap()
@@ -335,6 +337,7 @@ async fn every_documented_browser_operation_matches_real_success_and_auth_error_
             if matches!(
                 operation_id,
                 "completePuxiriSetup"
+                    | "beginSetupAuthenticator"
                     | "beginMuiraSetup"
                     | "beginMuiraLogin"
                     | "loginPuxiri"
@@ -758,6 +761,23 @@ async fn assert_anonymous_entry(document: &Value) {
         .issue(Utc::now())
         .await
         .unwrap();
+    let start_operation = &document["paths"]["/api/v1/setup/puxiri/authenticator"]["post"];
+    let started = router
+        .clone()
+        .oneshot(anonymous_json(
+            "/api/v1/setup/puxiri/authenticator",
+            serde_json::json!({"setup_token": token.expose(), "email": "ada@example.test"})
+                .to_string(),
+        ))
+        .await
+        .unwrap();
+    assert!(!started.headers().contains_key(header::SET_COOKIE));
+    let authenticator = json(started, StatusCode::OK).await;
+    assert_contract_shape(
+        document,
+        &start_operation["responses"]["200"]["content"]["application/json"]["schema"],
+        &authenticator,
+    );
     let setup = serde_json::json!({
         "setup_token": token.expose(),
         "organization_name": "Puxiri",
@@ -766,6 +786,8 @@ async fn assert_anonymous_entry(document: &Value) {
         "display_name": "Ada",
         "email": "ada@example.test",
         "password": "puxiri-entry-passphrase",
+        "enrollment": authenticator["enrollment"],
+        "totp": totp::code_for_secret(authenticator["secret"].as_str().unwrap(), Utc::now()),
     });
     let setup_operation = &document["paths"]["/api/v1/setup/puxiri"]["post"];
     let response = router
@@ -1011,10 +1033,12 @@ async fn assert_anonymous_entry(document: &Value) {
         ))
         .await
         .unwrap();
+    // Browser setup enrolled the owner's authenticator, so a password
+    // without a code is simply not accepted.
     assert!(!owner_login.headers().contains_key(header::SET_COOKIE));
     assert_eq!(
-        json(owner_login, StatusCode::CONFLICT).await["code"],
-        "authenticator_required"
+        json(owner_login, StatusCode::UNAUTHORIZED).await["code"],
+        "unauthenticated"
     );
     let session = router
         .clone()
@@ -1040,7 +1064,8 @@ async fn assert_anonymous_entry(document: &Value) {
         &error,
     );
 
-    for _ in 0..4 {
+    // With the earlier code-less owner login, these make five failures.
+    for _ in 0..3 {
         let failed = router
             .clone()
             .oneshot(anonymous_json(

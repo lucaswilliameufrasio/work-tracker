@@ -16,7 +16,9 @@
     requestPasswordReset,
     startMuiraLogin,
     startMuiraSetup,
+    startSetupAuthenticator,
     type InstallationStatus,
+    type SetupAuthenticator,
   } from './entry.ts';
 
   let { status }: { status: InstallationStatus } = $props();
@@ -30,21 +32,85 @@
   // Muira is optional: nothing configures it before setup, so the
   // installation's own password is the default.
   let provider = $state<Provider>('puxiri');
-  // Setup is split in three short steps; values stay bound across steps and
-  // the server request still happens once, on the last step.
-  let setupStep = $state<1 | 2 | 3>(1);
+  // Setup is split in short steps; values stay bound across steps. With a
+  // password, step 3 starts the authenticator, step 4 confirms its code and
+  // creates everything at once, and step 5 shows the recovery codes.
+  type SetupStep = 1 | 2 | 3 | 4 | 5;
+  let setupStep = $state<SetupStep>(1);
   let heading = $state<HTMLElement>();
+  let codeInput = $state<HTMLElement>();
+  let restartButton = $state<HTMLElement>();
   const setupSteps = $derived([
     m.setup_step_organization({}, { locale: $locale }),
     m.setup_step_sign_in({}, { locale: $locale }),
     m.setup_step_account({}, { locale: $locale }),
+    ...(provider === 'puxiri'
+      ? [
+          m.setup_step_authenticator({}, { locale: $locale }),
+          m.setup_step_recovery_codes({}, { locale: $locale }),
+        ]
+      : []),
   ]);
+  const lastFormStep = $derived(provider === 'puxiri' ? 4 : 3);
 
-  function goToStep(next: 1 | 2 | 3) {
+  function goToStep(next: SetupStep) {
     setupStep = next;
     submitState = { type: 'idle' };
-    void tick().then(() => heading?.focus());
+    void tick().then(() => (next === 4 ? codeInput : heading)?.focus());
   }
+
+  // The key, handle and recovery codes live only in this component's memory:
+  // never in the URL, localStorage or sessionStorage. Reloading drops them,
+  // and setup restarts with the same setup token.
+  let authenticator = $state<SetupAuthenticator | undefined>(undefined);
+  let authenticatorFor = '';
+  let authenticatorCode = $state('');
+  let authenticatorError = $state(false);
+  let keyCopied = $state(false);
+  let recoveryCodes = $state<string[]>([]);
+  let codesCopied = $state(false);
+  let codesSaved = $state(false);
+  const groupedSecret = $derived(
+    authenticator?.secret.match(/.{1,4}/g)?.join(' ') ?? '',
+  );
+
+  async function newAuthenticator(): Promise<void> {
+    authenticator = await startSetupAuthenticator(
+      { setup_token: setupToken, email },
+      controller.signal,
+    );
+    authenticatorFor = `${setupToken}\n${email}`;
+    authenticatorCode = '';
+    keyCopied = false;
+  }
+
+  async function restartAuthenticator(): Promise<void> {
+    submitState = { type: 'submitting' };
+    try {
+      await newAuthenticator();
+      submitState = { type: 'idle' };
+      void tick().then(() => codeInput?.focus());
+    } catch (error) {
+      if (!controller.signal.aborted) submitState = rejected(error);
+    }
+  }
+
+  async function copy(text: string, done: () => void): Promise<void> {
+    try {
+      await globalThis.navigator.clipboard.writeText(text);
+      done();
+    } catch {
+      // The text stays visible and selectable.
+    }
+  }
+
+  // Warn before leaving while the recovery codes are the only copy.
+  $effect(() => {
+    if (setupStep !== 5 || codesSaved) return;
+    const warn = (event: { preventDefault(): void }) => event.preventDefault();
+    globalThis.addEventListener('beforeunload', warn);
+    return () => globalThis.removeEventListener('beforeunload', warn);
+  });
   let submitState = $state<SubmitState>({ type: 'idle' });
   let failure = $state<string | undefined>(undefined);
   let setupToken = $state('');
@@ -147,6 +213,18 @@
             ),
         };
       }
+      if (error.code === 'authenticator_code_rejected')
+        return {
+          type: 'rejected',
+          message: () =>
+            m.setup_authenticator_code_rejected({}, { locale: $locale }),
+        };
+      if (error.code === 'authenticator_enrollment_expired')
+        return {
+          type: 'rejected',
+          message: () =>
+            m.setup_authenticator_key_expired({}, { locale: $locale }),
+        };
       if (error.status === 401) {
         return {
           type: 'rejected',
@@ -183,8 +261,14 @@
       if (error.status === 429)
         return {
           type: 'rejected',
-          message: () =>
-            m.too_many_sign_in_attempts_wait_before({}, { locale: $locale }),
+          message: status.setup_required
+            ? () =>
+                m.setup_authenticator_too_many_attempts({}, { locale: $locale })
+            : () =>
+                m.too_many_sign_in_attempts_wait_before(
+                  {},
+                  { locale: $locale },
+                ),
         };
       if (error.status === 503) {
         return {
@@ -208,10 +292,23 @@
       goToStep(setupStep === 1 ? 2 : 3);
       return;
     }
+    if (status.setup_required && setupStep === 5) {
+      // The session already exists; the checkbox is required by the form.
+      if (codesSaved) globalThis.location.assign('/projects');
+      return;
+    }
     submitState = { type: 'submitting' };
     try {
       if (status.setup_required) {
         const organizationLocale = $locale;
+        if (provider === 'puxiri' && setupStep === 3) {
+          // Keep the key already added to the app when only the name or
+          // password changed; a new token or email needs a new key.
+          if (!authenticator || authenticatorFor !== `${setupToken}\n${email}`)
+            await newAuthenticator();
+          goToStep(4);
+          return;
+        }
         if (provider === 'muira') {
           const url = await startMuiraSetup(
             {
@@ -230,7 +327,11 @@
           globalThis.location.assign(url);
           return;
         }
-        await completePuxiriSetup(
+        if (!authenticator) {
+          goToStep(3);
+          return;
+        }
+        recoveryCodes = await completePuxiriSetup(
           {
             setup_token: setupToken,
             organization_name: organizationName,
@@ -239,10 +340,16 @@
             display_name: displayName,
             email,
             password,
+            enrollment: authenticator.enrollment,
+            totp: authenticatorCode,
           },
           controller.signal,
         );
-        globalThis.location.assign('/projects');
+        authenticator = undefined;
+        authenticatorCode = '';
+        setupToken = '';
+        password = '';
+        goToStep(5);
         return;
       }
       if (mode === 'verify') {
@@ -340,6 +447,17 @@
       }
       if (!controller.signal.aborted) {
         submitState = rejected(error);
+        authenticatorError =
+          error instanceof EntryRequestError &&
+          (error.code === 'authenticator_code_rejected' ||
+            error.code === 'authenticator_enrollment_expired' ||
+            error.status === 429);
+        if (setupStep === 4 && error instanceof EntryRequestError) {
+          if (error.code === 'authenticator_enrollment_expired')
+            authenticator = undefined;
+          authenticatorCode = '';
+          void tick().then(() => (codeInput ?? restartButton)?.focus());
+        }
       }
     }
   }
@@ -361,7 +479,10 @@
       {/each}
     </ol>
     <p class="step-count">
-      {m.setup_step_of({ current: setupStep, total: 3 }, { locale: $locale })}
+      {m.setup_step_of(
+        { current: setupStep, total: setupSteps.length },
+        { locale: $locale },
+      )}
     </p>
   {/if}
   <h1 id="entry-title" bind:this={heading} tabindex="-1">
@@ -388,8 +509,16 @@
     <p class="intro">{m.setup_intro({}, { locale: $locale })}</p>
   {:else if status.setup_required && setupStep === 2}
     <p class="intro">{m.setup_sign_in_hint({}, { locale: $locale })}</p>
-  {:else if status.setup_required}
+  {:else if status.setup_required && setupStep === 3}
     <p class="intro">{m.setup_account_hint({}, { locale: $locale })}</p>
+  {:else if status.setup_required && setupStep === 4}
+    <p class="intro">
+      {m.setup_authenticator_hint({}, { locale: $locale })}
+    </p>
+  {:else if status.setup_required}
+    <p class="intro">
+      {m.setup_recovery_codes_hint({}, { locale: $locale })}
+    </p>
   {:else if status.login === 'muira'}
     <p class="intro">
       {m.muira_verifies_your_identity_puxiri_decides_what(
@@ -513,6 +642,110 @@
           />
         </label>
       {/if}
+    {:else if status.setup_required && setupStep === 4}
+      {#if authenticator}
+        <div class="enrollment">
+          <svg
+            class="qr"
+            role="img"
+            aria-labelledby="setup-qr-title"
+            viewBox="0 0 {authenticator.qr_code.size} {authenticator.qr_code
+              .size}"
+          >
+            <title id="setup-qr-title"
+              >{m.setup_authenticator_qr_alt({}, { locale: $locale })}</title
+            >
+            <rect
+              width={authenticator.qr_code.size}
+              height={authenticator.qr_code.size}
+            />
+            <path d={authenticator.qr_code.path} />
+          </svg>
+          <div class="manual-key">
+            <span class="key-label" id="setup-key-label"
+              >{m.setup_authenticator_manual_key({}, { locale: $locale })}</span
+            >
+            <code class="secret" aria-labelledby="setup-key-label"
+              >{groupedSecret}</code
+            >
+            <span class="field-hint"
+              >{m.setup_authenticator_key_details(
+                {},
+                { locale: $locale },
+              )}</span
+            >
+            <button
+              type="button"
+              onclick={() =>
+                authenticator &&
+                copy(authenticator.secret, () => (keyCopied = true))}
+              >{m.setup_authenticator_copy_key({}, { locale: $locale })}</button
+            >
+            {#if keyCopied}<span role="status" class="field-hint"
+                >{m.setup_copied({}, { locale: $locale })}</span
+              >{/if}
+          </div>
+        </div>
+        <label>
+          {m.setup_authenticator_code({}, { locale: $locale })}
+          <input
+            name="authenticator_code"
+            bind:this={codeInput}
+            bind:value={authenticatorCode}
+            inputmode="numeric"
+            pattern={'[0-9]{6}'}
+            minlength="6"
+            maxlength="6"
+            autocomplete="one-time-code"
+            aria-describedby="setup-code-hint"
+            required
+          />
+          <span class="field-hint" id="setup-code-hint"
+            >{m.setup_authenticator_code_hint({}, { locale: $locale })}</span
+          >
+        </label>
+      {:else}
+        <button
+          type="button"
+          class="restart"
+          bind:this={restartButton}
+          disabled={submitState.type === 'submitting'}
+          onclick={() => void restartAuthenticator()}
+          >{m.setup_authenticator_new_key({}, { locale: $locale })}</button
+        >
+      {/if}
+      <p class="hint">
+        {m.setup_authenticator_reload_hint({}, { locale: $locale })}
+      </p>
+    {:else if status.setup_required && setupStep === 5}
+      <p class="warning" role="note">
+        <strong
+          >{m.setup_recovery_codes_warning({}, { locale: $locale })}</strong
+        >
+      </p>
+      <ol
+        class="recovery-codes"
+        aria-label={m.setup_step_recovery_codes({}, { locale: $locale })}
+      >
+        {#each recoveryCodes as code (code)}
+          <li><code>{code}</code></li>
+        {/each}
+      </ol>
+      <div class="copy-row">
+        <button
+          type="button"
+          onclick={() =>
+            copy(recoveryCodes.join('\n'), () => (codesCopied = true))}
+          >{m.setup_recovery_codes_copy({}, { locale: $locale })}</button
+        >
+        {#if codesCopied}<span role="status" class="field-hint"
+            >{m.setup_copied({}, { locale: $locale })}</span
+          >{/if}
+      </div>
+      <label class="confirm">
+        <input type="checkbox" required bind:checked={codesSaved} />
+        {m.setup_recovery_codes_saved({}, { locale: $locale })}
+      </label>
     {:else if status.setup_required}
       <label>
         {m.your_name({}, { locale: $locale })}
@@ -640,11 +873,12 @@
         />{/key}
     {/if}
     <div class="form-actions">
-      {#if status.setup_required && setupStep > 1}
+      {#if status.setup_required && setupStep > 1 && setupStep < 5}
         <button
           type="button"
           disabled={submitState.type === 'submitting'}
-          onclick={() => goToStep(setupStep === 3 ? 2 : 1)}
+          onclick={() =>
+            goToStep(setupStep === 4 ? 3 : setupStep === 3 ? 2 : 1)}
           >{m.back({}, { locale: $locale })}</button
         >
       {/if}
@@ -652,12 +886,15 @@
         class="action-primary"
         type="submit"
         disabled={submitState.type === 'submitting' ||
-          (!!challenge && !captchaToken)}
+          (!!challenge && !captchaToken) ||
+          (status.setup_required && setupStep === 4 && !authenticator)}
       >
         {status.setup_required
-          ? setupStep === 3
-            ? m.finish_setup({}, { locale: $locale })
-            : m.continue({}, { locale: $locale })
+          ? setupStep === 5
+            ? m.setup_recovery_codes_continue({}, { locale: $locale })
+            : setupStep === lastFormStep
+              ? m.finish_setup({}, { locale: $locale })
+              : m.continue({}, { locale: $locale })
           : mode === 'signup'
             ? m.complete_signup({}, { locale: $locale })
             : mode === 'signupRequest'
@@ -673,7 +910,7 @@
                       : m.sign_in_2({}, { locale: $locale })}
       </button>
     </div>
-    {#if status.setup_required && setupStep === 3 && submitState.type === 'rejected'}
+    {#if status.setup_required && setupStep >= 3 && setupStep < 5 && submitState.type === 'rejected' && !authenticatorError}
       <p class="hint">
         {m.setup_failed_review_steps({}, { locale: $locale })}
       </p>
@@ -877,6 +1114,90 @@
 
   details {
     margin-top: 16px;
+  }
+
+  .enrollment {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: 16px;
+    align-items: start;
+    margin-top: 16px;
+  }
+
+  /* Scanners need dark modules on a light field in both themes. */
+  .qr {
+    display: block;
+    width: 100%;
+    max-width: 14rem;
+    height: auto;
+    border-radius: var(--radius-panel);
+  }
+
+  .qr rect {
+    fill: #fff;
+  }
+
+  .qr path {
+    fill: #000;
+  }
+
+  .manual-key {
+    display: grid;
+    gap: 6px;
+    justify-items: start;
+  }
+
+  .key-label {
+    font-weight: 500;
+  }
+
+  .secret {
+    font-size: 0.9375rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  .restart {
+    margin-top: 16px;
+  }
+
+  .warning {
+    margin: 16px 0 0;
+    color: var(--warning);
+  }
+
+  .recovery-codes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: 6px 16px;
+    margin: 16px 0 0;
+    padding-left: 1.5rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .recovery-codes code {
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  .copy-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  label.confirm {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .confirm input {
+    margin-top: 3px;
   }
 
   .form-actions {

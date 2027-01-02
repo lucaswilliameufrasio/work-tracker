@@ -8,11 +8,15 @@ use axum::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
+use zeroize::Zeroizing;
 
 use crate::{
     auth::{
         PasswordError, SessionToken,
-        entry::{EntryError, MuiraExchangeRequest, MuiraLoginOutcome},
+        entry::{
+            EntryError, MuiraExchangeRequest, MuiraLoginOutcome, SetupAuthenticatorHandle,
+            SetupAuthenticatorProof,
+        },
         normalize_email_address,
         setup::SetupToken,
     },
@@ -85,6 +89,39 @@ struct PuxiriSetupBody {
     display_name: String,
     email: String,
     password: String,
+    /// Handle from `POST /api/v1/setup/puxiri/authenticator`.
+    enrollment: String,
+    totp: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetupAuthenticatorBody {
+    setup_token: String,
+    email: String,
+}
+
+#[derive(Serialize)]
+struct SetupAuthenticatorResponse<'a> {
+    enrollment: &'a str,
+    secret: &'a str,
+    qr_code: QrCodeBody<'a>,
+    expires_at: String,
+}
+
+/// QR code of the `otpauth://` URI as SVG path data in module units,
+/// including the quiet zone. It encodes the key, so it is as secret.
+#[derive(Serialize)]
+struct QrCodeBody<'a> {
+    size: usize,
+    path: &'a str,
+}
+
+#[derive(Serialize)]
+struct SetupSession<'a> {
+    #[serde(flatten)]
+    session: CurrentSession<'a>,
+    recovery_codes: Vec<&'a str>,
 }
 
 #[derive(Deserialize)]
@@ -195,10 +232,17 @@ pub(super) async fn setup_puxiri(
         &input.display_name,
         &input.email,
     )?;
+    if input.totp.len() != 6 || !input.totp.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(ApiError::invalid_field(
+            "totp",
+            "Use the six-digit authenticator code",
+        ));
+    }
+    let handle = SetupAuthenticatorHandle::parse(&input.enrollment).map_err(entry_error)?;
     let now = Utc::now();
-    let session = state
+    let completed = state
         .entry
-        .complete_puxiri_setup(
+        .complete_puxiri_setup_with_authenticator(
             &token,
             crate::auth::entry::BuiltinSetup {
                 organization_name: &input.organization_name,
@@ -208,11 +252,87 @@ pub(super) async fn setup_puxiri(
                 email: &input.email,
                 password: input.password,
             },
+            SetupAuthenticatorProof {
+                handle: &handle,
+                code: &input.totp,
+            },
+            peer(&request),
             now,
         )
         .await
         .map_err(entry_error)?;
-    session_response(&state, session, now).await
+    session_body_response(
+        &state,
+        completed.session,
+        now,
+        Some(completed.recovery_codes.codes().collect()),
+    )
+    .await
+}
+
+pub(super) async fn setup_puxiri_authenticator(
+    State(state): State<std::sync::Arc<BrowserState>>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    let (request, body) = request.into_parts();
+    authorize_anonymous(&state, &request)?;
+    reject_query(&request)?;
+    let input: SetupAuthenticatorBody = read_json(body).await?;
+    let token = setup_token(&input.setup_token)?;
+    normalize_email_address(&input.email)
+        .map_err(|_| ApiError::invalid_field("email", "Use one email address"))?;
+    let authenticator = state
+        .entry
+        .begin_setup_authenticator(&token, &input.email, Utc::now())
+        .await
+        .map_err(entry_error)?;
+    let (size, path) = qr_code(authenticator.otpauth_uri())?;
+    Ok(no_store(SetupAuthenticatorResponse {
+        enrollment: authenticator.handle().expose(),
+        secret: authenticator.secret_for_display(),
+        qr_code: QrCodeBody { size, path: &path },
+        expires_at: crate::auth::time::format_timestamp(authenticator.expires_at()),
+    }))
+}
+
+/// Draws the QR code locally: one SVG path of horizontal runs of dark
+/// modules, offset by the four-module quiet zone.
+fn qr_code(uri: &str) -> Result<(usize, Zeroizing<String>), ApiError> {
+    use qrcode::{Color, EcLevel, QrCode};
+    const QUIET_ZONE: usize = 4;
+    let code = QrCode::with_error_correction_level(uri.as_bytes(), EcLevel::M)
+        .map_err(|_| unexpected())?;
+    let width = code.width();
+    let colors = code.into_colors();
+    let mut path = Zeroizing::new(String::new());
+    for (y, row) in colors.chunks(width).enumerate() {
+        let mut x = 0;
+        while x < width {
+            if row[x] != Color::Dark {
+                x += 1;
+                continue;
+            }
+            let start = x;
+            while x < width && row[x] == Color::Dark {
+                x += 1;
+            }
+            let run = x - start;
+            path.push_str(&format!(
+                "M{} {}h{run}v1h-{run}z",
+                start + QUIET_ZONE,
+                y + QUIET_ZONE
+            ));
+        }
+    }
+    Ok((width + 2 * QUIET_ZONE, path))
+}
+
+fn peer(request: &axum::http::request::Parts) -> std::net::IpAddr {
+    request
+        .extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|info| info.0.ip())
+        .unwrap_or(std::net::Ipv4Addr::LOCALHOST.into())
 }
 
 pub(super) async fn setup_muira(
@@ -282,11 +402,7 @@ pub(super) async fn login_puxiri(
     normalize_email_address(&input.email)
         .map_err(|_| ApiError::invalid_field("email", "Use one email address"))?;
     let now = Utc::now();
-    let peer = request
-        .extensions
-        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-        .map(|info| info.0.ip())
-        .unwrap_or(std::net::Ipv4Addr::LOCALHOST.into());
+    let peer = peer(&request);
     crate::auth::captcha_draft::suspicious_login(
         state.database.pool(),
         &state.security.master_key(),
@@ -750,6 +866,16 @@ async fn session_response(
     session: crate::auth::session::IssuedSession,
     now: DateTime<Utc>,
 ) -> Result<Response, ApiError> {
+    session_body_response(state, session, now, None).await
+}
+
+/// Setup adds the recovery codes, shown once, to the session body.
+async fn session_body_response(
+    state: &BrowserState,
+    session: crate::auth::session::IssuedSession,
+    now: DateTime<Utc>,
+    recovery_codes: Option<Vec<&str>>,
+) -> Result<Response, ApiError> {
     let authenticated = state
         .sessions
         .validate(&session.token, now)
@@ -758,11 +884,18 @@ async fn session_response(
         .ok_or_else(storage_unavailable)?;
     let csrf = state.security.csrf_token(&session.token);
     let cookie = issued_session_cookie(&session, now).map_err(|_| storage_unavailable())?;
-    let mut response = no_store(CurrentSession {
+    let current = CurrentSession {
         user_id: &authenticated.user_id,
         session_id: &authenticated.id,
         csrf_token: csrf.expose(),
-    });
+    };
+    let mut response = match recovery_codes {
+        None => no_store(current),
+        Some(recovery_codes) => no_store(SetupSession {
+            session: current,
+            recovery_codes,
+        }),
+    };
     response.headers_mut().insert(header::SET_COOKIE, cookie);
     Ok(response)
 }
@@ -811,7 +944,9 @@ fn callback_terminal(
 
 fn callback_error_code(error: &EntryError) -> &'static str {
     match error {
-        EntryError::SetupUnavailable => "setup",
+        EntryError::SetupUnavailable
+        | EntryError::AuthenticatorCodeRejected
+        | EntryError::AuthenticatorEnrollmentExpired => "setup",
         EntryError::EnrollmentRequired => "login",
         EntryError::LoginUnavailable => "login",
         EntryError::IdentityRejected => "identidade",
@@ -1003,6 +1138,18 @@ fn entry_error(error: EntryError) -> ApiError {
             StatusCode::CONFLICT,
             "setup_unavailable",
             "Installation setup is not available",
+            false,
+        ),
+        EntryError::AuthenticatorCodeRejected => ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "authenticator_code_rejected",
+            "The authenticator code was not accepted",
+            true,
+        ),
+        EntryError::AuthenticatorEnrollmentExpired => ApiError::new(
+            StatusCode::CONFLICT,
+            "authenticator_enrollment_expired",
+            "Start the authenticator again with a new key",
             false,
         ),
         EntryError::IdentityRejected | EntryError::LoginUnavailable => ApiError::new(

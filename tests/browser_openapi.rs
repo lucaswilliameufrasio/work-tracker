@@ -136,6 +136,7 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
         ("/api/v1/setup/status", "get"),
         ("/api/v1/setup/status", "head"),
         ("/api/v1/setup/puxiri", "post"),
+        ("/api/v1/setup/puxiri/authenticator", "post"),
         ("/api/v1/setup/muira", "post"),
         ("/api/v1/auth/muira/login", "post"),
         ("/api/v1/auth/muira/callback", "get"),
@@ -290,7 +291,10 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
             }
             assert_eq!(
                 operation["responses"].get("429").is_some(),
-                path == "/api/v1/auth/puxiri/login" && method == "post",
+                matches!(
+                    path.as_str(),
+                    "/api/v1/auth/puxiri/login" | "/api/v1/setup/puxiri"
+                ) && method == "post",
                 "unexpected login rate-limit contract for {method} {path}"
             );
             if method == "delete" {
@@ -311,6 +315,26 @@ fn generated_contract_has_unique_operations_resolved_refs_and_only_implemented_r
         }
     }
     assert_eq!(actual, expected);
+    let setup = &document["paths"]["/api/v1/setup/puxiri"]["post"];
+    let setup_body = &setup["requestBody"]["content"]["application/json"]["schema"];
+    for field in ["enrollment", "totp"] {
+        assert!(
+            setup_body["required"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!(field))
+        );
+    }
+    assert_eq!(
+        setup["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+        "#/components/schemas/SetupSession"
+    );
+    let start = &document["paths"]["/api/v1/setup/puxiri/authenticator"]["post"];
+    assert_eq!(start["security"], serde_json::json!([]));
+    assert_eq!(
+        start["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+        "#/components/schemas/SetupAuthenticator"
+    );
     let search = &document["paths"]["/api/v1/projects/{project_id}/issues/search"]["get"];
     let search_parameters = search["parameters"].as_array().unwrap();
     let query_parameter = search_parameters
