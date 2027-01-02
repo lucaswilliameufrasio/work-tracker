@@ -12,10 +12,12 @@
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
+use std::sync::Arc;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use sqlx::{Row, SqlitePool};
 use thiserror::Error;
+use tokio::sync::Mutex;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -112,9 +114,9 @@ impl AdminRecoveryRefusal {
         let text = match self {
             Self::ServerRunning => {
                 if pt {
-                    "O servidor do Puxiri está ligado neste diretório de dados. Pare o servidor e rode o comando de novo. Nada foi alterado."
+                    "O servidor do Puxiri está ligado neste diretório de dados, ou outro comando do Puxiri está usando o diretório. Pare o servidor ou feche o outro comando e tente de novo. Nada foi alterado."
                 } else {
-                    "The Puxiri server is running on this data directory. Stop the server and run the command again. Nothing was changed."
+                    "The Puxiri server is running on this data directory, or another Puxiri command is using it. Stop the server or close the other command and try again. Nothing was changed."
                 }
             }
             Self::InvalidEmail => {
@@ -302,6 +304,7 @@ pub struct AdminMfaRecovery {
     rate_limiter: AuthRateLimiter,
     recovery_codes: RecoveryCodeStore,
     passwords: PasswordService,
+    confirmation: Arc<Mutex<()>>,
 }
 
 impl AdminMfaRecovery {
@@ -318,9 +321,18 @@ impl AdminMfaRecovery {
             recovery_codes: RecoveryCodeStore::new(pool.clone()),
             secret_box: TotpSecretBox::new(master_key),
             passwords: PasswordService::default(),
+            confirmation: Arc::default(),
             rate_limiter,
             pool,
         })
+    }
+
+    /// Held while a typed authenticator code is being confirmed, and kept once
+    /// recovery succeeds. An interrupt handler must take it before it reports
+    /// a cancellation: after the commit, the old factor no longer works and
+    /// the new recovery codes still have to be shown.
+    pub fn confirmation(&self) -> Arc<Mutex<()>> {
+        Arc::clone(&self.confirmation)
     }
 
     pub async fn find_account(
@@ -655,8 +667,12 @@ impl AdminMfaRecovery {
         let mut attempt = 1;
         let recovery_codes = loop {
             let code = terminal.read_line(text.authenticator_code())?;
+            let confirming = Arc::clone(&self.confirmation).lock_owned().await;
             match self.complete(&verified, &pending, code.trim(), now()).await {
-                Ok(codes) => break codes,
+                Ok(codes) => {
+                    std::mem::forget(confirming);
+                    break codes;
+                }
                 Err(AdminRecoveryError::Refused(
                     AdminRecoveryRefusal::InvalidAuthenticatorCode,
                 )) if attempt < AUTHENTICATOR_CODE_ATTEMPTS => {

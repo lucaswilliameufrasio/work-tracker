@@ -530,26 +530,25 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 ProcessTerminal, hidden_input::SavedModes,
             };
             let language = Language::from_environment();
+            // Plain text for the operator, not the debug form of an error.
+            let refuse = |message: &str| -> ! {
+                eprintln!("{message}");
+                std::process::exit(1)
+            };
             if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
-                return Err(match language {
-                    Language::PtBr => "a recuperação de administrador exige um terminal interativo",
-                    Language::En => "administrator recovery requires an interactive terminal",
-                }
-                .into());
+                refuse(match language {
+                    Language::PtBr => {
+                        "A recuperação de administrador exige um terminal interativo. Nada foi alterado."
+                    }
+                    Language::En => {
+                        "Administrator recovery requires an interactive terminal. Nothing was changed."
+                    }
+                });
             }
-            // Ctrl+C cancels before anything is written; put echo back first.
-            let modes = SavedModes::capture()?;
-            tokio::spawn(async move {
-                if tokio::signal::ctrl_c().await.is_ok() {
-                    modes.restore();
-                    eprintln!("\n{}", AdminRecoveryRefusal::Cancelled.message(language));
-                    std::process::exit(130);
-                }
-            });
             let db = match Database::open(&data_dir).await {
                 Ok(db) => db,
                 Err(puxiri::db::OpenError::AlreadyRunning) => {
-                    return Err(AdminRecoveryRefusal::ServerRunning.message(language).into());
+                    refuse(&AdminRecoveryRefusal::ServerRunning.message(language))
                 }
                 Err(error) => return Err(error.into()),
             };
@@ -558,6 +557,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 false,
             )?;
             let recovery = AdminMfaRecovery::open(db.pool().clone(), key).await?;
+            // Ctrl+C cancels before anything is written; put echo back first.
+            let modes = SavedModes::capture()?;
+            let confirmation = recovery.confirmation();
+            tokio::spawn(async move {
+                if tokio::signal::ctrl_c().await.is_ok() {
+                    // Waits for a confirmation in progress, and forever after a success.
+                    let _confirmation = confirmation.lock().await;
+                    modes.restore();
+                    eprintln!("\n{}", AdminRecoveryRefusal::Cancelled.message(language));
+                    std::process::exit(130);
+                }
+            });
             let path = if without_recovery_codes {
                 AdminRecoveryPath::Password
             } else {
@@ -570,7 +581,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             match result {
                 Ok(()) => Ok(()),
                 Err(error) => match error.refusal() {
-                    Some(refusal) => Err(refusal.message(language).into()),
+                    Some(refusal) => refuse(&refusal.message(language)),
                     None => Err(error.into()),
                 },
             }

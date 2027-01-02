@@ -588,6 +588,8 @@ async fn wrong_authenticator_codes_or_cancel_keep_the_old_factor_and_the_code() 
     )
     .await;
     assert_eq!(refusal(result), AdminRecoveryRefusal::Cancelled);
+    // Nothing was confirmed, so an interrupt may still report a cancellation.
+    assert!(fixture.recovery.confirmation().try_lock().is_ok());
 
     assert_eq!(protected_state(&fixture).await, before);
     assert!(code_is_unused(&fixture, &fixture.user_id, &fixture.codes[0]).await);
@@ -621,6 +623,8 @@ async fn a_crash_before_confirmation_leaves_recovery_repeatable() {
     )
     .await;
     result.unwrap();
+    // From here on an interrupt must not claim that the old factor still works.
+    assert!(fixture.recovery.confirmation().try_lock().is_err());
 }
 
 #[tokio::test]
@@ -928,11 +932,13 @@ async fn the_command_recovers_on_a_terminal_and_refuses_otherwise() {
 
     // With the server holding the data directory, nothing runs.
     let script = r#"
-import base64, hashlib, hmac, os, pty, re, select, subprocess, sys, time
+import base64, fcntl, hashlib, hmac, os, pty, re, select, subprocess, sys, termios, time
 mode, code = sys.argv[1], sys.stdin.readline().strip()
 master, slave = pty.openpty()
 env = dict(os.environ, LANG='C', LC_ALL='C')
-proc = subprocess.Popen(sys.argv[2:], stdin=slave, stdout=slave, stderr=slave, env=env)
+proc = subprocess.Popen(sys.argv[2:], stdin=slave, stdout=slave, stderr=slave, env=env,
+                        start_new_session=True,
+                        preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
 os.close(slave)
 def read_until(marker):
     global output
@@ -950,8 +956,15 @@ try:
     if mode == 'running':
         assert proc.wait(timeout=15) != 0
         read_until(b'server is running')
+        assert not output.startswith(b'Error'), output
         sys.exit(0)
     read_until(b'(typing is hidden): ')
+    if mode == 'cancel':
+        os.write(master, b'\x03')
+        assert proc.wait(timeout=15) == 130
+        read_until(b'The old authenticator still works.')
+        assert termios.tcgetattr(master)[3] & termios.ECHO, 'echo stays off'
+        sys.exit(0)
     os.write(master, code.encode() + b'\n')
     read_until(b'new authenticator: ')
     secret = re.search(rb'\r?\n([A-Z2-7]{32})\r?\n', output).group(1)
@@ -1015,6 +1028,8 @@ finally:
         .output()
         .unwrap();
     assert!(!denied.status.success() && denied.stdout.is_empty());
+
+    assert!(drive("cancel", "").status.success());
 
     let recovered = drive("recover", &codes[0]);
     assert!(recovered.status.success());

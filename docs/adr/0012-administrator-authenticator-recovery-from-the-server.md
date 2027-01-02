@@ -24,7 +24,8 @@ separate host recovery path that was never built.
 - **Secrets are typed, never passed.** The recovery code and the password are
   read with terminal echo turned off. None of them is accepted as an argument
   or environment variable, and none is printed, logged, or audited. Ctrl+C
-  restores the terminal and exits without changes.
+  restores the terminal and exits without changes; once an authenticator
+  code is accepted it is ignored, so the new recovery codes are always shown.
 - **Default path: one unused recovery code.** The code is only checked when
   typed. It is consumed in the confirming transaction, so cancelling, a wrong
   authenticator code, or a crash leave it valid.
