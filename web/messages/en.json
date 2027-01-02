@@ -893,7 +893,7 @@
   "setup_authenticator_new_key": "Generate a new key",
   "setup_authenticator_reload_hint": "Nothing is created until the code is confirmed. If you reload or close this page, start again with the same setup token; this key will stop working.",
   "setup_recovery_codes_hint": "Setup is complete and you are signed in.",
-  "setup_recovery_codes_warning": "Save these codes now. They are shown only this once. Each one signs you in a single time if you lose the authenticator.",
+  "setup_recovery_codes_warning": "Save these codes now. They are shown only this once. This version cannot use them yet: they do not work at sign-in, and without the authenticator you cannot get in. Keep the app or the key on more than one device.",
   "setup_recovery_codes_copy": "Copy codes",
   "setup_recovery_codes_saved": "I saved these codes somewhere safe",
   "setup_recovery_codes_continue": "Go to Puxiri",

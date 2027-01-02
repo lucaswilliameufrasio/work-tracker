@@ -893,7 +893,7 @@
   "setup_authenticator_new_key": "Gerar nova chave",
   "setup_authenticator_reload_hint": "Nada é criado antes de o código ser confirmado. Se recarregar ou fechar esta página, comece de novo com o mesmo token de setup; esta chave deixa de valer.",
   "setup_recovery_codes_hint": "O setup terminou e você já entrou.",
-  "setup_recovery_codes_warning": "Guarde estes códigos agora. Eles aparecem só esta vez. Cada um permite entrar uma única vez se você perder o autenticador.",
+  "setup_recovery_codes_warning": "Guarde estes códigos agora. Eles aparecem só esta vez. Esta versão ainda não permite usá-los: eles não servem no login, e sem o autenticador você não consegue entrar. Mantenha o app ou a chave em mais de um aparelho.",
   "setup_recovery_codes_copy": "Copiar códigos",
   "setup_recovery_codes_saved": "Guardei estes códigos em um lugar seguro",
   "setup_recovery_codes_continue": "Ir para o Puxiri",
