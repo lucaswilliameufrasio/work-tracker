@@ -54,9 +54,13 @@ test('signing in with a six-digit authenticator code sends it', async ({
   const state = { signedIn: false, logins: [] as unknown[] };
   await installation(page, state);
   await page.goto('/');
+  const code = page.getByLabel('Código do autenticador (se ativado)');
+  // Fixed guidance, shown before any account is typed, so it reveals nothing.
+  await expect(code).toHaveAccessibleDescription(
+    'Perdeu o autenticador? Quem administra a instalação recupera o acesso pelo servidor com puxiri recover-admin-mfa. Os demais: procurem um administrador.',
+  );
   await page.getByLabel('E-mail').fill('ada@example.test');
   await page.getByLabel('Senha', { exact: true }).fill('a long password');
-  const code = page.getByLabel('Código do autenticador (se ativado)');
   await expect(code).toHaveAttribute('pattern', '[0-9]{6}');
   await code.fill('123456');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
@@ -221,6 +225,10 @@ test('setup enrolls the authenticator, retries a wrong code and shows the recove
     page.getByRole('heading', { name: 'Códigos de recuperação' }),
   ).toBeVisible();
   await expect(page.getByText('Guarde estes códigos agora')).toBeVisible();
+  await expect(
+    page.getByText(/recuperar o acesso pelo servidor.*recover-admin-mfa/),
+  ).toBeVisible();
+  await expect(page.getByText('ainda não permite usá-los')).toHaveCount(0);
   for (const recovery of recoveryCodes) {
     await expect(page.getByText(recovery, { exact: true })).toBeVisible();
   }

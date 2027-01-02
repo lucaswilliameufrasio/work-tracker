@@ -844,7 +844,10 @@
             pattern={'[0-9]{6}'}
             maxlength="6"
             autocomplete="one-time-code"
-          /></label
+            aria-describedby="lost-authenticator-hint"
+          /><span class="field-hint" id="lost-authenticator-hint"
+            >{m.lost_authenticator_hint({}, { locale: $locale })}</span
+          ></label
         >{/if}
       {#if mode === 'login' && status.invitations_enabled !== false}<details>
           <summary
