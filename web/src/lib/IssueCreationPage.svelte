@@ -88,9 +88,6 @@
         >{/if}
     </nav>
   </header>
-  <p class="intro">
-    {m.issue_creation_is_under_development_your_member({}, { locale: $locale })}
-  </p>
   {#if view.type === 'idle' || view.type === 'checking'}
     <p role="status">
       {m.checking_your_session_and_access({}, { locale: $locale })}
